@@ -98,10 +98,27 @@ btn.addEventListener('click',async()=>{
   const decoded=await ctx.decodeAudioData(await blob.arrayBuffer()),src=decoded.getChannelData(0);
   const ratio=decoded.sampleRate/16000,len=Math.floor(src.length/ratio),pcm=new Float32Array(len);
   for(let i=0;i<len;i++){const p=i*ratio,j=Math.floor(p),f=p-j;pcm[i]=(src[j]||0)*(1-f)+(src[Math.min(j+1,src.length-1)]||0)*f}
-  say('Downloading/loading Whisper Tiny English. First run can take a while…');
-  let asr,engine='WebGPU';
-  try{asr=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny.en',{device:'webgpu',dtype:'q4'})}
-  catch(e){engine='WASM';say('WebGPU setup failed. Trying the slower WASM engine…');asr=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny.en',{device:'wasm',dtype:'q8'})}
+  const modelProgress = p => {
+   if(!p)return;
+   const file=p.file||p.name||'model files';
+   if(p.status==='progress' && Number.isFinite(p.progress)) say('Downloading '+file+'… '+Math.round(p.progress)+'%');
+   else if(p.status==='done') say('Loaded '+file+'. Preparing model…');
+   else if(p.status==='initiate') say('Starting download: '+file+'…');
+  };
+  say('Checking access to Whisper model files…');
+  let asr,engine='WebGPU',gpuError=null;
+  try{
+   asr=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny.en',{device:'webgpu',dtype:'q4',progress_callback:modelProgress});
+  }catch(e){
+   gpuError=e;
+   engine='WASM';
+   say('WebGPU could not start ('+(e?.message||String(e))+'). Trying WASM…');
+   try{
+    asr=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny.en',{device:'wasm',dtype:'q8',progress_callback:modelProgress});
+   }catch(wasmError){
+    throw Error('Whisper model could not load. WebGPU: '+(gpuError?.message||String(gpuError))+' | WASM: '+(wasmError?.message||String(wasmError))+'. Check that huggingface.co and its model-download files are reachable on your connection, then retry on Wi-Fi.');
+   }
+  }
   say('Running local transcription with '+engine+'…');
   const result=await asr(pcm,{chunk_length_s:30,stride_length_s:5});
   output.textContent=(result.text||'No speech detected.').trim();
