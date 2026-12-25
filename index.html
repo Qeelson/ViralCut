@@ -26,7 +26,7 @@ video{display:none;width:100%;max-height:380px;background:#080a0e;border-radius:
 <section class="card"><h2>1. Phone and browser checks</h2><div id="checks"><div class="result"><span>WebGPU</span><span class="value pending">Checking…</span></div></div><button id="recheck" type="button">Run checks again</button></section>
 <section class="card"><h2>2. Choose your sample video</h2><p class="small">Select the 2–3 minute video you downloaded. MP4 is recommended.</p><label class="filelabel" for="videoFile">Choose video</label><input id="videoFile" type="file" accept="video/*"><video id="preview" controls playsinline></video><div id="videoInfo"></div></section>
 <section class="card"><h2>3. Video decode test</h2><p class="small">We will ask your browser to read the video and seek to several points. This is a basic decode check, not the full AI clipping test.</p><button id="decode" type="button" disabled>Test video decoding</button><div id="decodeResult"></div></section>
-<section class="card"><h2>What this test does not prove</h2><p class="note">A working WebGPU adapter does not guarantee that a large AI model or a one-hour video will run reliably. We still need to benchmark transcription, highlight detection and clip export separately.</p><div id="log">Waiting for tests…</div></section>
+<section class="card"><h2>4. Local AI transcription benchmark</h2><p class="small">This test captures the video's audio in your browser, then runs Whisper Tiny locally. Nothing is uploaded. The first run downloads the model and may use substantial memory. English speech only.</p><p class="small note">The video must play through once to capture audio. Keep this page open and the phone awake. Use Wi-Fi for the one-time model download.</p><button id="transcribe" type="button" disabled>Run local transcription test</button><div id="asrStatus" class="small" style="margin-top:12px">Choose a video first.</div><div id="transcript" style="white-space:pre-wrap;line-height:1.5;margin-top:12px;overflow-wrap:anywhere"></div></section>\n<section class="card"><h2>What this test does not prove</h2><p class="note">A working WebGPU adapter does not guarantee that a large AI model or a one-hour video will run reliably. We still need to benchmark transcription, highlight detection and clip export separately.</p><div id="log">Waiting for tests…</div></section>
 </main>
 <script>
 const checks=document.getElementById('checks'), fileInput=document.getElementById('videoFile'), video=document.getElementById('preview');
@@ -51,7 +51,7 @@ fileInput.addEventListener('change',()=>{
  const f=fileInput.files?.[0];if(!f)return;
  if(fileUrl)URL.revokeObjectURL(fileUrl);fileUrl=URL.createObjectURL(f);video.src=fileUrl;video.style.display='block';
  info.innerHTML=row('File',f.name)+row('Size',(f.size/1024/1024).toFixed(1)+' MB')+row('Type',f.type||'Unknown');
- decodeBtn.disabled=false;decodeResult.textContent='';
+ decodeBtn.disabled=false;document.getElementById('transcribe').disabled=false;decodeResult.textContent='';document.getElementById('asrStatus').textContent='Video ready. Run the local speech test when you are ready.';document.getElementById('transcript').textContent='';
 });
 decodeBtn.addEventListener('click',async()=>{
  if(!video.src)return;decodeBtn.disabled=true;decodeResult.textContent='Reading video…';
@@ -68,4 +68,45 @@ decodeBtn.addEventListener('click',async()=>{
  finally{decodeBtn.disabled=false;}
 });
 runChecks();
-</script></body></html>
+</script><script type="module">
+import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2';
+env.allowLocalModels=false;env.useBrowserCache=true;
+let busy=false;
+const btn=document.getElementById('transcribe'),status=document.getElementById('asrStatus'),output=document.getElementById('transcript'),video=document.getElementById('preview');
+const say=s=>status.textContent=s;
+btn.addEventListener('click',async()=>{
+ if(busy||!video.src)return;
+ if(!video.captureStream){say('This browser cannot capture audio from the video.');return;}
+ busy=true;btn.disabled=true;output.textContent='';
+ let stream,recorder,ctx,timer;
+ try{
+  say('Preparing audio capture…');video.pause();video.currentTime=0;video.muted=true;
+  stream=video.captureStream();const tracks=stream.getAudioTracks();
+  if(!tracks.length)throw Error('No audio track found. Check that this video has sound.');
+  recorder=new MediaRecorder(new MediaStream(tracks));
+  const chunks=[];recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};
+  const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=()=>reject(Error('Audio capture failed'))});
+  recorder.start(1000);const started=performance.now();
+  timer=setInterval(()=>say('Capturing audio… '+Math.min(99,Math.round(video.currentTime/video.duration*100))+'%'),1500);
+  say('Capturing audio… 0%. The video must play to the end.');
+  await video.play();
+  await new Promise((resolve,reject)=>{video.onended=resolve;video.onerror=()=>reject(Error('Video playback failed'))});
+  clearInterval(timer);timer=null;recorder.stop();await stopped;video.pause();video.muted=false;
+  const blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});
+  if(!blob.size)throw Error('Audio capture produced an empty file.');
+  say('Audio captured. Decoding audio locally…');ctx=new AudioContext();
+  const decoded=await ctx.decodeAudioData(await blob.arrayBuffer()),src=decoded.getChannelData(0);
+  const ratio=decoded.sampleRate/16000,len=Math.floor(src.length/ratio),pcm=new Float32Array(len);
+  for(let i=0;i<len;i++){const p=i*ratio,j=Math.floor(p),f=p-j;pcm[i]=(src[j]||0)*(1-f)+(src[Math.min(j+1,src.length-1)]||0)*f}
+  say('Downloading/loading Whisper Tiny English. First run can take a while…');
+  let asr,engine='WebGPU';
+  try{asr=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny.en',{device:'webgpu',dtype:'q4'})}
+  catch(e){engine='WASM';say('WebGPU setup failed. Trying the slower WASM engine…');asr=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny.en',{device:'wasm',dtype:'q8'})}
+  say('Running local transcription with '+engine+'…');
+  const result=await asr(pcm,{chunk_length_s:30,stride_length_s:5});
+  output.textContent=(result.text||'No speech detected.').trim();
+  say('Completed. Engine: '+engine+'. Audio: '+Math.round(decoded.duration)+' seconds. Total time: '+((performance.now()-started)/1000).toFixed(1)+' seconds.');
+ }catch(e){say('Test stopped: '+(e?.message||String(e)));output.textContent='No transcript was produced. You can retry after checking browser support and available memory.'}
+ finally{if(timer)clearInterval(timer);try{if(recorder&&recorder.state!=='inactive')recorder.stop()}catch(e){}try{stream?.getTracks().forEach(t=>t.stop())}catch(e){}try{await ctx?.close()}catch(e){}video.muted=false;busy=false;btn.disabled=false}
+});
+</script>\n</body></html>
