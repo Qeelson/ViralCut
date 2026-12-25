@@ -80,7 +80,7 @@ btn.addEventListener('click',async()=>{
  busy=true;btn.disabled=true;output.textContent='';
  let stream,recorder,ctx,timer;
  try{
-  say('Preparing audio capture…');video.pause();video.currentTime=0;video.muted=true;
+  say('Preparing audio capture…');video.pause();video.currentTime=0;video.muted=false;
   stream=video.captureStream();const tracks=stream.getAudioTracks();
   if(!tracks.length)throw Error('No audio track found. Check that this video has sound.');
   recorder=new MediaRecorder(new MediaStream(tracks));
