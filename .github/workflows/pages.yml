@@ -1,4 +1,4 @@
-name: Deploy ViralCut test page to GitHub Pages
+name: Deploy ViralCut to GitHub Pages
 
 on:
   push:
