@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10131b">
+<title>ViralCut · Device test</title>
+<style>
+:root{color-scheme:dark;--bg:#10131b;--panel:#191f2b;--muted:#9ca8bb;--line:#2a3445;--accent:#8cf0c8;--warn:#ffd27a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f7fb;font:16px system-ui,-apple-system,Segoe UI,sans-serif}
+main{width:min(760px,100%);margin:auto;padding:26px 18px 48px}
+header{margin-bottom:24px}.brand{color:var(--accent);font-weight:800;letter-spacing:.12em;font-size:13px}
+h1{font-size:30px;margin:8px 0}p{color:var(--muted);line-height:1.55}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;margin:14px 0}
+h2{font-size:17px;margin:0 0 14px}.result{display:flex;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
+.result:last-child{border:0}.value{font-weight:700;text-align:right}.good{color:var(--accent)}.bad{color:#ff9d9d}.pending{color:var(--warn)}
+button,.filelabel{display:inline-flex;align-items:center;justify-content:center;background:var(--accent);color:#10131b;font-weight:750;border:0;border-radius:12px;padding:13px 16px;font-size:15px;cursor:pointer}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+video{display:none;width:100%;max-height:380px;background:#080a0e;border-radius:12px;margin-top:14px}
+.small{font-size:13px}.note{border-left:3px solid var(--warn);padding-left:12px}
+#log{white-space:pre-wrap;color:var(--muted);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+</style>
+</head>
+<body><main>
+<header><div class="brand">VIRALCUT / DEVICE LAB</div><h1>Test your phone</h1><p>This first test checks your browser's video and graphics capabilities. Your video stays on this device. Nothing is uploaded.</p></header>
+<section class="card"><h2>1. Phone and browser checks</h2><div id="checks"><div class="result"><span>WebGPU</span><span class="value pending">Checking…</span></div></div><button id="recheck" type="button">Run checks again</button></section>
+<section class="card"><h2>2. Choose your sample video</h2><p class="small">Select the 2–3 minute video you downloaded. MP4 is recommended.</p><label class="filelabel" for="videoFile">Choose video</label><input id="videoFile" type="file" accept="video/*"><video id="preview" controls playsinline></video><div id="videoInfo"></div></section>
+<section class="card"><h2>3. Video decode test</h2><p class="small">We will ask your browser to read the video and seek to several points. This is a basic decode check, not the full AI clipping test.</p><button id="decode" type="button" disabled>Test video decoding</button><div id="decodeResult"></div></section>
+<section class="card"><h2>What this test does not prove</h2><p class="note">A working WebGPU adapter does not guarantee that a large AI model or a one-hour video will run reliably. We still need to benchmark transcription, highlight detection and clip export separately.</p><div id="log">Waiting for tests…</div></section>
+</main>
+<script>
+const checks=document.getElementById('checks'), fileInput=document.getElementById('videoFile'), video=document.getElementById('preview');
+const info=document.getElementById('videoInfo'), decodeBtn=document.getElementById('decode'), decodeResult=document.getElementById('decodeResult'), log=document.getElementById('log');
+let fileUrl=null;
+function row(name,value,cls=''){return '<div class="result"><span>'+name+'</span><span class="value '+cls+'">'+value+'</span></div>'}
+async function runChecks(){
+ const rows=[]; let gpu='Unavailable',gpuClass='bad',adapterName='Not detected';
+ try{if(navigator.gpu){const a=await navigator.gpu.requestAdapter();if(a){gpu='Available';gpuClass='good';adapterName=a.info?.description||a.info?.device||'Adapter available';}}}catch(e){gpu='Blocked';}
+ rows.push(row('WebGPU',gpu,gpuClass));
+ rows.push(row('WebGL 2',(()=>{try{const c=document.createElement('canvas');return c.getContext('webgl2')?'Available':'Unavailable'}catch(e){return 'Unavailable'}})()));
+ rows.push(row('WebCodecs',('VideoDecoder' in window && 'VideoEncoder' in window)?'Available':'Not fully available',('VideoDecoder' in window && 'VideoEncoder' in window)?'good':'pending'));
+ rows.push(row('MediaRecorder',('MediaRecorder' in window)?'Available':'Unavailable',('MediaRecorder' in window)?'good':'bad'));
+ rows.push(row('Device memory estimate',navigator.deviceMemory?navigator.deviceMemory+' GB (browser estimate)':'Not provided'));
+ rows.push(row('Hardware concurrency',navigator.hardwareConcurrency?navigator.hardwareConcurrency+' logical cores':'Not provided'));
+ rows.push(row('GPU adapter detail',adapterName));
+ checks.innerHTML=rows.join('');
+ log.textContent='Capability check completed. Browser: '+navigator.userAgent;
+}
+document.getElementById('recheck').addEventListener('click',runChecks);
+fileInput.addEventListener('change',()=>{
+ const f=fileInput.files?.[0];if(!f)return;
+ if(fileUrl)URL.revokeObjectURL(fileUrl);fileUrl=URL.createObjectURL(f);video.src=fileUrl;video.style.display='block';
+ info.innerHTML=row('File',f.name)+row('Size',(f.size/1024/1024).toFixed(1)+' MB')+row('Type',f.type||'Unknown');
+ decodeBtn.disabled=false;decodeResult.textContent='';
+});
+decodeBtn.addEventListener('click',async()=>{
+ if(!video.src)return;decodeBtn.disabled=true;decodeResult.textContent='Reading video…';
+ try{
+  await new Promise((resolve,reject)=>{if(video.readyState>=1)return resolve();video.onloadedmetadata=resolve;video.onerror=()=>reject(new Error('Browser could not read this video'));});
+  const duration=video.duration;if(!Number.isFinite(duration)||duration<=0)throw new Error('Video duration could not be read');
+  const points=[0,Math.min(5,duration/4),Math.min(15,duration/2),Math.max(0,duration-1)];
+  const start=performance.now();
+  for(const t of points){await new Promise((resolve,reject)=>{const done=()=>{video.removeEventListener('seeked',done);resolve()};video.addEventListener('seeked',done,{once:true});video.currentTime=t;setTimeout(()=>reject(new Error('Seeking took too long')),12000);});}
+  const elapsed=((performance.now()-start)/1000).toFixed(1);
+  decodeResult.innerHTML=row('Duration',Math.floor(duration/60)+'m '+Math.round(duration%60)+'s')+row('Resolution',video.videoWidth+' × '+video.videoHeight)+row('Seek samples',points.length+' successful','good')+row('Test time',elapsed+' seconds');
+  log.textContent='Video metadata and seek test passed. This does not measure AI speed or full export performance.';
+ }catch(e){decodeResult.innerHTML=row('Decode test',e.message,'bad');log.textContent='Decode test failed: '+e.message;}
+ finally{decodeBtn.disabled=false;}
+});
+runChecks();
+</script></body></html>
