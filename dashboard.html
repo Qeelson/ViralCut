@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1018">
+<title>ViralCut · Dashboard</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1018;--panel:#121a26;--panel2:#172231;--line:#263548;--text:#f3f6fb;--muted:#93a2b7;--mint:#8cf0c8;--blue:#8cb9ff;--amber:#f3c77b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}button,a{font:inherit}a{color:inherit;text-decoration:none}.shell{min-height:100vh;display:grid;grid-template-columns:246px minmax(0,1fr)}.sidebar{border-right:1px solid var(--line);padding:26px 18px;display:flex;flex-direction:column;background:#0e1520}.brand{display:flex;align-items:center;gap:11px;padding:0 10px 34px;font-weight:850;letter-spacing:.13em;font-size:13px}.mark{width:30px;height:30px;border-radius:10px;background:var(--mint);display:grid;place-items:center;color:#0b1715;font-size:17px;letter-spacing:0}.nav-label{font-size:10px;letter-spacing:.16em;color:#687991;font-weight:800;padding:0 12px 10px}.nav{display:grid;gap:5px}.nav a{display:flex;gap:12px;align-items:center;padding:11px 12px;border-radius:11px;color:var(--muted);font-weight:600}.nav a.active{background:#1a2a32;color:var(--mint)}.nav .ico{width:19px;text-align:center;font-size:16px}.side-bottom{margin-top:auto}.local-card{border:1px solid var(--line);border-radius:14px;padding:14px;background:#111c28}.local-card strong{display:block;font-size:13px;margin-bottom:5px}.local-card p{margin:0;color:var(--muted);font-size:12px}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mint);margin-right:7px}.main{min-width:0;padding:30px clamp(18px,4vw,54px) 54px;max-width:1500px;width:100%;margin:0 auto}.topbar{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:42px}.crumb{font-size:13px;color:var(--muted)}.top-actions{display:flex;align-items:center;gap:12px}.device{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:8px 12px}.avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#25374a;color:#c7d8ec;font-size:12px;font-weight:800}.welcome{display:flex;align-items:flex-end;justify-content:space-between;gap:22px;margin-bottom:28px}.eyebrow{color:var(--mint);font-size:11px;letter-spacing:.16em;font-weight:800}.welcome h1{font-size:clamp(27px,4vw,39px);letter-spacing:-.04em;line-height:1.12;margin:9px 0 10px}.welcome p{color:var(--muted);margin:0;max-width:560px}.primary{border:0;border-radius:12px;background:var(--mint);color:#071611;font-weight:800;padding:13px 18px;cursor:pointer;white-space:nowrap;box-shadow:0 8px 28px #8cf0c81b}.primary:hover{filter:brightness(1.06)}.hero{position:relative;overflow:hidden;border:1px solid #34504d;background:linear-gradient(112deg,#142a2b 0%,#152431 54%,#18283a 100%);border-radius:20px;padding:27px 30px;margin-bottom:24px;display:flex;align-items:center;justify-content:space-between;gap:20px}.hero:after{content:"";position:absolute;width:290px;height:290px;border:1px solid #8cf0c81c;border-radius:50%;right:8%;top:-180px;box-shadow:0 0 0 35px #8cf0c80a,0 0 0 70px #8cf0c807}.hero-copy{position:relative;z-index:1}.hero h2{font-size:21px;margin:0 0 7px}.hero p{color:#b4c3cb;font-size:13px;margin:0;max-width:520px}.hero-tag{position:relative;z-index:1;color:var(--mint);font-size:11px;letter-spacing:.1em;border:1px solid #8cf0c84a;border-radius:999px;padding:8px 11px;white-space:nowrap}.section-head{display:flex;align-items:center;justify-content:space-between;margin:30px 0 13px}.section-head h2{font-size:16px;margin:0}.section-head span{font-size:12px;color:var(--muted)}.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.stat,.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px}.stat{padding:17px}.stat-label{font-size:12px;color:var(--muted)}.stat-value{font-size:25px;font-weight:800;letter-spacing:-.03em;margin-top:7px}.stat-note{font-size:11px;color:#71839a;margin-top:3px}.grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,.8fr);gap:15px}.panel{padding:18px}.empty{min-height:174px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.empty-icon{width:42px;height:42px;border-radius:13px;background:#1c2e32;color:var(--mint);display:grid;place-items:center;font-size:21px;margin-bottom:12px}.empty strong{font-size:14px}.empty p{font-size:12px;color:var(--muted);max-width:300px;margin:5px 0 0}.feature-list{display:grid;gap:14px}.feature{display:flex;gap:12px;align-items:flex-start}.feature-icon{width:34px;height:34px;flex:none;border-radius:10px;background:#1b2938;display:grid;place-items:center;color:var(--blue)}.feature strong{font-size:13px;display:block}.feature p{font-size:11px;color:var(--muted);margin:3px 0 0}.footnote{font-size:11px;color:#708198;margin-top:24px}.notice{display:none;margin-top:14px;padding:12px 14px;border:1px solid #8cf0c84a;background:#142822;border-radius:12px;color:#c4f6e2;font-size:12px}.mobile-nav{display:none}
+@media(max-width:900px){.shell{grid-template-columns:205px minmax(0,1fr)}.grid{grid-template-columns:1fr}.welcome{align-items:flex-start;flex-direction:column}.stats{gap:10px}}
+@media(max-width:640px){.shell{display:block}.sidebar{display:none}.main{padding:19px 16px 90px}.topbar{margin-bottom:30px}.device{display:none}.welcome{margin-bottom:20px}.welcome .primary{width:100%}.hero{padding:21px;align-items:flex-start;flex-direction:column}.hero-tag{font-size:10px}.stats{grid-template-columns:1fr 1fr}.stat:last-child{grid-column:1/-1}.mobile-nav{position:fixed;z-index:5;bottom:0;left:0;right:0;display:flex;justify-content:space-around;padding:10px 8px calc(10px + env(safe-area-inset-bottom));background:#101925ed;border-top:1px solid var(--line);backdrop-filter:blur(14px)}.mobile-nav a{display:grid;justify-items:center;gap:2px;color:var(--muted);font-size:10px}.mobile-nav a.active{color:var(--mint)}.mobile-nav b{font-size:17px;font-weight:500}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="sidebar">
+  <div class="brand"><span class="mark">▶</span> VIRALCUT</div>
+  <div class="nav-label">WORKSPACE</div>
+  <nav class="nav" aria-label="Main navigation">
+    <a class="active" href="dashboard.html"><span class="ico">▦</span>Dashboard</a>
+    <a href="#projects"><span class="ico">▤</span>My projects</a>
+    <a href="#exports"><span class="ico">⇩</span>Exports</a>
+  </nav>
+  <div style="height:28px"></div>
+  <div class="nav-label">PREFERENCES</div>
+  <nav class="nav" aria-label="Preferences"><a href="#settings"><span class="ico">⚙</span>Settings</a></nav>
+  <div class="side-bottom"><div class="local-card"><strong><span class="dot"></span>Local-first processing</strong><p>Your videos and generated clips stay on your device. No cloud processing.</p></div></div>
+</aside>
+<main class="main">
+  <header class="topbar"><div class="crumb">Workspace <span aria-hidden="true">/</span> Dashboard</div><div class="top-actions"><span class="device">● Device workspace</span><span class="avatar" aria-label="ViralCut user">VC</span></div></header>
+  <section class="welcome"><div><div class="eyebrow">YOUR CREATIVE WORKSPACE</div><h1>Turn long videos into<br> moments worth sharing.</h1><p>Find the strongest moments, shape them into short clips, and keep the whole process on your device.</p></div><button class="primary" id="newProject" type="button">＋ New project</button></section>
+  <section class="hero"><div class="hero-copy"><h2>Your videos stay yours.</h2><p>ViralCut is designed to analyse, edit and export locally. Processing capability and speed depend on your device.</p></div><span class="hero-tag">PRIVATE BY DESIGN</span></section>
+  <div class="section-head"><h2>Workspace overview</h2><span>Local activity</span></div>
+  <section class="stats" aria-label="Workspace overview">
+    <div class="stat"><div class="stat-label">Projects</div><div class="stat-value">0</div><div class="stat-note">Created on this device</div></div>
+    <div class="stat"><div class="stat-label">Clips exported</div><div class="stat-value">0</div><div class="stat-note">Ready to share</div></div>
+    <div class="stat"><div class="stat-label">Processing jobs</div><div class="stat-value">0</div><div class="stat-note">No active jobs</div></div>
+  </section>
+  <div class="section-head" id="projects"><h2>Recent projects</h2><span>Saved locally</span></div>
+  <section class="grid">
+    <div class="panel"><div class="empty"><div class="empty-icon">▶</div><strong>Your first project starts here</strong><p>Choose a video and ViralCut will help identify moments that could make strong short clips.</p></div></div>
+    <aside class="panel"><div class="section-head" style="margin:0 0 17px"><h2>What you can do</h2></div><div class="feature-list">
+      <div class="feature"><span class="feature-icon">✦</span><div><strong>Find key moments</strong><p>Analyse speech and video for meaningful highlights.</p></div></div>
+      <div class="feature"><span class="feature-icon">▣</span><div><strong>Shape your clips</strong><p>Review, trim, caption and reframe selected moments.</p></div></div>
+      <div class="feature"><span class="feature-icon">⇩</span><div><strong>Export individually</strong><p>Save finished clips directly to your device.</p></div></div>
+    </div></aside>
+  </section>
+  <div class="notice" id="notice" role="status" aria-live="polite"></div>
+  <p class="footnote" id="exports">ViralCut is under active development. Dashboard counters and project history will connect to local storage in later implementation steps.</p>
+</main>
+</div>
+<nav class="mobile-nav" aria-label="Mobile navigation"><a class="active" href="dashboard.html"><b>▦</b>Home</a><a href="#projects"><b>▤</b>Projects</a><a href="#exports"><b>⇩</b>Exports</a><a href="#settings"><b>⚙</b>Settings</a></nav>
+<script>
+document.getElementById('newProject').addEventListener('click',()=>{
+ const notice=document.getElementById('notice');
+ notice.textContent='Video selection and project setup are the next interface step. They will be connected in Step 10.';
+ notice.style.display='block';
+});
+</script>
+</body>
+</html>
