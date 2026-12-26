@@ -1,0 +1,55 @@
+name: ViralCut CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repository-validation:
+    name: Repository validation (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check whitespace errors
+        run: git diff --check
+
+      - name: Validate repository and current Pages entry
+        run: python scripts/ci/validate_repository.py
+
+  android-build-readiness:
+    name: Android build readiness
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check Android project scaffold status
+        shell: bash
+        run: |
+          if [ -f apps/desktop/src-tauri/tauri.conf.json ] && [ -d platforms/android ]; then
+            echo "Android/native scaffold detected. Add the pinned Android SDK, NDK, Java and Rust-target build steps before enabling release builds."
+          else
+            echo "Android native build is intentionally deferred: the application scaffold has not been created yet."
+            echo "This job verifies readiness only; it does not claim to compile an APK."
+          fi
