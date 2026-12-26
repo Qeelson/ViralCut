@@ -52,11 +52,7 @@
 </div>
 <nav class="mobile-nav" aria-label="Mobile navigation"><a class="active" href="dashboard.html"><b>▦</b>Home</a><a href="#projects"><b>▤</b>Projects</a><a href="#exports"><b>⇩</b>Exports</a><a href="#settings"><b>⚙</b>Settings</a></nav>
 <script>
-document.getElementById('newProject').addEventListener('click',()=>{
- const notice=document.getElementById('notice');
- notice.textContent='Video selection and project setup are the next interface step. They will be connected in Step 10.';
- notice.style.display='block';
-});
+document.getElementById('newProject').addEventListener('click',()=>{ window.location.href='import.html'; });
 </script>
 </body>
 </html>
