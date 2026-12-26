@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1018">
+<title>Import video · ViralCut</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1018;--panel:#121a26;--line:#263548;--text:#f3f6fb;--muted:#93a2b7;--mint:#8cf0c8;--blue:#8cb9ff;--red:#ff9d9d;--amber:#f3c77b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}button,a{font:inherit}a{color:inherit;text-decoration:none}.wrap{max-width:1080px;margin:auto;padding:25px clamp(16px,4vw,42px) 60px}.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:45px}.brand{display:flex;align-items:center;gap:10px;font-weight:850;letter-spacing:.13em;font-size:13px}.mark{width:30px;height:30px;border-radius:10px;background:var(--mint);display:grid;place-items:center;color:#0b1715;font-size:17px}.back{color:var(--muted);font-size:13px}.eyebrow{color:var(--mint);font-size:11px;letter-spacing:.16em;font-weight:800}.heading{margin-bottom:27px}.heading h1{font-size:clamp(27px,4vw,38px);letter-spacing:-.04em;margin:8px 0}.heading p{color:var(--muted);margin:0;max-width:650px}.layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(260px,.75fr);gap:17px;align-items:start}.panel{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:20px}.panel h2{font-size:15px;margin:0 0 5px}.sub{color:var(--muted);font-size:12px;margin:0 0 17px}.drop{border:1px dashed #496174;border-radius:14px;min-height:210px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:23px;background:#101b27;transition:.15s}.drop.drag{border-color:var(--mint);background:#142822}.upload-icon{width:46px;height:46px;border-radius:14px;background:#1c3032;color:var(--mint);display:grid;place-items:center;font-size:22px;margin-bottom:12px}.drop strong{font-size:14px}.drop p{font-size:12px;color:var(--muted);margin:5px 0 15px}.choose{background:var(--mint);color:#071611;font-weight:800;border:0;border-radius:10px;padding:10px 15px;cursor:pointer}.formats{font-size:11px;color:#74869c;margin-top:12px}.privacy{margin-top:15px;padding:12px 13px;background:#142822;border:1px solid #31564a;border-radius:11px;color:#c4f6e2;font-size:12px}.privacy b{display:block;margin-bottom:3px}.preview-wrap{display:none;margin-top:17px}.preview{width:100%;max-height:390px;background:#05080d;border-radius:12px;display:block}.filehead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 10px}.filename{font-size:13px;font-weight:700;overflow-wrap:anywhere}.remove{background:transparent;color:#ffb4b4;border:1px solid #69404a;border-radius:9px;padding:7px 10px;font-size:12px;cursor:pointer}.meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.meta div{background:#0e1621;border:1px solid var(--line);border-radius:10px;padding:10px}.meta small{display:block;color:var(--muted);font-size:10px}.meta strong{display:block;font-size:12px;margin-top:3px;overflow-wrap:anywhere}.message{font-size:12px;color:var(--amber);margin-top:12px;min-height:18px}.side-list{display:grid;gap:14px}.tip{display:flex;gap:10px;align-items:flex-start}.tip-icon{width:29px;height:29px;flex:none;border-radius:9px;background:#1b2938;color:var(--blue);display:grid;place-items:center}.tip b{font-size:12px;display:block}.tip p{font-size:11px;color:var(--muted);margin:3px 0 0}.bottom{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-top:20px}.muted{font-size:11px;color:var(--muted)}.continue{border:0;border-radius:11px;background:#263445;color:#7f91a8;padding:12px 17px;font-weight:800;cursor:not-allowed}.continue.ready{background:var(--mint);color:#071611;cursor:pointer}.warning{display:none;color:#ffcb8a;font-size:12px;margin-top:12px}
+@media(max-width:760px){.layout{grid-template-columns:1fr}.top{margin-bottom:32px}.meta{grid-template-columns:1fr 1fr}.bottom{align-items:flex-start;flex-direction:column}.continue{width:100%}}
+</style>
+</head>
+<body>
+<main class="wrap">
+<header class="top"><a class="brand" href="dashboard.html"><span class="mark">▶</span> VIRALCUT</a><a class="back" href="dashboard.html">← Back to dashboard</a></header>
+<section class="heading"><div class="eyebrow">NEW PROJECT · STEP 1</div><h1>Choose your video</h1><p>Select a video stored on this device. ViralCut will read its basic information and create a local preview. Your file is not uploaded.</p></section>
+<div class="layout">
+<section class="panel">
+<h2>Import a video</h2><p class="sub">Choose a file from your phone, tablet or computer.</p>
+<div class="drop" id="drop">
+<div class="upload-icon">↑</div><strong>Drop a video here</strong><p>or select a file from your device</p>
+<button class="choose" id="choose" type="button">Choose video</button>
+<input id="file" type="file" accept="video/*" hidden>
+<div class="formats">Video formats depend on your browser and device. Common formats include MP4 and WebM.</div>
+</div>
+<div class="preview-wrap" id="previewWrap">
+<video class="preview" id="preview" controls playsinline preload="metadata"></video>
+<div class="filehead"><div class="filename" id="filename"></div><button class="remove" id="remove" type="button">Remove video</button></div>
+<div class="meta">
+<div><small>File size</small><strong id="size">—</strong></div>
+<div><small>Duration</small><strong id="duration">Reading…</strong></div>
+<div><small>Resolution</small><strong id="resolution">Reading…</strong></div>
+<div><small>File type</small><strong id="type">—</strong></div>
+<div><small>Last modified</small><strong id="modified">—</strong></div>
+<div><small>Local status</small><strong>On this device</strong></div>
+</div>
+<div class="message" id="message" role="status" aria-live="polite"></div>
+<div class="warning" id="warning"></div>
+</div>
+<div class="privacy"><b>✓ Private and local</b>The selected video is read by this page for preview and file details. It is not sent to a server.</div>
+<div class="bottom"><span class="muted" id="selectionStatus">No video selected yet.</span><button class="continue" id="continue" type="button" disabled>Continue</button></div>
+</section>
+<aside class="panel">
+<h2>Before you continue</h2><p class="sub">A few things to know about importing local video.</p>
+<div class="side-list">
+<div class="tip"><span class="tip-icon">▣</span><div><b>Your original stays untouched</b><p>Importing does not edit, move or delete your source video.</p></div></div>
+<div class="tip"><span class="tip-icon">◷</span><div><b>Large files may take time</b><p>Preview and metadata reading depend on your device, browser and video format.</p></div></div>
+<div class="tip"><span class="tip-icon">◇</span><div><b>Keep enough free storage</b><p>Future processing and exported clips will need additional local space.</p></div></div>
+<div class="tip"><span class="tip-icon">!</span><div><b>Compatibility comes next</b><p>A file appearing here does not guarantee that every codec can be processed. ViralCut will check compatibility in a later step.</p></div></div>
+</div>
+</aside>
+</div>
+</main>
+<script>
+(() => {
+ const input=document.getElementById('file'), choose=document.getElementById('choose'), drop=document.getElementById('drop');
+ const preview=document.getElementById('preview'), wrap=document.getElementById('previewWrap'), continueBtn=document.getElementById('continue');
+ let currentUrl=null, currentFile=null;
+ const byId=id=>document.getElementById(id);
+ const sizeText=n=>{if(!Number.isFinite(n))return 'Unknown';const units=['B','KB','MB','GB'];let i=0,v=n;while(v>=1024&&i<3){v/=1024;i++}return v.toFixed(i===0?0:1)+' '+units[i]};
+ const durationText=s=>{if(!Number.isFinite(s))return 'Unknown';const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=Math.floor(s%60);return h? h+'h '+m+'m '+sec+'s':m+'m '+sec+'s'};
+ function clearFile(){if(currentUrl){URL.revokeObjectURL(currentUrl);currentUrl=null}currentFile=null;preview.pause();preview.removeAttribute('src');preview.load();wrap.style.display='none';continueBtn.disabled=true;continueBtn.classList.remove('ready');byId('selectionStatus').textContent='No video selected yet.';input.value=''}
+ function selectFile(file){
+  if(!file)return;
+  if(!file.type.startsWith('video/')){byId('selectionStatus').textContent='That file is not identified as a video. Try another file.';return}
+  if(currentUrl)URL.revokeObjectURL(currentUrl);
+  currentFile=file;currentUrl=URL.createObjectURL(file);
+  preview.src=currentUrl;wrap.style.display='block';
+  byId('filename').textContent=file.name;byId('size').textContent=sizeText(file.size);byId('type').textContent=file.type||'Not reported';byId('modified').textContent=file.lastModified?new Date(file.lastModified).toLocaleDateString():'Unknown';
+  byId('duration').textContent='Reading…';byId('resolution').textContent='Reading…';byId('message').textContent='Loading local video metadata…';byId('warning').style.display='none';
+  continueBtn.disabled=true;continueBtn.classList.remove('ready');byId('selectionStatus').textContent='Reading video details…';
+  if(file.size>1024*1024*1024){byId('warning').textContent='This file is larger than 1 GB. Import is allowed, but preview or later processing may be demanding on some devices.';byId('warning').style.display='block'}
+  preview.onloadedmetadata=()=>{
+   byId('duration').textContent=durationText(preview.duration);
+   byId('resolution').textContent=preview.videoWidth&&preview.videoHeight?preview.videoWidth+' × '+preview.videoHeight:'Unavailable';
+   byId('message').textContent='Video selected. You can preview it above.';
+   byId('selectionStatus').textContent='Video ready to continue.';
+   continueBtn.disabled=false;continueBtn.classList.add('ready');
+  };
+  preview.onerror=()=>{
+   byId('duration').textContent='Unavailable';byId('resolution').textContent='Unavailable';
+   byId('message').textContent='This browser could not read the video preview or its metadata. Try another file or browser.';
+   byId('selectionStatus').textContent='Video preview unavailable.';
+  };
+ }
+ choose.addEventListener('click',()=>input.click());
+ input.addEventListener('change',e=>selectFile(e.target.files&&e.target.files[0]));
+ byId('remove').addEventListener('click',clearFile);
+ ['dragenter','dragover'].forEach(name=>drop.addEventListener(name,e=>{e.preventDefault();drop.classList.add('drag')}));
+ ['dragleave','drop'].forEach(name=>drop.addEventListener(name,e=>{e.preventDefault();drop.classList.remove('drag')}));
+ drop.addEventListener('drop',e=>selectFile(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0]));
+ continueBtn.addEventListener('click',()=>{if(!currentFile)return;byId('message').textContent='Video selection is saved for this page session. The next step will add the compatibility check.';byId('selectionStatus').textContent='Selected: '+currentFile.name;});
+ window.addEventListener('beforeunload',()=>{if(currentUrl)URL.revokeObjectURL(currentUrl)});
+})();
+</script>
+</body>
+</html>
