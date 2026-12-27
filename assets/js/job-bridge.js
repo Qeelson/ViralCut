@@ -3,7 +3,9 @@
 const DB_NAME = "viralcut-jobs";
 const DB_VERSION = 1;
 const STORE = "jobs";
-import { getProcessingMode, readSavedProcessingMode, resolveProcessingMode } from "./processing-modes.js";\n\nconst STAGES = ["source_inspection","audio_extraction","transcription","highlight_analysis","candidate_selection","video_analysis","clip_rendering","output_verification","finalizing"];
+import { readSavedProcessingMode, resolveProcessingMode } from "./processing-modes.js";
+
+const STAGES = ["source_inspection","audio_extraction","transcription","highlight_analysis","candidate_selection","video_analysis","clip_rendering","output_verification","finalizing"];
 
 function openJobsDb() {
   return new Promise((resolve, reject) => {
@@ -59,6 +61,8 @@ export async function createQueuedJob(project) {
   const now = new Date().toISOString();
   const source = project.source;
   const settings = project.settings;
+  const requestedMode = settings.processingMode || readSavedProcessingMode();
+  const processingMode = resolveProcessingMode({ requestedMode });
   const job = {
     schemaVersion: 1,
     jobId: makeId(),
@@ -91,7 +95,17 @@ export async function createQueuedJob(project) {
     },
     execution: {
       platform: "browser",
-      processingProfile: processingMode.id,\n      processingMode: {\n        id: processingMode.id,\n        analysisFrameLongSide: processingMode.analysisFrameLongSide,\n        analysisFramesPerBatch: processingMode.analysisFramesPerBatch,\n        inferenceConcurrency: processingMode.inferenceConcurrency,\n        renderConcurrency: processingMode.renderConcurrency,\n        preferCompactModels: processingMode.preferCompactModels,\n        allowParallelStages: processingMode.allowParallelStages,\n        runtimeGuardrailsRequired: processingMode.requiresRuntimeGuardrails\n      },
+      processingProfile: processingMode.id,
+      processingMode: {
+        id: processingMode.id,
+        analysisFrameLongSide: processingMode.analysisFrameLongSide,
+        analysisFramesPerBatch: processingMode.analysisFramesPerBatch,
+        inferenceConcurrency: processingMode.inferenceConcurrency,
+        renderConcurrency: processingMode.renderConcurrency,
+        preferCompactModels: processingMode.preferCompactModels,
+        allowParallelStages: processingMode.allowParallelStages,
+        runtimeGuardrailsRequired: processingMode.requiresRuntimeGuardrails
+      },
       workerId: null,
       startedAt: null,
       finishedAt: null,
