@@ -18,7 +18,7 @@ export async function benchmarkInferenceProvider({
 } = {}) {
   if (!['webgpu', 'native-gpu', 'native-npu', 'cpu'].includes(provider)) throw new TypeError('A supported local inference provider is required.');
   if (!isRecord(adapter) || typeof adapter.initialize !== 'function' || typeof adapter.transcribeChunk !== 'function') throw new TypeError('A concrete local inference adapter is required.');
-  if (!isRecord(model) || !isText(model.id) || !isText(model.version) || !isText(model.runtimeHandleId)) throw new TypeError('Pinned model identity and a non-sensitive runtime handle ID are required.');
+  if (!isRecord(model) || !isText(model.id) || !isText(model.version) || !model.runtimeHandle) throw new TypeError('Pinned model identity and a loaded local runtime handle are required.');
   if (!Array.isArray(benchmarkChunks) || benchmarkChunks.length < 1 || benchmarkChunks.length > 5) throw new RangeError('Provide one to five bounded local benchmark chunks.');
   if (!isRecord(policy) || !positive(policy.maxP95RealtimeFactor) || !positive(policy.maxFailureRate) || policy.maxFailureRate > 1) throw new TypeError('Explicit benchmark acceptance thresholds are required.');
   if (!Number.isInteger(warmupRuns) || warmupRuns < 0 || warmupRuns > 3 || !Number.isInteger(measuredRuns) || measuredRuns < 2 || measuredRuns > 10) throw new RangeError('Benchmark run counts are outside safe bounds.');
