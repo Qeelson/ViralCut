@@ -66,35 +66,45 @@ import { detectAccelerators, acceleratorSummary } from "./assets/js/accelerator-
 import { detectCodecs, codecSummary } from "./assets/js/codec-detection.js";
 import { detectStorage, storageSummary } from "./assets/js/storage-detection.js";
 import { buildDeviceProfile, deviceProfileSummary } from "./assets/js/device-profile.js";
+
+const platformInfo = detectPlatform();
 const badge = document.getElementById("platformBadge");
 if (badge) {
-  const info = detectPlatform();
-  badge.textContent = "● " + platformLabel(info);
-  badge.title = "Detected environment: " + info.os + "; device class: " + info.deviceClass + "; runtime: " + info.runtime + ". This does not measure hardware performance.";
-  badge.dataset.os = info.os;
-  badge.dataset.deviceClass = info.deviceClass;
-  badge.dataset.runtime = info.runtime;
+  badge.textContent = "● " + platformLabel(platformInfo);
+  badge.title = "Detected environment: " + platformInfo.os + "; device class: " + platformInfo.deviceClass + "; runtime: " + platformInfo.runtime + ". This does not measure hardware performance.";
+  badge.dataset.os = platformInfo.os;
+  badge.dataset.deviceClass = platformInfo.deviceClass;
+  badge.dataset.runtime = platformInfo.runtime;
 }
+
 const resources = detectResources();
 const resourceText = document.getElementById("resourceSummary");
 if (resourceText) resourceText.textContent = resourceSummary(resources);
 const resourceCaveat = document.getElementById("resourceCaveat");
 if (resourceCaveat) resourceCaveat.textContent = "Browser estimates only. They do not reveal free RAM, CPU model or speed, and may be unavailable on some browsers.";
-const acceleratorText = document.getElementById("acceleratorSummary");
-detectAccelerators().then(info => { if (acceleratorText) acceleratorText.textContent = acceleratorSummary(info); }).catch(() => { if (acceleratorText) acceleratorText.textContent = "Graphics capability check unavailable · CPU fallback supported"; });
-const storageText = document.getElementById("storageSummary");
-detectStorage().then(info => { if (storageText) storageText.textContent = storageSummary(info); }).catch(() => { if (storageText) storageText.textContent = "Storage estimate unavailable."; });
-const codecText = document.getElementById("codecSummary");
-detectCodecs().then(info => { if (codecText) codecText.textContent = codecSummary(info); }).catch(() => { if (codecText) codecText.textContent = "Codec capability checks unavailable; native compatibility remains unverified."; });
-Promise.all([
+
+const [accelerators, codecs, storage] = await Promise.all([
   detectAccelerators().catch(() => null),
   detectCodecs().catch(() => null),
   detectStorage().catch(() => null)
-]).then(([accelerators, codecs, storage]) => {
-  const profileText = document.getElementById("profileSummary");
-  if (!profileText) return;
+]);
+const acceleratorText = document.getElementById("acceleratorSummary");
+if (acceleratorText) acceleratorText.textContent = accelerators
+  ? acceleratorSummary(accelerators)
+  : "Graphics capability check unavailable · CPU fallback supported";
+const codecText = document.getElementById("codecSummary");
+if (codecText) codecText.textContent = codecs
+  ? codecSummary(codecs)
+  : "Codec capability checks unavailable; native compatibility remains unverified.";
+const storageText = document.getElementById("storageSummary");
+if (storageText) storageText.textContent = storage
+  ? storageSummary(storage)
+  : "Storage estimate unavailable.";
+
+const profileText = document.getElementById("profileSummary");
+if (profileText) {
   const profile = buildDeviceProfile({
-    platform: info,
+    platform: platformInfo,
     resources,
     accelerators,
     codecs,
@@ -107,7 +117,7 @@ Promise.all([
       ? "Still unknown: " + profile.unknowns.join(", ") + ". No processing workload has been approved."
       : "All listed browser hints were available, but no processing workload has been approved.";
   }
-});
+}
 </script>
 </body>
 </html>
