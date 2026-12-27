@@ -32,7 +32,6 @@ export function validateFormattedTranscriptResult(result, request, rawTranscript
   if (!["completed", "completed_with_warnings", "failed"].includes(result.status)) reasons.push("Unsupported formatting status.");
   if (!isText(result.formattedText) || !result.formattedText.trim()) reasons.push("Formatted transcript text is missing.");
   if (!isText(rawTranscript) || !rawTranscript.trim()) reasons.push("Original raw transcript must be supplied for comparison.");
-  if (result.rawTranscript === rawTranscript) reasons.push("Result must explicitly retain the raw transcript separately from formatted text.");
   if (result.rawTranscript !== rawTranscript) reasons.push("Raw transcript was changed or not preserved exactly.");
   if (request.preserveWordTimestamps && !Array.isArray(result.wordTimestamps)) reasons.push("Word timestamps must be retained when requested.");
   if (Array.isArray(result.wordTimestamps)) {
