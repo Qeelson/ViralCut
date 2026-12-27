@@ -25,6 +25,9 @@ export function validateSourceInspection(report, request) {
   if (!Array.isArray(report.streams)) reasons.push("Stream inventory is missing.");
   else {
     if (report.streams.some(stream => !isRecord(stream) || !STREAM_TYPES.includes(stream.type))) reasons.push("One or more stream entries are malformed.");
+    const indexes = report.streams.map(stream => stream?.index);
+    if (indexes.some(index => !Number.isInteger(index) || index < 0)) reasons.push("Every stream must preserve a non-negative original stream index.");
+    if (new Set(indexes).size !== indexes.length) reasons.push("Stream indexes must be unique within the source.");
     const videos = report.streams.filter(stream => stream.type === "video"), audios = report.streams.filter(stream => stream.type === "audio");
     if (!videos.length) warnings.push("No video stream was identified.");
     if (!audios.length) warnings.push("No audio stream was identified.");
