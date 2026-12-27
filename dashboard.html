@@ -34,6 +34,7 @@
   <section class="resource-panel" aria-live="polite"><strong>Device resource hints</strong><p id="resourceSummary">Checking available browser hints…</p><small id="resourceCaveat">These are estimates, not verified hardware specifications or a performance rating.</small></section>
   <section class="resource-panel" aria-live="polite"><strong>Graphics and AI acceleration</strong><p id="acceleratorSummary">Checking browser graphics capabilities…</p><small id="acceleratorCaveat">GPU and NPU identification is not guaranteed. CPU fallback remains necessary.</small></section>
   <section class="resource-panel" aria-live="polite"><strong>Video and audio formats</strong><p id="codecSummary">Checking browser codec hints…</p><small id="codecCaveat">Playback and decoding hints only. Export encoder support is not confirmed.</small></section>
+  <section class="resource-panel" aria-live="polite"><strong>Automatic device profile</strong><p id="profileSummary">Building a profile from available device hints…</p><small id="profileCaveat">Environment grouping only. This is not a performance rating or approval to process a video.</small></section>
   <section class="resource-panel" aria-live="polite"><strong>Website storage estimate</strong><p id="storageSummary">Checking site storage quota…</p><small id="storageCaveat">This is storage available to this website, not free space on the whole device.</small></section>
   <div class="section-head"><h2>Workspace overview</h2><span>Local activity</span></div>
   <section class="stats" aria-label="Workspace overview">
@@ -64,6 +65,7 @@ import { detectResources, resourceSummary } from "./assets/js/resource-detection
 import { detectAccelerators, acceleratorSummary } from "./assets/js/accelerator-detection.js";
 import { detectCodecs, codecSummary } from "./assets/js/codec-detection.js";
 import { detectStorage, storageSummary } from "./assets/js/storage-detection.js";
+import { buildDeviceProfile, deviceProfileSummary } from "./assets/js/device-profile.js";
 const badge = document.getElementById("platformBadge");
 if (badge) {
   const info = detectPlatform();
@@ -84,6 +86,28 @@ const storageText = document.getElementById("storageSummary");
 detectStorage().then(info => { if (storageText) storageText.textContent = storageSummary(info); }).catch(() => { if (storageText) storageText.textContent = "Storage estimate unavailable."; });
 const codecText = document.getElementById("codecSummary");
 detectCodecs().then(info => { if (codecText) codecText.textContent = codecSummary(info); }).catch(() => { if (codecText) codecText.textContent = "Codec capability checks unavailable; native compatibility remains unverified."; });
+Promise.all([
+  detectAccelerators().catch(() => null),
+  detectCodecs().catch(() => null),
+  detectStorage().catch(() => null)
+]).then(([accelerators, codecs, storage]) => {
+  const profileText = document.getElementById("profileSummary");
+  if (!profileText) return;
+  const profile = buildDeviceProfile({
+    platform: info,
+    resources,
+    accelerators,
+    codecs,
+    storage
+  });
+  profileText.textContent = deviceProfileSummary(profile);
+  const profileCaveat = document.getElementById("profileCaveat");
+  if (profileCaveat) {
+    profileCaveat.textContent = profile.unknowns.length
+      ? "Still unknown: " + profile.unknowns.join(", ") + ". No processing workload has been approved."
+      : "All listed browser hints were available, but no processing workload has been approved.";
+  }
+});
 </script>
 </body>
 </html>
