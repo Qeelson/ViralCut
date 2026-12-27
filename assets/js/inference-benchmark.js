@@ -31,7 +31,6 @@ export async function benchmarkInferenceProvider({
   const session = await adapter.initialize({ modelHandle: model.runtimeHandle, modelId: model.id, modelVersion: model.version, benchmark: true, signal });
   if (!session) throw new Error('Provider did not initialize a benchmark session.');
   const durations = [], failures = [];
-  let totalAudioMs = 0;
   try {
     for (let run = 0; run < warmupRuns + measuredRuns; run++) {
       if (signal?.aborted) throw new DOMException('Benchmark cancelled.', 'AbortError');
@@ -48,7 +47,6 @@ export async function benchmarkInferenceProvider({
           const elapsed = clock() - start;
           if (!isRecord(result) || !['completed', 'no_speech'].includes(result.status) || !nonNegative(elapsed)) throw new Error('Malformed benchmark inference result.');
           runElapsed += elapsed;
-          if (run >= warmupRuns) totalAudioMs += chunk.durationMs;
         } catch (error) {
           if (signal?.aborted) throw error;
           failures.push({ run: run + 1, chunk: chunkIndex + 1, message: String(error?.message || error).slice(0, 240) });
@@ -61,7 +59,7 @@ export async function benchmarkInferenceProvider({
     if (typeof adapter.release === 'function') await adapter.release(session);
   }
 
-  const failureRate = failures.length / (measuredRuns * benchmarkChunks.length);
+  const failureRate = failures.length / ((warmupRuns + measuredRuns) * benchmarkChunks.length);
   const successfulRuns = durations.filter(value => positive(value));
   const p95Ms = successfulRuns.length ? percentile(successfulRuns, 0.95) : null;
   const audioPerRunMs = benchmarkChunks.reduce((sum, chunk) => sum + chunk.durationMs, 0);
