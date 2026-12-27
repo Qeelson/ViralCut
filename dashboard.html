@@ -55,7 +55,8 @@
 document.getElementById('newProject').addEventListener('click',()=>{ window.location.href='import.html'; });
 </script>
 <script type="module">
-import { detectPlatform, platformLabel } from "./assets/js/platform-detection.js";\nimport { detectResources, resourceSummary } from "./assets/js/resource-detection.js";
+import { detectPlatform, platformLabel } from "./assets/js/platform-detection.js";
+import { detectResources, resourceSummary } from "./assets/js/resource-detection.js";
 const badge = document.getElementById("platformBadge");
 if (badge) {
   const info = detectPlatform();
@@ -65,6 +66,11 @@ if (badge) {
   badge.dataset.deviceClass = info.deviceClass;
   badge.dataset.runtime = info.runtime;
 }
+const resources = detectResources();
+const resourceText = document.getElementById("resourceSummary");
+if (resourceText) resourceText.textContent = resourceSummary(resources);
+const resourceCaveat = document.getElementById("resourceCaveat");
+if (resourceCaveat) resourceCaveat.textContent = "Browser estimates only. They do not reveal free RAM, CPU model or speed, and may be unavailable on some browsers.";
 </script>
 </body>
 </html>
