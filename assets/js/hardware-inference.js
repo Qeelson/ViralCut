@@ -22,7 +22,7 @@ export function resolveInferenceProvider({ requested = 'auto', capabilities, mod
   const hardwareOrder = requested === 'auto' ? ['native-npu', 'native-gpu', 'webgpu'] : [requested];
   for (const provider of hardwareOrder) {
     if (provider === 'cpu') break;
-    if (canUse(provider)) return Object.freeze({ available: true, provider, fallbackProvider: allowCpuFallback && supported.includes('cpu') && modelProviders.includes('cpu') ? 'cpu' : null, reasons: [] });
+    if (canUse(provider)) return Object.freeze({ available: true, provider, fallbackProvider: allowCpuFallback && supported.includes('cpu') && modelProviders.includes('cpu') && capabilities.cpuValidated === true ? 'cpu' : null, reasons: [] });
   }
   if ((requested === 'auto' || requested === 'cpu' || allowCpuFallback) && supported.includes('cpu') && modelProviders.includes('cpu') && capabilities.cpuValidated === true) {
     return Object.freeze({ available: true, provider: 'cpu', fallbackProvider: null, reasons: ['No validated compatible hardware provider met the model and memory requirements; using CPU.'] });
@@ -53,7 +53,7 @@ export async function runHardwareTranscription({ request, chunks, loadedModel, r
   const probe = runtimeAdapters.probe;
   if (!isRecord(probe) || typeof probe.getCapabilities !== 'function') throw new TypeError('A live provider capability probe is required.');
   const capabilities = await probe.getCapabilities({ modelId: request.model.id, modelVersion: request.model.version });
-  const selection = resolveInferenceProvider({ requested: requestedProvider, capabilities, model: { id: request.model.id, version: request.model.version, estimatedPeakMemoryBytes: request.model.estimatedPeakMemoryBytes }, resourceBudget, allowCpuFallback });
+  const selection = resolveInferenceProvider({ requested: requestedProvider, capabilities, model: { id: request.model.id, version: request.model.version, estimatedPeakMemoryBytes: loadedModel.estimatedPeakMemoryBytes }, resourceBudget, allowCpuFallback });
   if (!selection.available) throw Object.assign(new Error(selection.reasons.join(' ')), { code: 'INFERENCE_PROVIDER_UNAVAILABLE', reasons: selection.reasons });
   let provider = selection.provider;
   let adapter = runtimeAdapters[provider];
