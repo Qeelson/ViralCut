@@ -36,6 +36,7 @@
   <section class="resource-panel" aria-live="polite"><strong>Video and audio formats</strong><p id="codecSummary">Checking browser codec hints…</p><small id="codecCaveat">Playback and decoding hints only. Export encoder support is not confirmed.</small></section>
   <section class="resource-panel" aria-live="polite"><strong>Automatic device profile</strong><p id="profileSummary">Building a profile from available device hints…</p><small id="profileCaveat">Environment grouping only. This is not a performance rating or approval to process a video.</small></section>
   <section class="resource-panel" aria-live="polite"><strong>Website storage estimate</strong><p id="storageSummary">Checking site storage quota…</p><small id="storageCaveat">This is storage available to this website, not free space on the whole device.</small></section>
+  <section class="resource-panel" aria-live="polite"><strong>Device compatibility report</strong><p id="compatibilitySummary">Preparing compatibility report…</p><small id="compatibilityCaveat">Environment hints only. Processing is not approved until the local media engine and real export path are tested.</small><ul id="compatibilityChecks" style="margin:12px 0 0;padding-left:18px;color:var(--muted);font-size:11px;display:grid;gap:6px"></ul></section>
   <div class="section-head"><h2>Workspace overview</h2><span>Local activity</span></div>
   <section class="stats" aria-label="Workspace overview">
     <div class="stat"><div class="stat-label">Projects</div><div class="stat-value">0</div><div class="stat-note">Created on this device</div></div>
@@ -66,6 +67,7 @@ import { detectAccelerators, acceleratorSummary } from "./assets/js/accelerator-
 import { detectCodecs, codecSummary } from "./assets/js/codec-detection.js";
 import { detectStorage, storageSummary } from "./assets/js/storage-detection.js";
 import { buildDeviceProfile, deviceProfileSummary } from "./assets/js/device-profile.js";
+import { buildCompatibilityReport, compatibilitySummary } from "./assets/js/compatibility-report.js";
 
 const platformInfo = detectPlatform();
 const badge = document.getElementById("platformBadge");
@@ -111,6 +113,19 @@ if (profileText) {
     storage
   });
   profileText.textContent = deviceProfileSummary(profile);
+  const report = buildCompatibilityReport({ platform: platformInfo, resources, accelerators, codecs, storage, profile });
+  const compatibilityText = document.getElementById("compatibilitySummary");
+  if (compatibilityText) compatibilityText.textContent = compatibilitySummary(report);
+  const compatibilityList = document.getElementById("compatibilityChecks");
+  if (compatibilityList) {
+    compatibilityList.replaceChildren(...report.checks.map(check => {
+      const item = document.createElement("li");
+      item.textContent = check.label + " · " + check.status.toUpperCase() + " · " + check.detail;
+      return item;
+    }));
+  }
+  const compatibilityCaveat = document.getElementById("compatibilityCaveat");
+  if (compatibilityCaveat) compatibilityCaveat.textContent = report.conclusion + " Processing ready: " + report.processingReady + ".";
   const profileCaveat = document.getElementById("profileCaveat");
   if (profileCaveat) {
     profileCaveat.textContent = profile.unknowns.length
