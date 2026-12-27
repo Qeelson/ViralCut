@@ -89,6 +89,7 @@ export async function loadQuantizedModel({
       modelId: model.id,
       modelVersion: model.version,
       quantization: model.quantization,
+      estimatedPeakMemoryBytes: model.estimatedPeakMemoryBytes,
       loaded: true,
       localOnly: true,
       runtimeHandle,
