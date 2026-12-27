@@ -35,8 +35,9 @@ export function validateAudioPipelineCapabilities(capabilities, plan) {
   const reasons = [];
   if (capabilities.localProcessing !== true) reasons.push("Adapter does not confirm local processing.");
   if (capabilities.realtimePlaybackRequired === true) reasons.push("Audio extraction cannot depend on real-time playback.");
-  if (!Array.isArray(capabilities.audioOutputFormats) || !capabilities.audioOutputFormats.includes(plan.master.format)) reasons.push("Adapter does not support the requested master format.");
-  if (plan.speech && (!capabilities.audioOutputFormats.includes(plan.speech.format) || capabilities.resampling !== true)) reasons.push("Adapter cannot produce the required speech-ready PCM output.");
+  const formats = Array.isArray(capabilities.audioOutputFormats) ? capabilities.audioOutputFormats : [];
+  if (!formats.includes(plan.master.format)) reasons.push("Adapter does not support the requested master format.");
+  if (plan.speech && (!formats.includes(plan.speech.format) || capabilities.resampling !== true)) reasons.push("Adapter cannot produce the required speech-ready PCM output.");
   if (plan.speech?.channels === 1 && capabilities.channelMixing !== true) reasons.push("Adapter cannot perform the required mono downmix.");
   return Object.freeze({ supported: reasons.length === 0, reasons });
 }
