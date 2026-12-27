@@ -28,7 +28,7 @@
   <div class="side-bottom"><div class="local-card"><strong><span class="dot"></span>Local-first processing</strong><p>Your videos and generated clips stay on your device. No cloud processing.</p></div></div>
 </aside>
 <main class="main">
-  <header class="topbar"><div class="crumb">Workspace <span aria-hidden="true">/</span> Dashboard</div><div class="top-actions"><span class="device">● Device workspace</span><span class="avatar" aria-label="ViralCut user">VC</span></div></header>
+  <header class="topbar"><div class="crumb">Workspace <span aria-hidden="true">/</span> Dashboard</div><div class="top-actions"><span class="device" id="platformBadge" title="Detecting the host environment">Detecting device…</span><span class="avatar" aria-label="ViralCut user">VC</span></div></header>
   <section class="welcome"><div><div class="eyebrow">YOUR CREATIVE WORKSPACE</div><h1>Turn long videos into<br> moments worth sharing.</h1><p>Find the strongest moments, shape them into short clips, and keep the whole process on your device.</p></div><button class="primary" id="newProject" type="button">＋ New project</button></section>
   <section class="hero"><div class="hero-copy"><h2>Your videos stay yours.</h2><p>ViralCut is designed to analyse, edit and export locally. Processing capability and speed depend on your device.</p></div><span class="hero-tag">PRIVATE BY DESIGN</span></section>
   <div class="section-head"><h2>Workspace overview</h2><span>Local activity</span></div>
@@ -53,6 +53,18 @@
 <nav class="mobile-nav" aria-label="Mobile navigation"><a class="active" href="dashboard.html"><b>▦</b>Home</a><a href="#projects"><b>▤</b>Projects</a><a href="#exports"><b>⇩</b>Exports</a><a href="app-settings.html"><b>⚙</b>Settings</a></nav>
 <script>
 document.getElementById('newProject').addEventListener('click',()=>{ window.location.href='import.html'; });
+</script>
+<script type="module">
+import { detectPlatform, platformLabel } from "./assets/js/platform-detection.js";
+const badge = document.getElementById("platformBadge");
+if (badge) {
+  const info = detectPlatform();
+  badge.textContent = "● " + platformLabel(info);
+  badge.title = "Detected environment: " + info.os + "; device class: " + info.deviceClass + "; runtime: " + info.runtime + ". This does not measure hardware performance.";
+  badge.dataset.os = info.os;
+  badge.dataset.deviceClass = info.deviceClass;
+  badge.dataset.runtime = info.runtime;
+}
 </script>
 </body>
 </html>
