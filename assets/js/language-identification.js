@@ -52,7 +52,8 @@ export function validateLanguageIdentificationResult(result, request) {
   return Object.freeze({ valid: reasons.length === 0, reasons });
 }
 
-export function chooseTranscriptionLanguage({ requestedLanguage = "auto", identificationResult, manualOverride } = {}) {
+export function chooseTranscriptionLanguage({ requestedLanguage = "auto", identificationResult, manualOverride, minimumConfidence = 0.7 } = {}) {
+  if (!finite(minimumConfidence) || minimumConfidence < 0 || minimumConfidence > 1) throw new RangeError("Minimum confidence must be between 0 and 1.");
   if (manualOverride !== undefined && manualOverride !== null) {
     const language = normalizeLanguageTag(manualOverride);
     return Object.freeze({ language, source: "manual_override", requiresConfirmation: false });
@@ -62,7 +63,7 @@ export function chooseTranscriptionLanguage({ requestedLanguage = "auto", identi
     return Object.freeze({ language, source: "user_selection", requiresConfirmation: false });
   }
   if (!isRecord(identificationResult) || identificationResult.status !== "identified" ||
-      !finite(identificationResult.confidence) || identificationResult.confidence < 0.7) {
+      !finite(identificationResult.confidence) || identificationResult.confidence < minimumConfidence) {
     return Object.freeze({ language: "auto", source: "uncertain_detection", requiresConfirmation: true });
   }
   return Object.freeze({ language: normalizeLanguageTag(identificationResult.language), source: "local_detection", requiresConfirmation: false });
