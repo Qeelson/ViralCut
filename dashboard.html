@@ -30,8 +30,11 @@
 <main class="main">
   <header class="topbar"><div class="crumb">Workspace <span aria-hidden="true">/</span> Dashboard</div><div class="top-actions"><span class="device" id="platformBadge" title="Detecting the host environment">Detecting device…</span><span class="avatar" aria-label="ViralCut user">VC</span></div></header>
   <section class="welcome"><div><div class="eyebrow">YOUR CREATIVE WORKSPACE</div><h1>Turn long videos into<br> moments worth sharing.</h1><p>Find the strongest moments, shape them into short clips, and keep the whole process on your device.</p></div><button class="primary" id="newProject" type="button">＋ New project</button></section>
-  <section class="hero"><div class="hero-copy"><h2>Your videos stay yours.</h2><p>ViralCut is designed to analyse, edit and export locally. Processing capability and speed depend on your device.</p></div><span class="hero-tag">PRIVATE BY DESIGN</span></section>\n  <section class="resource-panel" aria-live="polite"><strong>Device resource hints</strong><p id="resourceSummary">Checking available browser hints…</p><small id="resourceCaveat">These are estimates, not verified hardware specifications or a performance rating.</small></section>\n  <section class="resource-panel" aria-live="polite"><strong>Graphics and AI acceleration</strong><p id="acceleratorSummary">Checking browser graphics capabilities…</p><small id="acceleratorCaveat">GPU and NPU identification is not guaranteed. CPU fallback remains necessary.</small></section>
+  <section class="hero"><div class="hero-copy"><h2>Your videos stay yours.</h2><p>ViralCut is designed to analyse, edit and export locally. Processing capability and speed depend on your device.</p></div><span class="hero-tag">PRIVATE BY DESIGN</span></section>
+  <section class="resource-panel" aria-live="polite"><strong>Device resource hints</strong><p id="resourceSummary">Checking available browser hints…</p><small id="resourceCaveat">These are estimates, not verified hardware specifications or a performance rating.</small></section>
+  <section class="resource-panel" aria-live="polite"><strong>Graphics and AI acceleration</strong><p id="acceleratorSummary">Checking browser graphics capabilities…</p><small id="acceleratorCaveat">GPU and NPU identification is not guaranteed. CPU fallback remains necessary.</small></section>
   <section class="resource-panel" aria-live="polite"><strong>Video and audio formats</strong><p id="codecSummary">Checking browser codec hints…</p><small id="codecCaveat">Playback and decoding hints only. Export encoder support is not confirmed.</small></section>
+  <section class="resource-panel" aria-live="polite"><strong>Website storage estimate</strong><p id="storageSummary">Checking site storage quota…</p><small id="storageCaveat">This is storage available to this website, not free space on the whole device.</small></section>
   <div class="section-head"><h2>Workspace overview</h2><span>Local activity</span></div>
   <section class="stats" aria-label="Workspace overview">
     <div class="stat"><div class="stat-label">Projects</div><div class="stat-value">0</div><div class="stat-note">Created on this device</div></div>
@@ -57,8 +60,10 @@ document.getElementById('newProject').addEventListener('click',()=>{ window.loca
 </script>
 <script type="module">
 import { detectPlatform, platformLabel } from "./assets/js/platform-detection.js";
-import { detectResources, resourceSummary } from "./assets/js/resource-detection.js";\nimport { detectAccelerators, acceleratorSummary } from "./assets/js/accelerator-detection.js";
+import { detectResources, resourceSummary } from "./assets/js/resource-detection.js";
+import { detectAccelerators, acceleratorSummary } from "./assets/js/accelerator-detection.js";
 import { detectCodecs, codecSummary } from "./assets/js/codec-detection.js";
+import { detectStorage, storageSummary } from "./assets/js/storage-detection.js";
 const badge = document.getElementById("platformBadge");
 if (badge) {
   const info = detectPlatform();
@@ -72,7 +77,11 @@ const resources = detectResources();
 const resourceText = document.getElementById("resourceSummary");
 if (resourceText) resourceText.textContent = resourceSummary(resources);
 const resourceCaveat = document.getElementById("resourceCaveat");
-if (resourceCaveat) resourceCaveat.textContent = "Browser estimates only. They do not reveal free RAM, CPU model or speed, and may be unavailable on some browsers.";\nconst acceleratorText = document.getElementById("acceleratorSummary");\ndetectAccelerators().then(info => { if (acceleratorText) acceleratorText.textContent = acceleratorSummary(info); }).catch(() => { if (acceleratorText) acceleratorText.textContent = "Graphics capability check unavailable · CPU fallback supported"; });
+if (resourceCaveat) resourceCaveat.textContent = "Browser estimates only. They do not reveal free RAM, CPU model or speed, and may be unavailable on some browsers.";
+const acceleratorText = document.getElementById("acceleratorSummary");
+detectAccelerators().then(info => { if (acceleratorText) acceleratorText.textContent = acceleratorSummary(info); }).catch(() => { if (acceleratorText) acceleratorText.textContent = "Graphics capability check unavailable · CPU fallback supported"; });
+const storageText = document.getElementById("storageSummary");
+detectStorage().then(info => { if (storageText) storageText.textContent = storageSummary(info); }).catch(() => { if (storageText) storageText.textContent = "Storage estimate unavailable."; });
 const codecText = document.getElementById("codecSummary");
 detectCodecs().then(info => { if (codecText) codecText.textContent = codecSummary(info); }).catch(() => { if (codecText) codecText.textContent = "Codec capability checks unavailable; native compatibility remains unverified."; });
 </script>
