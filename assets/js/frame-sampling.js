@@ -13,7 +13,7 @@ export function createFrameSamplingPlan({ jobId, requestId, sourceReference, ins
   if (!isRecord(inspectionReport) || inspectionReport.jobId !== jobId || !Array.isArray(inspectionReport.streams)) throw new TypeError("A matching source inspection report is required.");
   if (!FRAME_SAMPLING_STRATEGIES.includes(strategy)) throw new RangeError("Unsupported frame sampling strategy.");
   if (!positive(intervalMs) || intervalMs < 100 || intervalMs > 60000) throw new RangeError("intervalMs must be between 100 and 60000.");
-  if (!positiveInt(maxFrames) || maxFrames > 10000) throw new RangeError("maxFrames must be between 1 and 10000.");
+  if (!positiveInt(maxFrames) || maxFrames < 2 || maxFrames > 10000) throw new RangeError("maxFrames must be between 2 and 10000 so both timeline endpoints can be retained.");
   if (!positiveInt(maxLongSidePx) || maxLongSidePx > 4096) throw new RangeError("maxLongSidePx must be between 1 and 4096.");
   if (!["jpeg", "webp", "png"].includes(outputFormat)) throw new RangeError("Unsupported frame image format.");
   const stream = inspectionReport.streams.find(item => item?.type === "video" && item.index === selectedVideoStreamIndex);
@@ -33,7 +33,7 @@ export function createFrameSamplingPlan({ jobId, requestId, sourceReference, ins
 }
 
 export function buildFrameSampleSchedule({ durationMs, intervalMs = 2000, maxFrames = 1200, keyframes = [], strategy = "uniform_plus_keyframes" } = {}) {
-  if (!positive(durationMs) || !positive(intervalMs) || !positiveInt(maxFrames)) throw new RangeError("durationMs, intervalMs, and maxFrames must be positive.");
+  if (!positive(durationMs) || !positive(intervalMs) || !positiveInt(maxFrames) || maxFrames < 2) throw new RangeError("durationMs and intervalMs must be positive; maxFrames must be at least 2.");
   if (!FRAME_SAMPLING_STRATEGIES.includes(strategy)) throw new RangeError("Unsupported frame sampling strategy.");
   const candidates = new Set([0, durationMs]);
   for (let timestamp = intervalMs; timestamp < durationMs; timestamp += intervalMs) candidates.add(Math.round(timestamp));
@@ -70,7 +70,7 @@ export function validateFrameSamplingResult(result, plan) {
     if (result.frames.length > plan.sampling.maxFrames) reasons.push("The returned frame count exceeds the plan limit.");
     const seen = new Set();
     for (const frame of result.frames) {
-      if (!isRecord(frame) || !isText(frame.artifactReference) || !nonNegative(frame.timestampMs) || !positiveInt(frame.width) || !positiveInt(frame.height)) {
+      if (!isRecord(frame) || !isText(frame.artifactReference) || !nonNegative(frame.timestampMs) || frame.timestampMs > plan.sourceStream.durationMs || !positiveInt(frame.width) || !positiveInt(frame.height)) {
         reasons.push("A frame record is missing its artifact reference, timestamp, or valid dimensions.");
         break;
       }
