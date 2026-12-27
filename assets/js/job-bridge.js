@@ -3,7 +3,7 @@
 const DB_NAME = "viralcut-jobs";
 const DB_VERSION = 1;
 const STORE = "jobs";
-const STAGES = ["source_inspection","audio_extraction","transcription","highlight_analysis","candidate_selection","video_analysis","clip_rendering","output_verification","finalizing"];
+import { getProcessingMode, readSavedProcessingMode, resolveProcessingMode } from "./processing-modes.js";\n\nconst STAGES = ["source_inspection","audio_extraction","transcription","highlight_analysis","candidate_selection","video_analysis","clip_rendering","output_verification","finalizing"];
 
 function openJobsDb() {
   return new Promise((resolve, reject) => {
@@ -91,7 +91,7 @@ export async function createQueuedJob(project) {
     },
     execution: {
       platform: "browser",
-      processingProfile: "balanced",
+      processingProfile: processingMode.id,\n      processingMode: {\n        id: processingMode.id,\n        analysisFrameLongSide: processingMode.analysisFrameLongSide,\n        analysisFramesPerBatch: processingMode.analysisFramesPerBatch,\n        inferenceConcurrency: processingMode.inferenceConcurrency,\n        renderConcurrency: processingMode.renderConcurrency,\n        preferCompactModels: processingMode.preferCompactModels,\n        allowParallelStages: processingMode.allowParallelStages,\n        runtimeGuardrailsRequired: processingMode.requiresRuntimeGuardrails\n      },
       workerId: null,
       startedAt: null,
       finishedAt: null,
