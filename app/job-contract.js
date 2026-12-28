@@ -66,7 +66,7 @@
       else for (const moment of h.emotionalMoments) {
         if (!Number.isSafeInteger(moment.startMs) || !Number.isSafeInteger(moment.endMs) || moment.endMs <= moment.startMs || !Number.isSafeInteger(moment.sourceStartMs) || !Number.isSafeInteger(moment.sourceEndMs) || moment.sourceEndMs <= moment.sourceStartMs || typeof moment.text !== "string" || !moment.text.trim() || !Number.isInteger(moment.score) || moment.score < 20 || moment.score > 100 || !["subtle","moderate","strong"].includes(moment.level) || !Array.isArray(moment.signals)) { errors.push("Emotional moment contains invalid timing or score metadata."); break; }
       }
-      else for (const hook of h.hooks) {
+      if (Array.isArray(h.hooks)) for (const hook of h.hooks) {
         if (!Number.isSafeInteger(hook.startMs) || !Number.isSafeInteger(hook.endMs) || hook.endMs <= hook.startMs || !Number.isSafeInteger(hook.sourceStartMs) || !Number.isSafeInteger(hook.sourceEndMs) || hook.sourceEndMs <= hook.sourceStartMs || hook.sourceEndMs - hook.sourceStartMs !== hook.endMs - hook.startMs || typeof hook.text !== "string" || !hook.text.trim() || !Number.isInteger(hook.score) || hook.score < 0 || hook.score > 100 || !Array.isArray(hook.reasons)) { errors.push("Opening hook contains invalid timing or score metadata."); break; }
       }
       if (Array.isArray(h.candidates)) for (const c of h.candidates) {
