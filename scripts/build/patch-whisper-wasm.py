@@ -47,6 +47,14 @@ EMSCRIPTEN_BINDINGS(viralcut_transcript_results) {
         return whisper_full_get_segment_t0(g_contexts[index - 1], segment);
     }));
 
+    emscripten::function("get_detected_language", emscripten::optional_override([](size_t index) {
+        if (index == 0 || index > g_contexts.size() || g_contexts[index - 1] == nullptr) {
+            return std::string();
+        }
+        const char * language = whisper_lang_str(whisper_full_lang_id(g_contexts[index - 1]));
+        return language == nullptr ? std::string() : std::string(language);
+    }));
+
     emscripten::function("get_segment_t1", emscripten::optional_override([](size_t index, int segment) {
         if (index == 0 || index > g_contexts.size() || g_contexts[index - 1] == nullptr ||
             segment < 0 || segment >= whisper_full_n_segments(g_contexts[index - 1])) {
