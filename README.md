@@ -87,4 +87,4 @@ Do not commit source videos, audio, generated clips, model weights, credentials,
 
 The current release workflow can create a **draft source archive** only, subject to a version-matched dated changelog entry and release checks. A source archive is not an APK or desktop installer. Verify its SHA-256 checksum and GitHub provenance attestation before trusting it.
 
-Read the [release readiness status](docs/release/release-readiness.md) before treating any platform as supported. Native packages must not be announced until their builds, signing, installation, media pipeline, and platform-specific tests have passed.
+Read the [release readiness status](docs/release/release-readiness.md) before treating any platform as supported. See the [maintainer handover](docs/release/maintainer-handover.md) for remaining implementation priorities and source-release operations. Native packages must not be announced until their builds, signing, installation, media pipeline, and platform-specific tests have passed.
