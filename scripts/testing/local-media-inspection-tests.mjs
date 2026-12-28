@@ -291,3 +291,19 @@ assert.match(jobContractSource, /Attached transcript contains an invalid or out-
 assert.match(jobContractSource, /transcript\.sourceStartMs \+ segment\.startMs/);
 assert.match(jobContractSource, /transcript\.languageMode/);
 console.log("PASS: processing-job transcript attachment validates language, source timeline, and ordered segments");
+
+
+// Transcript-driven highlight analysis guardrails.
+const highlightSource = await readFile(new URL("../../app/highlight-analysis.js", import.meta.url), "utf8");
+assert.match(highlightSource, /transcript-heuristics-v1/);
+assert.match(highlightSource, /durationRangeSeconds/);
+assert.match(highlightSource, /sourceStartMs/);
+assert.match(highlightSource, /reasons/);
+assert.match(highlightSource, /selected\.some/);
+const highlightApp = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(highlightApp, /analyzeJobHighlights/);
+assert.match(highlightApp, /job\.analysis\.highlights = result/);
+assert.match(highlightApp, /data-action="analyze-highlights"/);
+assert.match(jobContractSource, /Highlight analysis metadata is invalid/);
+assert.match(jobContractSource, /Highlight analysis contains an invalid candidate/);
+console.log("PASS: transcript highlight ranking, timestamps, job persistence, and validation guardrails");
