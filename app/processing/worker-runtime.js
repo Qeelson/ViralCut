@@ -186,7 +186,10 @@
       if (moov) {
         tracks = findMp4Tracks(moov);
         inspectionNote = "MP4 track handlers inspected locally.";
-        if (tracks.audio) tracks.audioIndex = inspectMp4AudioIndex(moov);
+        if (tracks.audio) {
+          tracks.audioIndex = inspectMp4AudioIndex(moov);
+          if (tracks.audioIndex.available) tracks.audioExtraction = { available: true, reason: "Compressed MP4 sample extraction is supported for this indexed track. PCM decoding is not implemented." };
+        }
       } else {
         inspectionNote = "MP4 signature recognized, but readable movie metadata was not found within inspection limits.";
       }
@@ -199,7 +202,7 @@
     };
     return {
       sizeBytes: blob.size, mimeType: blob.type || "application/octet-stream", container, signature, tracks, capabilities,
-      audioExtraction: { available: false, reason: "A local container demuxer and codec pipeline are not bundled yet. Decoder availability alone cannot extract audio tracks from a video container." },
+      audioExtraction: tracks.audioExtraction || { available: false, reason: "No supported indexed MP4 audio track is available for compressed sample extraction." },
       inspectionNote
     };
   }
