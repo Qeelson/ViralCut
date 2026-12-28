@@ -202,6 +202,58 @@ pub fn export_clip_to_directory(
     Ok(final_path)
 }
 
+/// Outcome for one requested clip in a bulk export. A failed item does not
+/// prevent later selected clips from being attempted.
+#[derive(Debug)]
+pub struct BulkExportItemResult {
+    pub clip_id: String,
+    pub result: Result<PathBuf, DeliveryExportError>,
+}
+
+/// Ordered results for an explicit user selection.
+#[derive(Debug)]
+pub struct BulkExportReport { pub items: Vec<BulkExportItemResult> }
+
+impl BulkExportReport {
+    pub fn succeeded(&self) -> usize { self.items.iter().filter(|item| item.result.is_ok()).count() }
+    pub fn failed(&self) -> usize { self.items.len() - self.succeeded() }
+    pub fn is_complete(&self) -> bool { self.failed() == 0 }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BulkExportError { EmptySelection, DuplicateSelection }
+
+/// Export only explicitly selected clips, preserving selection order.
+/// Selection shape is validated before filesystem writes. Per-item failures
+/// are recorded and do not stop later selected clips.
+pub fn export_selected_clips<F>(
+    manifest: &mut ClipDeliveryManifest,
+    selected_clip_ids: &[String],
+    destination_directory: &Path,
+    mut resolve_artifact: F,
+) -> Result<BulkExportReport, BulkExportError>
+where F: FnMut(&str) -> Result<PathBuf, String>,
+{
+    if selected_clip_ids.is_empty() { return Err(BulkExportError::EmptySelection); }
+    let mut seen = BTreeSet::new();
+    if selected_clip_ids.iter().any(|id| !seen.insert(id.as_str())) {
+        return Err(BulkExportError::DuplicateSelection);
+    }
+    let mut items = Vec::with_capacity(selected_clip_ids.len());
+    for clip_id in selected_clip_ids {
+        let reference = manifest.clips.iter().find(|clip| clip.clip_id == *clip_id)
+            .map(|clip| clip.artifact_reference.clone());
+        let result = match reference {
+            None => Err(DeliveryExportError::Manifest(DeliveryError::ClipNotFound)),
+            Some(reference) => match resolve_artifact(&reference) {
+                Ok(source) => export_clip_to_directory(manifest, clip_id, &source, destination_directory),
+                Err(message) => Err(DeliveryExportError::ArtifactResolutionFailed(message)),
+            },
+        };
+        items.push(BulkExportItemResult { clip_id: clip_id.clone(), result });
+    }
+    Ok(BulkExportReport { items })
+}
 #[derive(Debug)]
 pub enum DeliveryExportError {
     Io(io::Error),
@@ -210,6 +262,7 @@ pub enum DeliveryExportError {
     EmptySource,
     DestinationExists,
     CopyVerificationFailed,
+    ArtifactResolutionFailed(String),
 }
 
 fn valid_identifier(value: &str) -> bool {
@@ -370,5 +423,61 @@ mod export_tests {
         ));
         assert_eq!(manifest.ready_clips().count(), 1);
         let _ = fs::remove_dir_all(root);
+    }
+}
+
+#[cfg(test)]
+mod bulk_export_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+    fn root() -> PathBuf {
+        let n = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let p = std::env::temp_dir().join(format!("viralcut-bulk-{}-{n}", std::process::id()));
+        fs::create_dir_all(&p).unwrap(); p
+    }
+    fn manifest() -> ClipDeliveryManifest {
+        ClipDeliveryManifest::new("job-bulk", (1..=3).map(|n| ClipDeliveryItem {
+            clip_id: format!("bulk-{n}"), title: format!("Clip {n}"),
+            filename: format!("viralcut-bulk-{n}.mp4"), artifact_reference: format!("ref:{n}"),
+            duration_ms: 10000, width: 1080, height: 1920, status: ClipDeliveryStatus::Ready,
+        }).collect()).unwrap()
+    }
+    #[test]
+    fn exports_only_selection_and_preserves_order() {
+        let r = root(); let out = r.join("out"); fs::create_dir_all(&out).unwrap();
+        let a = r.join("a.mp4"); let b = r.join("b.mp4");
+        fs::write(&a, b"A").unwrap(); fs::write(&b, b"B").unwrap();
+        let mut m = manifest(); let ids = vec!["bulk-2".into(), "bulk-1".into()];
+        let report = export_selected_clips(&mut m, &ids, &out, |reference| match reference {
+            "ref:1" => Ok(a.clone()), "ref:2" => Ok(b.clone()), _ => Err("unexpected".into()),
+        }).unwrap();
+        assert_eq!(report.succeeded(), 2); assert!(report.is_complete());
+        assert_eq!(report.items[0].clip_id, "bulk-2");
+        assert_eq!(m.ready_clips().map(|c| c.clip_id.as_str()).collect::<Vec<_>>(), vec!["bulk-3"]);
+        assert_eq!(fs::read(out.join("viralcut-bulk-1.mp4")).unwrap(), b"A");
+        let _ = fs::remove_dir_all(r);
+    }
+    #[test]
+    fn failed_item_does_not_block_later_export() {
+        let r = root(); let out = r.join("out"); fs::create_dir_all(&out).unwrap();
+        let source = r.join("source.mp4"); fs::write(&source, b"valid").unwrap();
+        let mut m = manifest(); let ids = vec!["bulk-1".into(), "bulk-2".into()];
+        let report = export_selected_clips(&mut m, &ids, &out, |reference|
+            if reference == "ref:1" { Err("unavailable".into()) } else { Ok(source.clone()) }).unwrap();
+        assert_eq!(report.succeeded(), 1); assert_eq!(report.failed(), 1);
+        assert!(matches!(report.items[0].result, Err(DeliveryExportError::ArtifactResolutionFailed(_))));
+        assert!(report.items[1].result.is_ok());
+        assert_eq!(m.ready_clips().map(|c| c.clip_id.as_str()).collect::<Vec<_>>(), vec!["bulk-1", "bulk-3"]);
+        let _ = fs::remove_dir_all(r);
+    }
+    #[test]
+    fn rejects_empty_and_duplicate_selection_before_writing() {
+        let r = root(); let out = r.join("out"); fs::create_dir_all(&out).unwrap(); let mut m = manifest();
+        let empty: Vec<String> = vec![];
+        assert_eq!(export_selected_clips(&mut m, &empty, &out, |_| unreachable!()).unwrap_err(), BulkExportError::EmptySelection);
+        let dup = vec!["bulk-1".into(), "bulk-1".into()];
+        assert_eq!(export_selected_clips(&mut m, &dup, &out, |_| unreachable!()).unwrap_err(), BulkExportError::DuplicateSelection);
+        assert_eq!(m.ready_clips().count(), 3); assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
+        let _ = fs::remove_dir_all(r);
     }
 }
