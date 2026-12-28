@@ -248,6 +248,19 @@ impl DesktopRenderJobStore {
         })
     }
 
+    /// Mark a claimed job failed after resume validation or rendering fails.
+    pub fn mark_failed(&self, job_id: &str, now_ms: u64) -> Result<(), StoreError> {
+        validate_job_id(job_id)?;
+        let _guard = self.lock.lock().map_err(|_| StoreError::InvalidState("Job store lock poisoned."))?;
+        let mut record = self.read_record(&self.record_path(job_id))?;
+        if !matches!(record.status, DesktopJobStatus::Running | DesktopJobStatus::Paused) {
+            return Err(StoreError::InvalidState("Only a running or paused job can fail."));
+        }
+        record.status = DesktopJobStatus::Failed;
+        record.updated_at_ms = now_ms.max(record.updated_at_ms);
+        self.write_record(&record)
+    }
+
     /// Complete only after the host has independently verified every final artifact.
     pub fn complete(
         &self,
