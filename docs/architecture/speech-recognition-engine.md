@@ -146,3 +146,10 @@ These are pattern-based estimates from transcript text, not a language model's u
 The local transcript analyzer now looks for wording associated with joy, fear, frustration, sadness, surprise, tension, relief, humor, empathy and emphatic delivery. It assigns a score and a subtle, moderate or strong label, stores matching signals on each candidate, and surfaces the strongest identified passages in a separate review list. Emotional signals contribute only a small adjustment to the general highlight ranking.
 
 This is transcript-text analysis only. It does not analyze vocal prosody, volume, facial expression, music, or visual emotion, and it can miss sarcasm or context-dependent meaning. Treat the score as a review aid, not a reliable measurement of a person's emotional state.
+
+
+## Multi-signal clip scoring and ranking
+
+Candidate clips are now ranked using a documented weighted score: transcript content signals (45%), opening-hook strength (20%), story or explanation structure (15%), emotional engagement (10%), and pacing plus sentence completeness (10%). Each candidate stores the component scores, weights and final score. The review UI exposes the breakdown so users can see why a passage ranked highly. Overlap suppression and the requested clip-count limit still apply after ranking.
+
+The weights are heuristic design choices, not empirically calibrated quality predictions. Scores are comparative review aids, not guarantees of virality, audience retention or factual quality.
