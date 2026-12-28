@@ -309,7 +309,7 @@
     }).join("");
   }
   function waitForVideoEvent(video, eventName, timeoutMs = 15000) {
-    if ((eventName === "loadedmetadata" && video.readyState >= 1) || (eventName === "loadeddata" && video.readyState >= 2) || (eventName === "seeked" && !video.seeking)) return Promise.resolve();
+    if ((eventName === "loadedmetadata" && video.readyState >= 1) || (eventName === "loadeddata" && video.readyState >= 2)) return Promise.resolve();
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => finish(new Error("Timed out while decoding a local video frame.")), timeoutMs);
       function finish(error) {
