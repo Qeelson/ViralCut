@@ -127,7 +127,7 @@ class AndroidLocalTranscriptionHost(
             if (resume.complete) {
                 val finalRef = transcriptStore.assembleFinalTranscript(jobId, resume.committedTranscriptReferences)
                 check(transcriptStore.isValidFinalTranscript(finalRef)) { "Final transcript artifact failed validation." }
-                jobs.updateStatus(jobId, AndroidTranscriptionJobStore.STATUS_COMPLETED)
+                jobs.completeWithArtifact(jobId, finalRef)
                 reportProgress("Transcription already complete. Final transcript verified.")
                 return
             }
@@ -179,7 +179,7 @@ class AndroidLocalTranscriptionHost(
             }
             val finalReference = transcriptStore.assembleFinalTranscript(jobId, completed.committedTranscriptReferences)
             check(transcriptStore.isValidFinalTranscript(finalReference)) { "Final transcript artifact failed validation." }
-            jobs.updateStatus(jobId, AndroidTranscriptionJobStore.STATUS_COMPLETED)
+            jobs.completeWithArtifact(jobId, finalReference)
             reportProgress("Local transcription completed and verified.")
         } catch (error: Exception) {
             if (claimed) {
