@@ -58,6 +58,13 @@
         }
       }
     }
+    if (job.analysis?.highlights != null) {
+      const h = job.analysis.highlights;
+      if (h.schemaVersion !== 1 || h.method !== "transcript-heuristics-v1" || !Array.isArray(h.candidates) || h.selectedCount !== h.candidates.length || !Number.isInteger(h.candidateCount) || h.candidateCount < h.selectedCount) errors.push("Highlight analysis metadata is invalid.");
+      else for (const c of h.candidates) {
+        if (!Number.isSafeInteger(c.startMs) || !Number.isSafeInteger(c.endMs) || c.endMs <= c.startMs || !Number.isSafeInteger(c.sourceStartMs) || !Number.isSafeInteger(c.sourceEndMs) || c.sourceStartMs !== (job.analysis.transcription?.sourceStartMs || 0) + c.startMs || c.sourceEndMs !== (job.analysis.transcription?.sourceStartMs || 0) + c.endMs || typeof c.text !== "string" || !c.text.trim() || typeof c.title !== "string" || !Number.isFinite(c.score) || c.score < 0 || c.score > 100 || !Array.isArray(c.reasons)) { errors.push("Highlight analysis contains an invalid candidate."); break; }
+      }
+    }
     if (typeof job.createdAt !== "string" || Number.isNaN(Date.parse(job.createdAt))) errors.push("Created timestamp is invalid.");
     if (typeof job.updatedAt !== "string" || Number.isNaN(Date.parse(job.updatedAt))) errors.push("Updated timestamp is invalid.");
     return errors;
