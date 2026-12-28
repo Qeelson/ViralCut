@@ -160,3 +160,8 @@ The weights are heuristic design choices, not empirically calibrated quality pre
 Transcript highlight candidates are ranked first, then passed through a quality filter before the requested clip count is selected. The filter removes near-duplicate transcript passages using informative-token and adjacent-phrase overlap, including duplicates that occur at different timestamps. It avoids rejecting short passages when they contain a strong opening hook, a clear story or explanation, or an explicit emotional signal. It also removes very short low-signal passages and passages dominated by filler words when the vocabulary is highly repetitive.
 
 Each retained candidate records its word count, filler ratio, and unique-word ratio. The analysis summary records how many candidates were evaluated, retained for selection, removed as duplicates, and removed as low value. This remains a transcript-based heuristic: it cannot reliably recognize paraphrases, distinguish every repeated topic from a duplicate idea, or judge whether the visual footage makes a passage valuable. Users should review the suggested clips.
+
+
+## Suggested clip titles
+
+Each selected highlight receives a short title generated from its own transcript text. The title generator prefers a strong opening-hook excerpt when the hook score is high; otherwise it selects a concise sentence with useful transcript cues, falling back to the opening words. Titles are limited to nine words and retain the source excerpt and generation method in the job record so the wording can be traced to the transcript. The title generator does not add facts that are absent from the transcript. Titles are suggestions and should be editable or replaceable during the later clip review workflow.
