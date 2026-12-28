@@ -281,6 +281,78 @@ fn valid_filename(value: &str) -> bool {
 }
 
 
+
+/// Result of structural MP4 container validation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mp4IntegrityReport {
+    pub file_size_bytes: u64,
+    pub top_level_box_count: usize,
+    pub has_file_type_box: bool,
+    pub has_movie_box: bool,
+    pub has_media_data_box: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Mp4IntegrityError {
+    Io(String),
+    EmptyFile,
+    TruncatedBox,
+    InvalidBoxSize,
+    MissingFileTypeBox,
+    MissingMovieBox,
+    MissingMediaDataBox,
+}
+
+/// Verify MP4 top-level ISO-BMFF box boundaries and required ftyp/moov/mdat
+/// boxes without loading the full video into memory. This is structural
+/// container validation, not a full codec decode or A/V playback test.
+pub fn verify_mp4_integrity(path: &Path) -> Result<Mp4IntegrityReport, Mp4IntegrityError> {
+    let mut file = fs::File::open(path).map_err(|error| Mp4IntegrityError::Io(error.to_string()))?;
+    let file_size = file.metadata().map_err(|error| Mp4IntegrityError::Io(error.to_string()))?.len();
+    if file_size == 0 { return Err(Mp4IntegrityError::EmptyFile); }
+    let mut offset = 0_u64;
+    let mut count = 0_usize;
+    let mut has_ftyp = false;
+    let mut has_moov = false;
+    let mut has_mdat = false;
+    while offset < file_size {
+        if file_size - offset < 8 { return Err(Mp4IntegrityError::TruncatedBox); }
+        let mut header = [0_u8; 8];
+        file.read_exact(&mut header).map_err(|_| Mp4IntegrityError::TruncatedBox)?;
+        let size32 = u32::from_be_bytes([header[0], header[1], header[2], header[3]]);
+        let box_type = &header[4..8];
+        let (box_size, header_size) = if size32 == 1 {
+            let mut extended = [0_u8; 8];
+            file.read_exact(&mut extended).map_err(|_| Mp4IntegrityError::TruncatedBox)?;
+            (u64::from_be_bytes(extended), 16_u64)
+        } else if size32 == 0 {
+            (file_size - offset, 8_u64)
+        } else {
+            (u64::from(size32), 8_u64)
+        };
+        if box_size < header_size || box_size > file_size - offset {
+            return Err(Mp4IntegrityError::InvalidBoxSize);
+        }
+        has_ftyp |= box_type == b"ftyp";
+        has_moov |= box_type == b"moov";
+        has_mdat |= box_type == b"mdat";
+        offset = offset.checked_add(box_size).ok_or(Mp4IntegrityError::InvalidBoxSize)?;
+        file.seek(std::io::SeekFrom::Start(offset))
+            .map_err(|error| Mp4IntegrityError::Io(error.to_string()))?;
+        count += 1;
+    }
+    if !has_ftyp { return Err(Mp4IntegrityError::MissingFileTypeBox); }
+    if !has_moov { return Err(Mp4IntegrityError::MissingMovieBox); }
+    if !has_mdat { return Err(Mp4IntegrityError::MissingMediaDataBox); }
+    Ok(Mp4IntegrityReport {
+        file_size_bytes: file_size,
+        top_level_box_count: count,
+        has_file_type_box: has_ftyp,
+        has_movie_box: has_moov,
+        has_media_data_box: has_mdat,
+    })
+}
+
 /// One successfully exported clip in the local delivery history.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExportHistoryEntry {
@@ -979,6 +1051,67 @@ mod clip_naming_tests {
     }
 }
 
+
+
+#[cfg(test)]
+mod mp4_integrity_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn root() -> PathBuf {
+        let n = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("viralcut-mp4-check-{}-{n}", std::process::id()));
+        fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    fn box_bytes(kind: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&((payload.len() + 8) as u32).to_be_bytes());
+        bytes.extend_from_slice(kind);
+        bytes.extend_from_slice(payload);
+        bytes
+    }
+
+    #[test]
+    fn accepts_complete_mp4_box_structure() {
+        let root = root();
+        let path = root.join("valid.mp4");
+        let mut bytes = Vec::new();
+        bytes.extend(box_bytes(b"ftyp", b"isom\0\0\2\0isom"));
+        bytes.extend(box_bytes(b"mdat", b"sample-media-payload"));
+        bytes.extend(box_bytes(b"moov", b"minimal-movie-metadata"));
+        fs::write(&path, &bytes).unwrap();
+        let report = verify_mp4_integrity(&path).unwrap();
+        assert_eq!(report.file_size_bytes, bytes.len() as u64);
+        assert_eq!(report.top_level_box_count, 3);
+        assert!(report.has_file_type_box && report.has_movie_box && report.has_media_data_box);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn rejects_empty_truncated_and_out_of_bounds_boxes() {
+        let root = root();
+        let empty = root.join("empty.mp4");
+        fs::write(&empty, b"").unwrap();
+        assert_eq!(verify_mp4_integrity(&empty), Err(Mp4IntegrityError::EmptyFile));
+        let truncated = root.join("truncated.mp4");
+        fs::write(&truncated, b"\0\0\0\x10ftyp").unwrap();
+        assert_eq!(verify_mp4_integrity(&truncated), Err(Mp4IntegrityError::InvalidBoxSize));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn rejects_missing_required_movie_or_media_boxes() {
+        let root = root();
+        let path = root.join("missing-moov.mp4");
+        let mut bytes = box_bytes(b"ftyp", b"isom0000");
+        bytes.extend(box_bytes(b"mdat", b"payload"));
+        fs::write(&path, bytes).unwrap();
+        assert_eq!(verify_mp4_integrity(&path), Err(Mp4IntegrityError::MissingMovieBox));
+        let _ = fs::remove_dir_all(root);
+    }
+}
 
 #[cfg(test)]
 mod export_history_tests {
