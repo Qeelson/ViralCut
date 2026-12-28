@@ -14,6 +14,7 @@
     })
   });
   const backends = new Map();
+  let loadedModel = null;
   function getModel(modelId = "whisper-tiny") {
     const model = MODELS[modelId];
     if (!model) throw new Error("Unsupported ViralCut speech model: " + modelId);
@@ -28,24 +29,62 @@
     return true;
   }
   function getStatus() {
-    return Object.freeze({ selectedEngine: ENGINE_ID, defaultModelId: "whisper-tiny",
-      backendRegistered: backends.has(ENGINE_ID), inferenceReady: backends.has(ENGINE_ID),
-      modelCount: Object.keys(MODELS).length });
+    return Object.freeze({
+      selectedEngine: ENGINE_ID, defaultModelId: "whisper-tiny",
+      backendRegistered: backends.has(ENGINE_ID), inferenceReady: Boolean(loadedModel),
+      modelLoaded: Boolean(loadedModel), loadedModelId: loadedModel?.modelId || null,
+      modelCount: Object.keys(MODELS).length
+    });
   }
-  async function createSession(options = {}) {
+  async function loadModel(options = {}) {
     const model = getModel(options.modelId || "whisper-tiny");
-    const factory = backends.get(ENGINE_ID);
-    if (!factory) {
-      const error = new Error("The whisper.cpp runtime is selected but its WebAssembly/native backend has not been packaged yet. Model download and runtime loading are separate setup steps.");
-      error.code = "SPEECH_BACKEND_NOT_READY";
-      throw error;
-    }
+    if (loadedModel?.modelId === model.id) return loadedModel.session;
+    if (loadedModel) throw new Error("Unload the currently initialized speech model before loading another model.");
     if (!(options.modelData instanceof Blob) && !(options.modelData instanceof ArrayBuffer)) {
-      const error = new Error("The local Whisper model file is not available. Download it before creating a transcription session.");
+      const error = new Error("The verified local model file is missing. Download it before initialization.");
       error.code = "SPEECH_MODEL_NOT_LOADED";
       throw error;
     }
-    return factory({ model, modelData: options.modelData, onProgress: options.onProgress });
+    const size = options.modelData instanceof Blob ? options.modelData.size : options.modelData.byteLength;
+    if (size !== model.sizeBytes) {
+      const error = new Error("The local model size does not match the pinned model manifest.");
+      error.code = "SPEECH_MODEL_SIZE_MISMATCH";
+      throw error;
+    }
+    const factory = backends.get(ENGINE_ID);
+    if (!factory) {
+      const error = new Error("The whisper.cpp WebAssembly runtime has not been packaged in this build. The downloaded model remains safely stored, but cannot be initialized yet.");
+      error.code = "SPEECH_BACKEND_NOT_READY";
+      throw error;
+    }
+    const session = await factory({
+      model, modelData: options.modelData,
+      onProgress: options.onProgress, signal: options.signal
+    });
+    if (!session || session.ready === false) {
+      try { await session?.dispose?.(); } catch {}
+      const error = new Error("The speech runtime did not finish model initialization.");
+      error.code = "SPEECH_MODEL_INIT_FAILED";
+      throw error;
+    }
+    loadedModel = { modelId: model.id, session };
+    return session;
   }
-  root.ViralCutSpeechEngine = Object.freeze({ engineId: ENGINE_ID, getModel, listModels, registerBackend, getStatus, createSession });
+  async function unloadModel() {
+    if (!loadedModel) return false;
+    const current = loadedModel;
+    loadedModel = null;
+    if (typeof current.session.dispose === "function") await current.session.dispose();
+    return true;
+  }
+  async function createSession(options = {}) {
+    const model = getModel(options.modelId || "whisper-tiny");
+    if (loadedModel?.modelId === model.id) return loadedModel.session;
+    await loadModel(options);
+    return loadedModel.session;
+  }
+  root.ViralCutSpeechEngine = Object.freeze({
+    engineId: ENGINE_ID, getModel, listModels, registerBackend, getStatus,
+    loadModel, unloadModel, createSession
+  });
 })(globalThis);
