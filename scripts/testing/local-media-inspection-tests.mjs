@@ -33,6 +33,8 @@ const completed = messages.find(message => message.type === "completed");
 assert.ok(completed, "worker should complete local media inspection");
 assert.equal(completed.result.container, "mp4");
 assert.equal(completed.result.tracks.audio, true);
+assert.equal(completed.result.tracks.audioIndex.available, false);
+assert.match(completed.result.tracks.audioIndex.reason, /sample tables/);
 assert.equal(completed.result.audioExtraction.available, false);
 assert.match(completed.result.audioExtraction.reason, /demuxer/);
 assert.equal(messages.filter(message => message.type === "progress").length, 3);
