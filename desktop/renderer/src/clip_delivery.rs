@@ -426,6 +426,35 @@ mod export_tests {
     }
 }
 
+/// Validate and normalize a user-selected local output directory.
+///
+/// The native platform UI is responsible for presenting the folder picker and
+/// obtaining user consent. This shared core function validates the returned
+/// path, requires an existing directory, and confirms that it is writable.
+/// It does not create directories or silently fall back to another location.
+pub fn validate_output_directory(selected_path: &Path) -> Result<PathBuf, OutputDirectoryError> {
+    let canonical = selected_path.canonicalize().map_err(OutputDirectoryError::Io)?;
+    if !canonical.is_dir() { return Err(OutputDirectoryError::NotDirectory); }
+    let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| OutputDirectoryError::ProbeFailed)?.as_nanos();
+    let probe = canonical.join(format!(".viralcut-write-check-{}-{nonce}.tmp", std::process::id()));
+    let mut file = OpenOptions::new().write(true).create_new(true).open(&probe)
+        .map_err(|error| if error.kind() == io::ErrorKind::PermissionDenied { OutputDirectoryError::NotWritable } else { OutputDirectoryError::Io(error) })?;
+    file.write_all(b"ViralCut output folder check").map_err(OutputDirectoryError::Io)?;
+    file.sync_all().map_err(OutputDirectoryError::Io)?;
+    drop(file);
+    fs::remove_file(&probe).map_err(|_| OutputDirectoryError::ProbeFailed)?;
+    Ok(canonical)
+}
+
+#[derive(Debug)]
+pub enum OutputDirectoryError {
+    Io(io::Error),
+    NotDirectory,
+    NotWritable,
+    ProbeFailed,
+}
+
 /// A local MP4 file to include in a ZIP archive.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClipArchiveInput { pub filename: String, pub source_file: PathBuf }
@@ -631,6 +660,33 @@ mod archive_tests {
         let source = r.join("empty.mp4"); fs::write(&source, b"").unwrap();
         let item = ClipArchiveInput { filename: "empty.mp4".into(), source_file: source };
         assert!(matches!(create_clip_archive(&[item], &r.join("empty-source.zip")), Err(ClipArchiveError::EmptySource)));
+        let _ = fs::remove_dir_all(r);
+    }
+}
+#[cfg(test)]
+mod output_directory_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+    fn root() -> PathBuf {
+        let n = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let p = std::env::temp_dir().join(format!("viralcut-output-{}-{n}", std::process::id()));
+        fs::create_dir_all(&p).unwrap(); p
+    }
+    #[test]
+    fn validates_and_returns_canonical_selected_directory() {
+        let r = root(); let nested = r.join("chosen"); fs::create_dir_all(&nested).unwrap();
+        let selected = nested.join("..");
+        let normalized = validate_output_directory(&selected).unwrap();
+        assert_eq!(normalized, r.canonicalize().unwrap());
+        assert_eq!(fs::read_dir(&r).unwrap().count(), 1);
+        let _ = fs::remove_dir_all(r);
+    }
+    #[test]
+    fn rejects_missing_paths_and_files_without_creating_fallbacks() {
+        let r = root(); let file = r.join("not-a-folder.txt"); fs::write(&file, b"keep").unwrap();
+        assert!(matches!(validate_output_directory(&file), Err(OutputDirectoryError::NotDirectory)));
+        assert!(validate_output_directory(&r.join("missing")).is_err());
+        assert_eq!(fs::read(&file).unwrap(), b"keep");
         let _ = fs::remove_dir_all(r);
     }
 }
