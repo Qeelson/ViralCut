@@ -9,5 +9,11 @@
             android:exported="false"
             android:foregroundServiceType="mediaProcessing"
             android:stopWithTask="false" />
+
+        <service
+            android:name=".AndroidRenderProcessingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProcessing"
+            android:stopWithTask="false" />
     </application>
 </manifest>
