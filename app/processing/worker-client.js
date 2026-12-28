@@ -1,6 +1,6 @@
 (function (root) {
   "use strict";
-  function run(job, blob, operation, onProgress, timeoutMs = 60000) {
+  function run(job, blob, operation, onProgress, timeoutMs = 60000, audioMetadata = null) {
     if (typeof Worker === "undefined") return Promise.reject(new Error("This browser does not support Web Workers. Your project remains saved and unchanged."));
     if (!job || !root.ViralCutJobs || root.ViralCutJobs.validate(job).length) return Promise.reject(new Error("This project does not match processing job contract v1."));
     if (!(blob instanceof Blob)) return Promise.reject(new Error("The original video is missing from this device's local storage."));
@@ -30,13 +30,14 @@
         }
       };
       worker.onerror = () => finish(new Error("The local worker failed. Check browser support and reload the workspace."));
-      try { worker.postMessage({ type: operation, requestId, job, blob }); }
+      try { worker.postMessage({ type: operation, requestId, job, blob, audioMetadata }); }
       catch (error) { finish(new Error("The source video could not be passed to the local worker: " + (error.message || "transfer failed"))); }
     });
   }
   root.ViralCutWorkerClient = Object.freeze({
     runSourcePreflight: (job, blob, onProgress) => run(job, blob, "source-preflight", onProgress),
     inspectMedia: (job, blob, onProgress) => run(job, blob, "media-inspect", onProgress),
-    extractAudioSamples: (job, blob, onProgress) => run(job, blob, "audio-sample-extract", onProgress, 600000)
+    extractAudioSamples: (job, blob, onProgress) => run(job, blob, "audio-sample-extract", onProgress, 600000),
+    validateAudioSamples: (job, blob, metadata, onProgress) => run(job, blob, "audio-sample-validate", onProgress, 600000, metadata)
   });
 })(globalThis);
