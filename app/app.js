@@ -1,0 +1,201 @@
+(() => {
+  "use strict";
+  const DB_NAME = "viralc ut-workspace".replace(" ", "");
+  const DB_VERSION = 1;
+  const STORE_MEDIA = "media";
+  const STORE_JOBS = "jobs";
+  const $ = (id) => document.getElementById(id);
+  const state = { db: null, selectedMediaId: null, previewUrls: new Map(), toastTimer: null };
+
+  function makeId() {
+    return globalThis.crypto?.randomUUID?.() || "vc-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+  }
+  function openDatabase() {
+    return new Promise((resolve, reject) => {
+      if (!("indexedDB" in window)) return reject(new Error("This browser does not support local database storage."));
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(STORE_MEDIA)) {
+          const media = db.createObjectStore(STORE_MEDIA, { keyPath: "id" });
+          media.createIndex("createdAt", "createdAt");
+        }
+        if (!db.objectStoreNames.contains(STORE_JOBS)) {
+          const jobs = db.createObjectStore(STORE_JOBS, { keyPath: "id" });
+          jobs.createIndex("createdAt", "createdAt");
+          jobs.createIndex("mediaId", "mediaId");
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("Could not open local storage."));
+      request.onblocked = () => reject(new Error("Another ViralCut tab is blocking the storage upgrade. Close older tabs and reload."));
+    });
+  }
+  function requestResult(request) {
+    return new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("Local storage operation failed."));
+    });
+  }
+  function store(name, mode = "readonly") {
+    return state.db.transaction(name, mode).objectStore(name);
+  }
+  async function all(name) { return requestResult(store(name).getAll()); }
+  async function get(name, id) { return requestResult(store(name).get(id)); }
+  async function put(name, value) { return requestResult(store(name, "readwrite").put(value)); }
+  async function remove(name, id) { return requestResult(store(name, "readwrite").delete(id)); }
+  function bytes(value) {
+    if (value < 1024) return value + " B";
+    if (value < 1024 ** 2) return (value / 1024).toFixed(1) + " KB";
+    if (value < 1024 ** 3) return (value / 1024 ** 2).toFixed(1) + " MB";
+    return (value / 1024 ** 3).toFixed(2) + " GB";
+  }
+  function duration(seconds) {
+    if (!Number.isFinite(seconds)) return "Duration unavailable";
+    const m = Math.floor(seconds / 60), s = Math.floor(seconds % 60);
+    return m + ":" + String(s).padStart(2, "0");
+  }
+  function safeText(value) { return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+  function toast(message) {
+    const el = $("toast"); el.textContent = message; el.classList.add("show");
+    clearTimeout(state.toastTimer); state.toastTimer = setTimeout(() => el.classList.remove("show"), 3000);
+  }
+  function previewUrl(id, blob) {
+    if (!state.previewUrls.has(id)) state.previewUrls.set(id, URL.createObjectURL(blob));
+    return state.previewUrls.get(id);
+  }
+  function releasePreview(id) {
+    const url = state.previewUrls.get(id);
+    if (url) URL.revokeObjectURL(url);
+    state.previewUrls.delete(id);
+  }
+  async function importVideo(file) {
+    if (!file) return;
+    if (!file.type.startsWith("video/")) throw new Error("Choose a video file supported by your browser.");
+    const id = makeId();
+    const metadata = await readVideoMetadata(file);
+    const item = { id, name: file.name, type: file.type || "application/octet-stream", size: file.size,
+      durationSeconds: metadata.duration, width: metadata.width, height: metadata.height,
+      createdAt: new Date().toISOString(), blob: file };
+    try { await put(STORE_MEDIA, item); }
+    catch (error) {
+      if (error?.name === "QuotaExceededError") throw new Error("This device or browser has run out of storage. Free up space or choose a smaller video.");
+      throw new Error("The video could not be saved in this browser: " + (error.message || "storage error"));
+    }
+    await render();
+    toast("Video saved in your local library.");
+    openProjectDialog(id);
+  }
+  function readVideoMetadata(file) {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file), video = document.createElement("video");
+      video.preload = "metadata"; video.muted = true;
+      const finish = (value) => { URL.revokeObjectURL(url); video.removeAttribute("src"); video.load(); resolve(value); };
+      video.onloadedmetadata = () => finish({ duration: Number.isFinite(video.duration) ? video.duration : null, width: video.videoWidth || null, height: video.videoHeight || null });
+      video.onerror = () => finish({ duration: null, width: null, height: null });
+      video.src = url;
+    });
+  }
+  function openProjectDialog(id) {
+    state.selectedMediaId = id;
+    get(STORE_MEDIA, id).then(media => {
+      if (!media) return toast("That video is no longer in your library.");
+      $("dialog-file-name").textContent = media.name + " · " + bytes(media.size);
+      $("project-dialog").showModal();
+    }).catch(error => toast(error.message));
+  }
+  async function createProject(event) {
+    event.preventDefault();
+    const media = await get(STORE_MEDIA, state.selectedMediaId);
+    if (!media) return toast("Select a video before creating a project.");
+    const count = Number($("clip-count").value);
+    if (!Number.isInteger(count) || count < 1 || count > 30) return toast("Choose between 1 and 30 clips.");
+    const job = {
+      id: makeId(), schemaVersion: 1, product: "ViralCut", mediaId: media.id,
+      source: { name: media.name, size: media.size, type: media.type, durationSeconds: media.durationSeconds },
+      goals: { clipCount: count, durationRangeSeconds: $("clip-duration").value.split("-").map(Number), aspectRatio: $("clip-format").value, captions: $("clip-captions").value },
+      status: "prepared", progress: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      engine: { status: "not-connected", message: "The local AI analysis and rendering engine has not been implemented yet." }
+    };
+    await put(STORE_JOBS, job);
+    $("project-dialog").close(); $("project-form").reset();
+    await render(); toast("Project settings saved on this device.");
+  }
+  async function renderLibrary() {
+    const items = (await all(STORE_MEDIA)).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
+    $("video-count").textContent = String(items.length);
+    const root = $("library-list");
+    if (!items.length) {
+      root.innerHTML = '<div class="empty-state"><div class="empty-icon">▧</div><strong>Your library is ready</strong><p>Import a video to start your first ViralCut project.</p></div>';
+      return;
+    }
+    root.innerHTML = items.map(item => {
+      const meta = [item.durationSeconds == null ? "Duration unavailable" : duration(item.durationSeconds), bytes(item.size), item.width && item.height ? item.width + " × " + item.height : "Dimensions unavailable"].join(" · ");
+      return '<article class="media-row"><video class="media-thumb" src="' + previewUrl(item.id, item.blob) + '" muted playsinline preload="metadata"></video><div class="media-meta"><strong>' + safeText(item.name) + '</strong><small>' + safeText(meta) + '</small></div><div class="row-actions"><button class="small-action" data-action="project" data-id="' + item.id + '">New project</button><button class="small-action danger" data-action="delete-media" data-id="' + item.id + '">Remove</button></div></article>';
+    }).join("");
+    root.querySelectorAll("video").forEach(v => { v.addEventListener("loadedmetadata", () => { try { v.currentTime = Math.min(1, v.duration / 3); } catch {} }, { once: true }); });
+  }
+  async function renderJobs() {
+    const jobs = (await all(STORE_JOBS)).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
+    $("job-count").textContent = String(jobs.length);
+    const root = $("job-list");
+    if (!jobs.length) {
+      root.innerHTML = '<div class="empty-state compact"><strong>No projects yet</strong><p>Your prepared clipping projects will appear here.</p></div>';
+      return;
+    }
+    root.innerHTML = jobs.map(job => {
+      const range = job.goals.durationRangeSeconds.join("–") + " sec";
+      return '<article class="job-row"><div class="job-meta"><strong>' + safeText(job.source.name) + '</strong><small>' + job.goals.clipCount + ' clips · ' + range + ' · ' + safeText(job.goals.aspectRatio) + ' · Created ' + new Date(job.createdAt).toLocaleString() + '</small><span class="job-status">' + safeText(job.status.toUpperCase()) + ' · ENGINE NOT CONNECTED</span></div><div class="row-actions"><button class="small-action danger" data-action="delete-job" data-id="' + job.id + '">Delete project</button></div></article>';
+    }).join("");
+  }
+  async function renderStorage() {
+    if (!navigator.storage?.estimate) { $("storage-used").textContent = "Unavailable"; $("storage-detail").textContent = "Browser does not report usage"; return; }
+    try {
+      const estimate = await navigator.storage.estimate();
+      $("storage-used").textContent = bytes(estimate.usage || 0);
+      $("storage-detail").textContent = estimate.quota ? "Of " + bytes(estimate.quota) + " estimated browser quota" : "Browser storage estimate";
+    } catch { $("storage-used").textContent = "Unavailable"; }
+  }
+  async function render() { await Promise.all([renderLibrary(), renderJobs(), renderStorage()]); }
+  async function handleAction(event) {
+    const button = event.target.closest("button[data-action]");
+    if (!button) return;
+    const { action, id } = button.dataset;
+    try {
+      if (action === "project") openProjectDialog(id);
+      if (action === "delete-media") {
+        const jobs = await all(STORE_JOBS);
+        if (jobs.some(job => job.mediaId === id)) return toast("Delete its projects before removing this source video.");
+        const item = await get(STORE_MEDIA, id);
+        if (!item || !confirm("Remove " + item.name + " from this device's ViralCut library?")) return;
+        await remove(STORE_MEDIA, id); releasePreview(id); await render(); toast("Video removed from local library.");
+      }
+      if (action === "delete-job") {
+        if (!confirm("Delete this local project? The original video will remain in your library.")) return;
+        await remove(STORE_JOBS, id); await render(); toast("Project deleted.");
+      }
+    } catch (error) { toast(error.message || "Could not complete that action."); }
+  }
+  async function init() {
+    try {
+      state.db = await openDatabase();
+      $("import-button").addEventListener("click", () => $("video-input").click());
+      $("library-import").addEventListener("click", () => $("video-input").click());
+      $("video-input").addEventListener("change", async event => {
+        const file = event.target.files?.[0]; event.target.value = "";
+        try { await importVideo(file); } catch (error) { toast(error.message || "Could not import this video."); }
+      });
+      $("project-form").addEventListener("submit", createProject);
+      $("close-dialog").addEventListener("click", () => $("project-dialog").close());
+      $("cancel-project").addEventListener("click", () => $("project-dialog").close());
+      $("library-list").addEventListener("click", handleAction);
+      $("job-list").addEventListener("click", handleAction);
+      await render();
+    } catch (error) {
+      document.querySelector(".welcome").insertAdjacentHTML("beforeend", '<p class="storage-error">Local workspace could not start: ' + safeText(error.message) + '</p>');
+      $("import-button").disabled = true; $("library-import").disabled = true;
+    }
+  }
+  window.addEventListener("beforeunload", () => state.previewUrls.forEach(url => URL.revokeObjectURL(url)));
+  document.addEventListener("DOMContentLoaded", init);
+})();
