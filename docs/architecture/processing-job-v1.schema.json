@@ -15,7 +15,8 @@
     "goals",
     "progress",
     "execution",
-    "outputs"
+    "outputs",
+    "analysis"
   ],
   "properties": {
     "schemaVersion": {
@@ -253,6 +254,93 @@
             ],
             "pattern": "^[a-fA-F0-9]{64}$"
           }
+        }
+      }
+    },
+    "analysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transcription"
+      ],
+      "properties": {
+        "transcription": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "schemaVersion",
+                "language",
+                "text",
+                "segmentCount",
+                "segments",
+                "durationMs"
+              ],
+              "properties": {
+                "schemaVersion": {
+                  "const": 1
+                },
+                "language": {
+                  "type": "string",
+                  "pattern": "^[a-z]{2,3}$"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "segmentCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "durationMs": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "segments": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "index",
+                      "text",
+                      "startMs",
+                      "endMs",
+                      "sourceStartMs",
+                      "sourceEndMs"
+                    ],
+                    "properties": {
+                      "index": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "startMs": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "endMs": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "sourceStartMs": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "sourceEndMs": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "additionalProperties": true
+            }
+          ]
         }
       }
     }
