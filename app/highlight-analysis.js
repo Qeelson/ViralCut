@@ -139,7 +139,7 @@
         openingHook: hook.score,
         storyOrExplanation: narrativeScore,
         emotionalEngagement: emotion.score,
-        pacingAndCompleteness: Math.min(100, pacingScore + (/[.!?][”’"'\\]]?$/.test(text) ? 10 : 0)),
+        pacingAndCompleteness: Math.min(100, pacingScore + (/[.!?]["'”’]?$/.test(text) ? 10 : 0)),
         weights: { transcriptSignals: 45, openingHook: 20, storyOrExplanation: 15, emotionalEngagement: 10, pacingAndCompleteness: 10 }
       };
       score = Math.round(
