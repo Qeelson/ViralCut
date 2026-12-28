@@ -172,10 +172,16 @@ pub fn export_clip_to_directory(
             return Err(DeliveryExportError::CopyVerificationFailed);
         }
         drop(output);
-        if final_path.exists() {
-            return Err(DeliveryExportError::DestinationExists);
-        }
-        fs::rename(&staging_path, &final_path).map_err(DeliveryExportError::Io)?;
+        // hard_link is an atomic create-if-absent operation on the same
+        // directory/filesystem, unlike rename which may overwrite on Unix.
+        fs::hard_link(&staging_path, &final_path).map_err(|error| {
+            if error.kind() == io::ErrorKind::AlreadyExists {
+                DeliveryExportError::DestinationExists
+            } else {
+                DeliveryExportError::Io(error)
+            }
+        })?;
+        fs::remove_file(&staging_path).map_err(DeliveryExportError::Io)?;
         let final_meta = fs::metadata(&final_path).map_err(DeliveryExportError::Io)?;
         if !final_meta.is_file() || final_meta.len() != source_meta.len() {
             let _ = fs::remove_file(&final_path);
@@ -283,5 +289,83 @@ mod tests {
         assert_eq!(manifest.mark_delivered("unknown"), Err(DeliveryError::ClipNotFound));
         manifest.mark_delivered("clip-001").unwrap();
         assert_eq!(manifest.mark_delivered("clip-001"), Err(DeliveryError::AlreadyDelivered));
+    }
+}
+
+
+#[cfg(test)]
+mod export_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_root() -> PathBuf {
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("viralcut-export-{}-{nonce}", std::process::id()));
+        fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    fn manifest() -> ClipDeliveryManifest {
+        ClipDeliveryManifest::new("job-export", vec![ClipDeliveryItem {
+            clip_id: "clip-export".into(),
+            title: "Export test".into(),
+            filename: "viralcut-clip-export.mp4".into(),
+            artifact_reference: "artifact:clip-export".into(),
+            duration_ms: 12_000,
+            width: 1080,
+            height: 1920,
+            status: ClipDeliveryStatus::Ready,
+        }]).unwrap()
+    }
+
+    #[test]
+    fn exports_one_clip_and_marks_it_delivered_after_verification() {
+        let root = temp_root();
+        let source = root.join("private-source.mp4");
+        let destination = root.join("downloads");
+        fs::create_dir_all(&destination).unwrap();
+        fs::write(&source, b"verified-media-payload").unwrap();
+
+        let mut manifest = manifest();
+        let output = export_clip_to_directory(&mut manifest, "clip-export", &source, &destination).unwrap();
+        assert_eq!(fs::read(&output).unwrap(), b"verified-media-payload");
+        assert_eq!(manifest.delivered_clips().count(), 1);
+        assert!(manifest.is_complete());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn refuses_to_overwrite_existing_destination_and_keeps_clip_ready() {
+        let root = temp_root();
+        let source = root.join("private-source.mp4");
+        let destination = root.join("downloads");
+        fs::create_dir_all(&destination).unwrap();
+        fs::write(&source, b"source-payload").unwrap();
+        let target = destination.join("viralcut-clip-export.mp4");
+        fs::write(&target, b"user-file").unwrap();
+
+        let mut manifest = manifest();
+        let result = export_clip_to_directory(&mut manifest, "clip-export", &source, &destination);
+        assert!(matches!(result, Err(DeliveryExportError::DestinationExists)));
+        assert_eq!(fs::read(&target).unwrap(), b"user-file");
+        assert_eq!(manifest.ready_clips().count(), 1);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn rejects_empty_source_without_marking_clip_delivered() {
+        let root = temp_root();
+        let source = root.join("empty.mp4");
+        let destination = root.join("downloads");
+        fs::create_dir_all(&destination).unwrap();
+        fs::write(&source, b"").unwrap();
+
+        let mut manifest = manifest();
+        assert!(matches!(
+            export_clip_to_directory(&mut manifest, "clip-export", &source, &destination),
+            Err(DeliveryExportError::EmptySource)
+        ));
+        assert_eq!(manifest.ready_clips().count(), 1);
+        let _ = fs::remove_dir_all(root);
     }
 }
