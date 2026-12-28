@@ -101,3 +101,6 @@ ViralCut has selected [whisper.cpp](https://github.com/ggml-org/whisper.cpp) as 
 
 
 The workspace also includes a local Whisper Tiny model manager. Users can download the pinned multilingual model, verify its SHA-256 checksum, and store it in a dedicated IndexedDB model cache. This downloads model weights into IndexedDB. The Pages workflow builds and deploys the local WebAssembly runtime separately. The browser must support WASM SIMD and cross-origin isolation. Transcription currently accepts PCM audio up to 120 seconds; longer recordings require the upcoming segmented transcription work.
+
+
+Timestamped speech results use the versioned [transcript v1 contract](docs/architecture/transcript-v1.schema.json). Each Whisper segment retains its local audio times and corresponding source-video timeline times, displayed in the workspace. The current single-pass audio source offset is zero; chunk offsets will be applied when long-audio segmentation is added.
