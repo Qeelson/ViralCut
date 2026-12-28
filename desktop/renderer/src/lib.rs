@@ -1,5 +1,7 @@
 //! ViralCut desktop FFmpeg adapter groundwork, Phase 8 Step 77.
 //!
+pub mod background_worker;
+
 //! Uses an already-installed, separately licence-reviewed FFmpeg executable.
 //! No shell is involved and this crate never downloads or bundles FFmpeg.
 
