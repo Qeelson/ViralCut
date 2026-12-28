@@ -44,6 +44,141 @@
   function fullBoxView(bytes, box) {
     return new DataView(bytes.buffer, bytes.byteOffset + box.dataStart, box.end - box.dataStart);
   }
+
+  const AAC_SAMPLE_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+  const AAC_CHANNELS = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 8 };
+  function descriptorLength(bytes, offset, end) {
+    let length = 0, count = 0, value;
+    do {
+      if (offset + count >= end || count >= 4) throw new Error("MPEG-4 descriptor length is truncated or oversized.");
+      value = bytes[offset + count++];
+      length = length * 128 + (value & 0x7f);
+      if (!Number.isSafeInteger(length)) throw new Error("MPEG-4 descriptor length is unsafe.");
+    } while (value & 0x80);
+    return { length, bytes: count };
+  }
+  function findDecoderSpecificInfo(bytes, start, end, depth = 0) {
+    if (depth > 5) throw new Error("MPEG-4 descriptor nesting exceeds the safe limit.");
+    let offset = start, checked = 0;
+    while (offset < end && checked++ < 128) {
+      if (offset + 2 > end) throw new Error("MPEG-4 descriptor header is truncated.");
+      const tag = bytes[offset++];
+      const parsed = descriptorLength(bytes, offset, end);
+      offset += parsed.bytes;
+      const childEnd = offset + parsed.length;
+      if (childEnd > end) throw new Error("MPEG-4 descriptor extends beyond its parent.");
+      if (tag === 0x05) return bytes.slice(offset, childEnd);
+      let nestedStart = offset;
+      if (tag === 0x03) {
+        if (nestedStart + 3 > childEnd) throw new Error("ES descriptor is truncated.");
+        const flags = bytes[nestedStart + 2]; nestedStart += 3;
+        if (flags & 0x80) nestedStart += 2;
+        if (flags & 0x40) {
+          if (nestedStart >= childEnd) throw new Error("ES descriptor URL length is missing.");
+          const urlLength = bytes[nestedStart++];
+          nestedStart += urlLength;
+        }
+        if (flags & 0x20) nestedStart += 2;
+      } else if (tag === 0x04) {
+        nestedStart += 13;
+      } else if (tag !== 0x06) {
+        nestedStart = childEnd;
+      }
+      if (nestedStart > childEnd) throw new Error("MPEG-4 descriptor optional fields exceed their parent.");
+      if (nestedStart < childEnd) {
+        const found = findDecoderSpecificInfo(bytes, nestedStart, childEnd, depth + 1);
+        if (found) return found;
+      }
+      offset = childEnd;
+    }
+    if (checked >= 128) throw new Error("MPEG-4 descriptor count exceeds the safe limit.");
+    return null;
+  }
+  function parseAudioSpecificConfig(config, objectTypeIndication) {
+    if (!config || config.length < 2 || config.length > 64) throw new Error("AAC AudioSpecificConfig is missing or outside the supported size limit.");
+    let bit = 0;
+    const read = count => {
+      if (count < 1 || count > 24 || bit + count > config.length * 8) throw new Error("AAC AudioSpecificConfig is truncated.");
+      let value = 0;
+      for (let i = 0; i < count; i++, bit++) value = value * 2 + ((config[bit >> 3] >> (7 - (bit & 7))) & 1);
+      return value;
+    };
+    let objectType = read(5);
+    if (objectType === 31) objectType = 32 + read(6);
+    const frequencyIndex = read(4);
+    const sampleRate = frequencyIndex === 15 ? read(24) : AAC_SAMPLE_RATES[frequencyIndex];
+    if (!sampleRate) throw new Error("AAC AudioSpecificConfig uses a reserved sampling-frequency index.");
+    const channelConfiguration = read(4);
+    let extensionObjectType = null, extensionSampleRate = null;
+    if (objectType === 5 || objectType === 29) {
+      const extensionIndex = read(4);
+      extensionSampleRate = extensionIndex === 15 ? read(24) : AAC_SAMPLE_RATES[extensionIndex];
+      if (!extensionSampleRate) throw new Error("AAC SBR extension uses an invalid sampling frequency.");
+      extensionObjectType = read(5);
+      if (extensionObjectType === 31) extensionObjectType = 32 + read(6);
+    }
+    if (objectType < 1 || objectType > 42) throw new Error("AAC AudioSpecificConfig uses an unsupported audio object type.");
+    const codec = objectTypeIndication === 0x40 ? "mp4a.40." + objectType : null;
+    return {
+      available: true, format: "AAC AudioSpecificConfig", objectType, objectTypeName: objectType === 2 ? "AAC-LC" : objectType === 5 ? "HE-AAC" : objectType === 29 ? "HE-AACv2" : "AAC object type " + objectType,
+      sampleRate, channelConfiguration, channels: AAC_CHANNELS[channelConfiguration] || null,
+      extensionObjectType, extensionSampleRate, codec, objectTypeIndication,
+      configHex: Array.from(config, byte => byte.toString(16).padStart(2, "0")).join("")
+    };
+  }
+  function parseMp4AacConfig(bytes, stsd) {
+    try {
+      const entryCount = new DataView(bytes.buffer, bytes.byteOffset + stsd.dataStart, stsd.end - stsd.dataStart).getUint32(4, false);
+      if (!entryCount) return { available: false, reason: "MP4 audio sample description has no entries." };
+      const entries = mp4Boxes(bytes, stsd.dataStart + 8, stsd.end);
+      const entry = entries[0];
+      if (!entry || entry.type !== "mp4a") return { available: false, reason: "Audio sample entry is not an MPEG-4 AAC entry." };
+      if (entry.end - entry.start < 36) return { available: false, reason: "MP4 audio sample entry is truncated." };
+      const sampleVersion = new DataView(bytes.buffer, bytes.byteOffset + entry.dataStart + 8, 2).getUint16(0, false);
+      if (sampleVersion !== 0) return { available: false, reason: "Only version 0 MP4 audio sample entries are currently parsed." };
+      const children = mp4Boxes(bytes, entry.start + 36, entry.end);
+      const esds = children.find(box => box.type === "esds");
+      if (!esds || esds.end - esds.dataStart < 5) return { available: false, reason: "AAC decoder configuration (esds) is missing." };
+      const descriptorBytes = bytes.subarray(esds.dataStart + 4, esds.end);
+      let oti = null;
+      const decoderConfig = (() => {
+        let offset = 0;
+        while (offset + 2 <= descriptorBytes.length) {
+          const tag = descriptorBytes[offset++];
+          const len = descriptorLength(descriptorBytes, offset, descriptorBytes.length);
+          offset += len.bytes;
+          if (offset + len.length > descriptorBytes.length) throw new Error("MPEG-4 ES descriptor is truncated.");
+          if (tag === 0x03) {
+            let p = offset + 3;
+            const flags = descriptorBytes[offset + 2];
+            if (flags & 0x80) p += 2;
+            if (flags & 0x40) p += 1 + descriptorBytes[p];
+            if (flags & 0x20) p += 2;
+            const limit = offset + len.length;
+            while (p + 2 <= limit) {
+              const childTag = descriptorBytes[p++];
+              const childLength = descriptorLength(descriptorBytes, p, limit);
+              p += childLength.bytes;
+              if (p + childLength.length > limit) throw new Error("Decoder configuration descriptor is truncated.");
+              if (childTag === 0x04) return descriptorBytes.slice(p, p + childLength.length);
+              p += childLength.length;
+            }
+          }
+          offset += len.length;
+        }
+        return null;
+      })();
+      if (!decoderConfig || decoderConfig.length < 13) return { available: false, reason: "MPEG-4 decoder configuration descriptor is missing or truncated." };
+      oti = decoderConfig[0];
+      if (oti !== 0x40) return { available: false, reason: "Audio object type indication 0x" + oti.toString(16) + " is not supported by the AAC configuration parser." };
+      const asc = findDecoderSpecificInfo(decoderConfig, 13, decoderConfig.length);
+      if (!asc) return { available: false, reason: "AAC AudioSpecificConfig descriptor is missing." };
+      return parseAudioSpecificConfig(asc, oti);
+    } catch (error) {
+      return { available: false, reason: error.message || "AAC decoder configuration could not be parsed." };
+    }
+  }
+
   function inspectMp4AudioIndex(moov, includeRanges = false) {
     const tracks = mp4Boxes(moov, 0, moov.length).filter(box => box.type === "trak");
     for (const trak of tracks) {
@@ -63,6 +198,7 @@
       if (sd.byteLength < 8 || sz.byteLength < 12 || sc.byteLength < 8 || co.byteLength < 8 || ts.byteLength < 8) return { available: false, reason: "An MP4 audio sample table is truncated." };
       const entryCount = sd.getUint32(4, false);
       const codec = entryCount && stsd.end - stsd.dataStart >= 16 ? ascii(moov, stsd.dataStart + 12, 4) : "unknown";
+      const audioConfig = parseMp4AacConfig(moov, stsd);
       const defaultSize = sz.getUint32(4, false), sampleCount = sz.getUint32(8, false);
       if (sampleCount > 1000000) return { available: false, reason: "Audio track exceeds the safe one-million-sample indexing limit." };
       const sizes = new Uint32Array(sampleCount);
@@ -108,7 +244,7 @@
         const mv = fullBoxView(moov, mdhd), pos = mv.getUint8(0) === 1 ? 20 : 12;
         if (mv.byteLength >= pos + 4) timescale = mv.getUint32(pos, false);
       }
-      return { available: true, codec, sampleCount, chunkCount, encodedBytes: totalBytes, durationSeconds: timescale ? totalDuration / timescale : null, timescale, ...(sampleRanges ? { sampleRanges } : {}) };
+      return { available: true, codec, audioConfig, sampleCount, chunkCount, encodedBytes: totalBytes, durationSeconds: timescale ? totalDuration / timescale : null, timescale, ...(sampleRanges ? { sampleRanges } : {}) };
     }
     return { available: false, reason: "No MP4 audio track was found in movie metadata." };
   }
@@ -148,7 +284,7 @@
       if (i % 256 === 0 || i + 1 === index.sampleRanges.length) send({ type: "progress", requestId, percent: 10 + Math.round((i + 1) / Math.max(1, index.sampleRanges.length) * 80), stage: "Reading compressed audio samples " + (i + 1) + " of " + index.sampleRanges.length });
     }
     if (extracted !== index.encodedBytes) throw new Error("Extracted audio byte count does not match the MP4 sample index.");
-    return { audioPayload: new Blob(parts, { type: "application/octet-stream" }), codec: index.codec, sampleCount: index.sampleCount, sampleSizes: index.sampleRanges.map(sample => sample.size), encodedBytes: extracted, durationSeconds: index.durationSeconds, timescale: index.timescale, format: "concatenated-mp4-samples" };
+    return { audioPayload: new Blob(parts, { type: "application/octet-stream" }), codec: index.codec, audioConfig: index.audioConfig, sampleCount: index.sampleCount, sampleSizes: index.sampleRanges.map(sample => sample.size), encodedBytes: extracted, durationSeconds: index.durationSeconds, timescale: index.timescale, format: "concatenated-mp4-samples" };
   }
 
 
