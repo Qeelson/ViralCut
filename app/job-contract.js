@@ -127,7 +127,7 @@
       progress: { percent: 0, stage: "Not started" },
       execution: { state: "not-started", platform: null, workerId: null, lastError: null },
       outputs: [],
-      analysis: { transcription: null, highlightSettings: null }
+      analysis: { transcription: null, highlightSettings: null, videoFrameAnalysis: null }
     };
     const errors = validate(job);
     if (errors.length) throw new Error(errors.join(" "));
