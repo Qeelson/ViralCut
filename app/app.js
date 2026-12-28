@@ -387,13 +387,13 @@
       const result = await session.transcribe({
         pcmBlob: saved.pcmBlob,
         pcmMetadata: saved.pcmMetadata,
-        language: $("speech-language")?.value || "en",
+        language: $("speech-language")?.value || "auto",
         onProgress: progress => {
           state.speechTranscriptions.set(id, { running: true, message: progress.message || "Transcribing locally…" });
           renderJobs().catch(() => {});
         }
       });
-      if (result.schemaVersion !== 1 || result.timebase !== "milliseconds" || result.timelineOrigin !== "source-video" || !Number.isSafeInteger(result.sourceStartMs) || result.sourceStartMs < 0 || !Number.isFinite(result.durationMs) || result.durationMs <= 0 || !Array.isArray(result.segments) || result.segmentCount !== result.segments.length || typeof result.text !== "string" || !result.text.trim()) {
+      if (result.schemaVersion !== 1 || result.timebase !== "milliseconds" || result.timelineOrigin !== "source-video" || !Number.isSafeInteger(result.sourceStartMs) || result.sourceStartMs < 0 || !Number.isFinite(result.durationMs) || result.durationMs <= 0 || !Array.isArray(result.segments) || result.segmentCount !== result.segments.length || !/^[a-z]{2,3}$/.test(result.language || "") || !["auto", "manual"].includes(result.languageMode) || !((result.requestedLanguage === "auto" && result.languageMode === "auto") || (/^[a-z]{2,3}$/.test(result.requestedLanguage || "") && result.languageMode === "manual")) || typeof result.text !== "string" || !result.text.trim()) {
         throw new Error("Whisper returned a transcript with an unsupported timing format.");
       }
       let previousStartMs = -1;
