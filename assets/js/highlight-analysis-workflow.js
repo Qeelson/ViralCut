@@ -62,7 +62,7 @@ export function runLocalHighlightAnalysis({
         highlightRequest: request,
         audioAnalysisRequest,
         audioAnalysisResult,
-        transcriptCandidates: transcriptResult
+        transcriptCandidates: transcriptResult.candidates
       })
     : null;
   if (audioResult) stages.push(Object.freeze({ id: "audio_evidence", status: "completed", candidateCount: audioResult.candidates.length }));
@@ -73,7 +73,7 @@ export function runLocalHighlightAnalysis({
         frameExtractionRequest,
         frameExtractionResult,
         frameMetricsByRequestId,
-        transcriptCandidates: transcriptResult
+        transcriptCandidates: transcriptResult.candidates
       })
     : null;
   if (visualResult) stages.push(Object.freeze({ id: "visual_evidence", status: "completed", candidateCount: visualResult.candidates.length }));
@@ -86,12 +86,13 @@ export function runLocalHighlightAnalysis({
   });
   stages.push(Object.freeze({ id: "evidence_fusion", status: "completed", candidateCount: result.candidates.length }));
 
+  const { contextSuggestions: contextSuggestionOptions = {}, ...refinementOptions } = boundaryOptions;
   result = refineClipBoundaries({
     request,
     highlightResult: result,
     transcriptArtifact,
     ...(audioAnalysisRequest && audioAnalysisResult ? { audioAnalysisRequest, audioAnalysisResult } : {}),
-    ...boundaryOptions
+    ...refinementOptions
   });
   stages.push(Object.freeze({ id: "boundary_refinement", status: "completed", candidateCount: result.candidates.length }));
 
@@ -110,7 +111,7 @@ export function runLocalHighlightAnalysis({
       highlightResult: result,
       transcriptArtifact,
       contextResult,
-      ...(isRecord(boundaryOptions.contextSuggestions) ? boundaryOptions.contextSuggestions : {})
+      ...(isRecord(contextSuggestionOptions) ? contextSuggestionOptions : {})
     });
     contextSuggestions = boundaryResult.suggestions;
     stages.push(Object.freeze({
