@@ -21,7 +21,9 @@
     "segmentCount",
     "segments",
     "text",
-    "completedAt"
+    "completedAt",
+    "languageMode",
+    "requestedLanguage"
   ],
   "properties": {
     "schemaVersion": {
@@ -138,6 +140,24 @@
     },
     "overlapSeconds": {
       "const": 4
+    },
+    "languageMode": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "manual"
+      ]
+    },
+    "requestedLanguage": {
+      "oneOf": [
+        {
+          "const": "auto"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z]{2,3}$"
+        }
+      ]
     }
   }
 }
