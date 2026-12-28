@@ -107,3 +107,6 @@ Timestamped speech results use the versioned [transcript v1 contract](docs/archi
 
 
 Long audio transcription is processed locally in sequential 110-second chunks with 4-second overlap. Chunk timestamps are stitched onto the original recording timeline. The PCM storage limit and device resource constraints still apply.
+
+
+Speech transcription now offers automatic language detection by default, with a manual language override. The selected mode and resolved language code are stored in the timestamped transcript. Automatic detection uses the first audio chunk to choose the language for the remaining chunks.
