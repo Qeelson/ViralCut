@@ -140,10 +140,12 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_viralcut_whisper_WhisperNative_nativeFree(JNIEnv *, jobject, jlong handle) {
     RuntimeContext * runtime = fromHandle(handle);
     if (runtime == nullptr) return;
-    std::lock_guard<std::mutex> lock(runtime->executionMutex);
-    if (runtime->whisper != nullptr) {
-        whisper_free(runtime->whisper);
-        runtime->whisper = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(runtime->executionMutex);
+        if (runtime->whisper != nullptr) {
+            whisper_free(runtime->whisper);
+            runtime->whisper = nullptr;
+        }
     }
     delete runtime;
 }
