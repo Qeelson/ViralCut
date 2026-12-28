@@ -264,6 +264,22 @@
         "transcription"
       ],
       "properties": {
+        "highlightSettings": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["clipCount", "minDurationSeconds", "maxDurationSeconds", "updatedAt"],
+              "properties": {
+                "clipCount": { "type": "integer", "minimum": 1, "maximum": 30 },
+                "minDurationSeconds": { "type": "integer", "minimum": 5, "maximum": 600 },
+                "maxDurationSeconds": { "type": "integer", "minimum": 5, "maximum": 600 },
+                "updatedAt": { "type": "string", "format": "date-time" }
+              }
+            }
+          ]
+        },
         "transcription": {
           "oneOf": [
             {
