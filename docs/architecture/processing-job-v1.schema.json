@@ -381,7 +381,8 @@
                   "text",
                   "title",
                   "score",
-                  "reasons"
+                  "reasons",
+                  "narrative"
                 ],
                 "properties": {
                   "startMs": {
@@ -416,6 +417,48 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "narrative": {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "completeness",
+                      "storyScore",
+                      "explanationScore",
+                      "signals"
+                    ],
+                    "properties": {
+                      "type": {
+                        "enum": [
+                          "story",
+                          "explanation",
+                          "story and explanation",
+                          "unclear"
+                        ]
+                      },
+                      "completeness": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "storyScore": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "explanationScore": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "signals": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 }
               }
