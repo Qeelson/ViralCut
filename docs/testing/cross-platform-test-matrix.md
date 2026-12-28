@@ -40,3 +40,16 @@ A planned row with no evidence remains untested. Hosted CI is repository validat
 ## Current status
 
 No physical-device test results are recorded by this step. The Pixel 6 Pro remains a planned Android mid-range/flagship-class test target, not a verified pass.
+
+
+## Shared fixture generation (Phase 13, Step 131)
+
+The canonical fixture recipes are in `tests/media-fixtures.json`; their IDs must exactly match `mediaFixtures` in `tests/platform-matrix.json`. Generate fixtures locally with:
+
+```bash
+python scripts/testing/generate_media_fixtures.py
+```
+
+The generator writes to `tests/fixtures/generated/`, does not upload or commit generated media, and uses the installed FFmpeg build. The optional HEVC fixture may be skipped if `libx265` is unavailable. The long fixture defaults to five minutes; use `--long-duration 1800` or `3600` for longer endurance runs.
+
+For every executed test, record the generated file's SHA-256 and FFmpeg version/build. Encoder differences mean fixture hashes are not expected to match across machines. Probe each generated file before use and verify exported clips by reopening and decoding them. Manifest validation checks definitions only; it does not generate media or establish codec compatibility.
