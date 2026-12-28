@@ -69,7 +69,8 @@ export function validateModelStoreCapabilities(capabilities, request) {
   if (capabilities.sha256Verification !== true) reasons.push("The store must verify SHA-256 against the downloaded bytes.");
   if (capabilities.atomicPromotion !== true) reasons.push("The store must atomically promote a verified staged file.");
   if (capabilities.partialCleanup !== true) reasons.push("The store must be able to remove invalid partial files.");
-  if (capabilities.freeBytes < request.storage.requiredBytes) reasons.push("Current free storage is below the required model size and safety reserve.");
+  if (!safeBytes(capabilities.freeBytes)) reasons.push("The native store must report a valid current free-space estimate.");
+  else if (capabilities.freeBytes < request.storage.requiredBytes) reasons.push("Current free storage is below the required model size and safety reserve.");
   return Object.freeze({ supported: reasons.length === 0, reasons });
 }
 
@@ -143,8 +144,14 @@ export async function installVerifiedModel({
   request, adapter, capabilities, checkpoint = null,
   onProgress = () => {}, signal
 } = {}) {
-  if (!isRecord(request) || request.version !== MODEL_INSTALL_VERSION || request.approval?.userApproved !== true) {
-    throw new Error("A valid, explicitly approved model-install request is required.");
+  if (!isRecord(request) || request.version !== MODEL_INSTALL_VERSION || request.approval?.userApproved !== true ||
+      !isText(request.requestId) || !isText(request.modelId) || !isText(request.modelVersion) ||
+      !isText(request.backend) || !safeBytes(request.expectedSizeBytes) || request.expectedSizeBytes === 0 ||
+      !/^[a-f0-9]{64}$/i.test(request.expectedSha256 || "") ||
+      !isText(request.sourceUrl) || new URL(request.sourceUrl).protocol !== "https:" ||
+      !isRecord(request.storage) || !safeBytes(request.storage.requiredBytes) ||
+      request.storage.requiredBytes < request.expectedSizeBytes) {
+    throw new Error("A valid, explicitly approved, integrity-pinned model-install request is required.");
   }
   if (!isRecord(adapter) || typeof adapter.downloadToStaging !== "function" ||
       typeof adapter.verifyStagedFile !== "function" ||
@@ -161,14 +168,16 @@ export async function installVerifiedModel({
   if (signal?.aborted) throw new DOMException("Model installation cancelled.", "AbortError");
 
   let staged = null;
+  let previousBytes = checkpoint?.bytesReceived ?? 0;
   try {
     const download = await adapter.downloadToStaging({
       request,
       checkpoint,
       signal,
       onProgress: progress => {
-        const checked = validateModelDownloadProgress(progress, request);
+        const checked = validateModelDownloadProgress(progress, request, previousBytes);
         if (!checked.valid) throw new Error(checked.reasons.join(" "));
+        previousBytes = progress.bytesReceived;
         onProgress(Object.freeze({ state: "downloading", ...progress, percent: checked.percent }));
       }
     });
@@ -189,7 +198,7 @@ export async function installVerifiedModel({
     }
     return Object.freeze({ state: "installed", installed });
   } catch (error) {
-    if (staged && error?.name !== "AbortError") {
+    if (staged) {
       try { await adapter.discardStagedFile({ request, staged }); } catch { /* preserve original error */ }
     }
     throw error;
