@@ -37,6 +37,9 @@ jobs:
       - name: Validate repository and current Pages entry
         run: python scripts/ci/validate_repository.py
 
+      - name: Validate cross-platform test matrix
+        run: python scripts/ci/validate_platform_matrix.py
+
   android-build-readiness:
     name: Android build readiness
     runs-on: ubuntu-latest
