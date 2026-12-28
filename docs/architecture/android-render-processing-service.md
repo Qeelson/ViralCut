@@ -20,3 +20,18 @@ This service is started only after an explicit user action while Android permits
 ## Not yet implemented or verified
 
 This is service lifecycle groundwork, not an integrated render engine. The repository still needs a concrete Android render-job store/host and full decoder, compositor, audio encoder, muxer-drain and output-verification pipeline. No Android SDK build or Pixel 6 Pro device test has been performed.
+
+
+## Step 84: foreground progress and cancellation UX
+
+The foreground notification now accepts structured `AndroidRenderProgress` updates with a message and optional completed/total work-unit counts. When counts are available it shows a determinate percentage; otherwise it shows indeterminate progress. Notification updates are throttled to avoid per-frame notification-manager traffic.
+
+The notification uses a clearer local-render title, expanded status text, a Cancel action, and a distinct safe-cancellation state. The Cancel action is removed once cancellation has been requested so the user cannot repeatedly issue it. The host callback receives structured progress and remains responsible for reporting meaningful durable work units, not guessed time remaining.
+
+The service does not invent an ETA. A completion message is best-effort and the foreground notification is removed when the service exits. The job store remains the source of truth for completed, paused or failed state.
+
+This changes the `AndroidRenderJobHost.runRenderJob` progress callback from a plain string to `AndroidRenderProgress`. No current repository implementation of that host interface was found during this step, but the eventual Application host must implement the new signature.
+
+## Step 84 verification limits
+
+The service and documentation were updated in the repository. No Android build, notification permission/device test, accessibility test, or Pixel 6 Pro test was run. The foreground service and host are still not wired into a complete app render flow.
