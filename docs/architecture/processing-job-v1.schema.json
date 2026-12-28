@@ -383,7 +383,8 @@
                   "score",
                   "reasons",
                   "narrative",
-                  "emotion"
+                  "emotion",
+                  "scoreBreakdown"
                 ],
                 "properties": {
                   "startMs": {
@@ -486,6 +487,79 @@
                         "items": {
                           "type": "string"
                         }
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "scoreBreakdown": {
+                    "type": "object",
+                    "required": [
+                      "transcriptSignals",
+                      "openingHook",
+                      "storyOrExplanation",
+                      "emotionalEngagement",
+                      "pacingAndCompleteness",
+                      "weights",
+                      "finalScore"
+                    ],
+                    "properties": {
+                      "transcriptSignals": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "openingHook": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "storyOrExplanation": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "emotionalEngagement": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "pacingAndCompleteness": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "weights": {
+                        "type": "object",
+                        "required": [
+                          "transcriptSignals",
+                          "openingHook",
+                          "storyOrExplanation",
+                          "emotionalEngagement",
+                          "pacingAndCompleteness"
+                        ],
+                        "properties": {
+                          "transcriptSignals": {
+                            "const": 45
+                          },
+                          "openingHook": {
+                            "const": 20
+                          },
+                          "storyOrExplanation": {
+                            "const": 15
+                          },
+                          "emotionalEngagement": {
+                            "const": 10
+                          },
+                          "pacingAndCompleteness": {
+                            "const": 10
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "finalScore": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
                       }
                     },
                     "additionalProperties": false
@@ -614,6 +688,37 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 10
+            },
+            "rankingVersion": {
+              "const": "weighted-multisignal-v1"
+            },
+            "rankingWeights": {
+              "type": "object",
+              "required": [
+                "transcriptSignals",
+                "openingHook",
+                "storyOrExplanation",
+                "emotionalEngagement",
+                "pacingAndCompleteness"
+              ],
+              "properties": {
+                "transcriptSignals": {
+                  "const": 45
+                },
+                "openingHook": {
+                  "const": 20
+                },
+                "storyOrExplanation": {
+                  "const": 15
+                },
+                "emotionalEngagement": {
+                  "const": 10
+                },
+                "pacingAndCompleteness": {
+                  "const": 10
+                }
+              },
+              "additionalProperties": false
             }
           },
           "required": [
@@ -628,7 +733,9 @@
             "hookCount",
             "notice",
             "emotionalMoments",
-            "emotionalMomentCount"
+            "emotionalMomentCount",
+            "rankingVersion",
+            "rankingWeights"
           ]
         }
       }
