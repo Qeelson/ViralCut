@@ -6,7 +6,7 @@
   const STORE_JOBS = "jobs";
   const STORE_MODELS = "models";
   const $ = (id) => document.getElementById(id);
-  const state = { db: null, selectedMediaId: null, previewUrls: new Map(), toastTimer: null, workerChecks: new Map(), mediaInspections: new Map(), audioSampleExtractions: new Map(), audioExtractionCancels: new Map(), audioSampleValidations: new Map(), audioDecodings: new Map(), wavExports: new Map(), speechDownload: null, speechModelInit: null };
+  const state = { db: null, selectedMediaId: null, previewUrls: new Map(), toastTimer: null, workerChecks: new Map(), mediaInspections: new Map(), audioSampleExtractions: new Map(), audioExtractionCancels: new Map(), audioSampleValidations: new Map(), audioDecodings: new Map(), wavExports: new Map(), speechDownload: null, speechModelInit: null, speechTranscriptions: new Map() };
 
   async function prepareSpeechIsolation() {
     if (!window.isSecureContext || !("serviceWorker" in navigator) || window.crossOriginIsolated) return;
@@ -36,32 +36,67 @@
       if (manifest.engine !== "whisper.cpp" || manifest.upstreamVersion !== "v1.9.6") return;
       window.ViralCutSpeechEngine.registerBackend("whisper.cpp", ({ model, modelData, onProgress }) => new Promise((resolve, reject) => {
         const worker = new Worker(new URL("./speech/whisper-runtime-worker.js", location.href));
+        const pending = new Map();
+        let ready = false;
         let settled = false;
-        const timeout = setTimeout(() => finish(new Error("Whisper model initialization timed out. The cached model remains unchanged.")), 300000);
-        function finish(error, session) {
+        let sequence = 0;
+        const timeout = setTimeout(() => fail(new Error("Whisper model initialization timed out. The cached model remains unchanged.")), 300000);
+        function fail(error) {
           if (settled) return;
           settled = true;
           clearTimeout(timeout);
-          worker.onmessage = null;
-          worker.onerror = null;
-          if (error) { worker.terminate(); reject(error); }
-          else resolve(session);
+          worker.terminate();
+          for (const task of pending.values()) task.reject(error);
+          pending.clear();
+          reject(error);
         }
         worker.onmessage = event => {
           const message = event.data || {};
           if (message.type === "progress" || message.type === "log") {
-            if (typeof onProgress === "function") onProgress({ message: message.message || "Initializing local speech runtime…" });
-          } else if (message.type === "ready") {
-            finish(null, {
+            const task = message.requestId ? pending.get(message.requestId) : null;
+            const callback = task?.onProgress || onProgress;
+            if (typeof callback === "function") callback({ message: message.message || "Whisper is working locally…" });
+          } else if (message.type === "ready" && !settled) {
+            settled = true;
+            ready = true;
+            clearTimeout(timeout);
+            resolve({
               ready: true,
               modelId: model.id,
+              transcribe({ pcmBlob, pcmMetadata, language = "en", onProgress: progressCallback }) {
+                if (!ready) return Promise.reject(new Error("Whisper model is not initialized."));
+                const requestId = "speech-" + (++sequence);
+                return new Promise((resolveTask, rejectTask) => {
+                  pending.set(requestId, { resolve: resolveTask, reject: rejectTask, onProgress: progressCallback });
+                  worker.postMessage({
+                    type: "transcribe", requestId, pcmBlob,
+                    sampleRate: pcmMetadata.sampleRate, channels: pcmMetadata.channels,
+                    frames: pcmMetadata.frames, durationSeconds: pcmMetadata.durationSeconds,
+                    language, threadCount: Math.max(1, Math.min(4, navigator.hardwareConcurrency || 2))
+                  });
+                });
+              },
               dispose() {
+                ready = false;
+                for (const task of pending.values()) task.reject(new Error("Whisper session was closed."));
+                pending.clear();
                 try { worker.postMessage({ type: "dispose" }); } finally { worker.terminate(); }
               }
             });
-          } else if (message.type === "error") finish(new Error(message.message || "Whisper initialization failed."));
+          } else if (message.type === "transcript" && message.requestId) {
+            const task = pending.get(message.requestId);
+            if (task) { pending.delete(message.requestId); task.resolve(message.result); }
+          } else if (message.type === "error") {
+            const task = message.requestId ? pending.get(message.requestId) : null;
+            if (task) { pending.delete(message.requestId); task.reject(new Error(message.message || "Whisper transcription failed.")); }
+            else if (!settled) fail(new Error(message.message || "Whisper initialization failed."));
+          }
         };
-        worker.onerror = () => finish(new Error("The Whisper WebAssembly worker failed to load. Confirm that the runtime artifact is deployed and reload ViralCut."));
+        worker.onerror = () => {
+          const error = new Error("The Whisper WebAssembly worker failed. Confirm the runtime deployment and reload ViralCut.");
+          if (!settled) fail(error);
+          else { for (const task of pending.values()) task.reject(error); pending.clear(); }
+        };
         worker.postMessage({ type: "initialize", modelId: model.id, modelBlob: modelData, expectedSize: model.sizeBytes });
       }));
     } catch (error) {
