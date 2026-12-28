@@ -111,3 +111,10 @@ Users can instead choose English, Hausa, Yoruba, Igbo, French, Arabic, Spanish, 
 ## Transcript attached to the processing job
 
 Step 16 connects the completed local transcript to the shared processing job under `job.analysis.transcription`. The media record keeps its existing transcript copy for backward compatibility and local audio provenance. The job record receives the same versioned transcript object, including language metadata, full text, duration, chunk information, and timestamped source-video segments. The update is written only after transcript validation and completion, so a failed transcription does not replace an existing job analysis. The job contract now initializes an empty analysis slot and validates an attached transcript's basic structure. This makes transcript data available to later highlight-detection stages through the shared job record without requiring those stages to know about the IndexedDB media layout. Existing jobs without an analysis field remain valid during migration.
+
+
+## Transcript attachment to processing jobs
+
+Each completed local transcription is now attached to both the media record and the shared processing job at `job.analysis.transcription`. The processing job is therefore the hand-off point for later analysis stages; they can read the transcript and its source-video timestamps from the job without needing to reconstruct or separately look up the speech worker result. The media record retains its local transcript copy for compatibility and recovery.
+
+The shared job contract validates the attached transcript before a job can be transitioned or reused: schema/timebase, source-video timeline origin, resolved language and selection mode, segment count, ordered indexes, timestamp bounds, source-offset consistency, and non-empty segment text. An invalid transcript cannot silently enter the job's analysis pipeline. The job's existing schemaVersion remains 1, and the optional transcription field remains backward-compatible with older jobs that contain null or no transcript.
