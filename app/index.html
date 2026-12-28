@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#10131b">
+  <meta name="description" content="ViralCut local video workspace. Import videos and prepare clipping jobs on your device.">
+  <title>ViralCut · Workspace</title>
+  <link rel="stylesheet" href="./app.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="wordmark" href="./" aria-label="ViralCut home"><span class="mark">V</span><span>VIRALCUT</span></a>
+      <div class="workspace-label">WORKSPACE</div>
+      <nav aria-label="Main navigation">
+        <a class="nav-link active" href="#workspace" aria-current="page"><span>▦</span> Overview</a>
+        <a class="nav-link" href="#library"><span>▤</span> Video library</a>
+        <a class="nav-link" href="#jobs"><span>◷</span> Processing jobs</a>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="local-indicator"><span></span><div><strong>On-device workspace</strong><small>Your files stay here</small></div></div>
+        <a class="device-lab-link" href="../">Open Device Lab ↗</a>
+      </div>
+    </aside>
+
+    <main id="workspace" class="main-content">
+      <header class="topbar"><div class="mobile-brand"><span class="mark">V</span> VIRALCUT</div><div class="privacy-pill"><span></span> Local storage</div></header>
+      <section class="welcome">
+        <div class="eyebrow">YOUR CREATIVE WORKSPACE</div>
+        <h1>Turn long videos into<br><span>moments worth sharing.</span></h1>
+        <p>Bring in a video, set your clip goals, and prepare a local project. Your source media is stored in this browser on this device.</p>
+        <div class="welcome-actions"><button class="primary-button" id="import-button" type="button">＋ Import a video</button><span class="helper">MP4, WebM, MOV and other browser-supported video formats</span></div>
+        <input id="video-input" type="file" accept="video/*" hidden>
+      </section>
+
+      <section class="stats-grid" aria-label="Workspace summary">
+        <article class="stat-card"><span>VIDEOS IN LIBRARY</span><strong id="video-count">0</strong><small>Saved on this device</small></article>
+        <article class="stat-card"><span>PROCESSING JOBS</span><strong id="job-count">0</strong><small>Local project queue</small></article>
+        <article class="stat-card"><span>STORAGE USED</span><strong id="storage-used">Checking…</strong><small id="storage-detail">Browser storage estimate</small></article>
+      </section>
+
+      <section class="content-section" id="library">
+        <div class="section-heading"><div><div class="eyebrow">YOUR MEDIA</div><h2>Video library</h2></div><button class="secondary-button" id="library-import" type="button">＋ Add video</button></div>
+        <div id="library-list" class="library-list"><div class="empty-state"><div class="empty-icon">▧</div><strong>Your library is ready</strong><p>Import a video to start your first ViralCut project.</p></div></div>
+      </section>
+
+      <section class="content-section" id="jobs">
+        <div class="section-heading"><div><div class="eyebrow">YOUR PROJECTS</div><h2>Processing jobs</h2></div><span class="subtle-label">Saved locally</span></div>
+        <div id="job-list" class="job-list"><div class="empty-state compact"><strong>No projects yet</strong><p>Your prepared clipping projects will appear here.</p></div></div>
+      </section>
+
+      <footer><span>VIRALCUT · LOCAL-FIRST VIDEO WORKSPACE</span><span>Processing engine is not connected yet.</span></footer>
+    </main>
+  </div>
+
+  <dialog id="project-dialog" class="project-dialog">
+    <form id="project-form" method="dialog">
+      <div class="dialog-top"><div><div class="eyebrow">NEW CLIPPING PROJECT</div><h2>Set your clip goals</h2></div><button class="icon-button" type="button" id="close-dialog" aria-label="Close">×</button></div>
+      <p class="dialog-file" id="dialog-file-name">Selected video</p>
+      <label for="clip-count">Number of clips</label>
+      <div class="field-row"><input id="clip-count" type="number" min="1" max="30" value="5" required><span class="field-hint">Choose 1 to 30 clips</span></div>
+      <label for="clip-duration">Target clip duration</label>
+      <select id="clip-duration"><option value="15-30">15 to 30 seconds</option><option value="30-60" selected>30 to 60 seconds</option><option value="60-90">60 to 90 seconds</option><option value="90-180">90 seconds to 3 minutes</option></select>
+      <label for="clip-format">Output format</label>
+      <select id="clip-format"><option value="9:16" selected>Vertical · 9:16</option><option value="1:1">Square · 1:1</option><option value="16:9">Landscape · 16:9</option></select>
+      <label for="clip-captions">Captions</label>
+      <select id="clip-captions"><option value="auto" selected>Generate captions (planned)</option><option value="none">No captions</option></select>
+      <div class="dialog-note">This saves your project settings and source video locally. AI analysis and clip rendering are not available in this first workspace build yet.</div>
+      <div class="dialog-actions"><button class="secondary-button" type="button" id="cancel-project">Cancel</button><button class="primary-button" type="submit">Create project</button></div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
