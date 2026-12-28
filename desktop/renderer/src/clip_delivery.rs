@@ -181,7 +181,10 @@ pub fn export_clip_to_directory(
                 DeliveryExportError::Io(error)
             }
         })?;
-        fs::remove_file(&staging_path).map_err(DeliveryExportError::Io)?;
+        if let Err(error) = fs::remove_file(&staging_path) {
+            let _ = fs::remove_file(&final_path);
+            return Err(DeliveryExportError::Io(error));
+        }
         let final_meta = fs::metadata(&final_path).map_err(DeliveryExportError::Io)?;
         if !final_meta.is_file() || final_meta.len() != source_meta.len() {
             let _ = fs::remove_file(&final_path);
