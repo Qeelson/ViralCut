@@ -280,6 +280,47 @@
             }
           ]
         },
+        "videoFrameAnalysis": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["schemaVersion", "method", "frameCount", "durationMs", "sourceWidth", "sourceHeight", "sampleWidth", "sampleHeight", "averageBrightness", "averageContrast", "averageColorfulness", "strongestSceneChanges", "frames", "generatedAt"],
+              "properties": {
+                "schemaVersion": { "const": 1 },
+                "method": { "const": "local-frame-sampling-v1" },
+                "frameCount": { "type": "integer", "minimum": 2, "maximum": 24 },
+                "durationMs": { "type": "number", "exclusiveMinimum": 0 },
+                "sourceWidth": { "type": "integer", "minimum": 1 },
+                "sourceHeight": { "type": "integer", "minimum": 1 },
+                "sampleWidth": { "const": 160 },
+                "sampleHeight": { "const": 90 },
+                "averageBrightness": { "type": "number", "minimum": 0, "maximum": 255 },
+                "averageContrast": { "type": "number", "minimum": 0 },
+                "averageColorfulness": { "type": "number", "minimum": 0, "maximum": 255 },
+                "strongestSceneChanges": {
+                  "type": "array", "maxItems": 8,
+                  "items": { "type": "object", "required": ["timestampMs", "score"], "properties": {
+                    "timestampMs": { "type": "integer", "minimum": 0 }, "score": { "type": "number", "minimum": 0, "maximum": 255 }
+                  }, "additionalProperties": false }
+                },
+                "frames": {
+                  "type": "array", "minItems": 2, "maxItems": 24,
+                  "items": { "type": "object", "required": ["timestampMs", "brightness", "contrast", "colorfulness", "sceneChangeScore", "lumaGrid"], "properties": {
+                    "timestampMs": { "type": "integer", "minimum": 0 },
+                    "brightness": { "type": "number", "minimum": 0, "maximum": 255 },
+                    "contrast": { "type": "number", "minimum": 0 },
+                    "colorfulness": { "type": "number", "minimum": 0, "maximum": 255 },
+                    "sceneChangeScore": { "type": "number", "minimum": 0, "maximum": 255 },
+                    "lumaGrid": { "type": "array", "minItems": 64, "maxItems": 64, "items": { "type": "integer", "minimum": 0, "maximum": 255 } }
+                  }, "additionalProperties": false }
+                },
+                "generatedAt": { "type": "string", "format": "date-time" }
+              }
+            }
+          ]
+        },
         "transcription": {
           "oneOf": [
             {
