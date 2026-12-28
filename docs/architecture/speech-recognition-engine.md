@@ -56,3 +56,17 @@ Upstream's browser example requires an Emscripten-built runtime. Its documented 
 References:
 - [whisper.cpp WebAssembly build and runtime requirements](https://github.com/ggml-org/whisper.cpp/tree/master/examples/whisper.wasm)
 - [upstream Emscripten model initialization binding](https://github.com/ggml-org/whisper.cpp/blob/master/examples/whisper.wasm/emscripten.cpp)
+
+
+## Reproducible browser runtime package
+
+The GitHub Pages workflow now builds the browser runtime from the upstream `v1.9.6` release using the pinned `emscripten/emsdk:7.0.5` build image. It builds only the `libmain` WebAssembly target, disables single-file embedding, checks that both `libmain.js` and `libmain.wasm` exist, and passes those generated files to the Pages deployment as a short-lived Actions artifact. The runtime binaries are build outputs, not committed source files. A separate manual workflow can build and upload the same runtime artifact for inspection.
+
+The browser worker imports the locally deployed runtime, copies the already checksum-verified model Blob into Emscripten's virtual filesystem, and calls the upstream `Module.init` binding. It refuses to initialize unless cross-origin isolation and SharedArrayBuffer are available. A small app-scoped service worker adds the required COOP/COEP response headers on GitHub Pages; the workspace registers it and reloads once so the page can become cross-origin isolated. Model memory is released through the upstream `Module.free` binding when the user removes the cached model.
+
+The upstream browser example uses pthreads, SIMD, and an Emscripten virtual filesystem; it documents browser memory/performance constraints and a short maximum audio duration for its demo. ViralCut is only packaging the runtime in this task. The worker currently initializes and frees a model context; it does not yet submit audio for transcription. The build/deployment workflow and actual browser initialization still require the user's next Pages deployment and device check before they can be treated as operationally verified.
+
+Sources:
+- [whisper.cpp v1.9.6 release](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.9.6)
+- [upstream WebAssembly build instructions](https://github.com/ggml-org/whisper.cpp/tree/master/examples/whisper.wasm)
+- [upstream model initialization and cleanup bindings](https://github.com/ggml-org/whisper.cpp/blob/master/examples/whisper.wasm/emscripten.cpp)
