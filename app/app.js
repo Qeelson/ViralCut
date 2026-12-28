@@ -376,7 +376,6 @@
     const saved = media?.audioSamples;
     if (!(saved?.pcmBlob instanceof Blob) || !saved.pcmMetadata) throw new Error("Decode the video's audio to Float32 PCM before transcription.");
     if (!Number.isFinite(saved.pcmMetadata.durationSeconds) || saved.pcmMetadata.durationSeconds <= 0) throw new Error("The PCM duration is missing or invalid.");
-    if (saved.pcmMetadata.durationSeconds > 120) throw new Error("This first transcription pass supports up to 120 seconds. Longer audio will be segmented in the next roadmap step.");
     const model = window.ViralCutSpeechEngine.getModel();
     const cached = await get(STORE_MODELS, model.id);
     if (!cached?.blob) throw new Error("Download Whisper Tiny before transcribing.");
