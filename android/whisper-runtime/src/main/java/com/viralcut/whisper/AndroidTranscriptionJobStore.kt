@@ -239,6 +239,17 @@ class AndroidTranscriptionJobStore(context: Context) :
         require(modelSha256.matches(Regex("[A-Fa-f0-9]{64}")))
         val previous = getCheckpoint(jobId)
         val previousIndex = previous?.payload?.optInt("completedChunkIndex", -1) ?: -1
+        if (previousIndex >= 0 && previous != null) {
+            require(previous.totalUnits == totalChunks.toLong()) { "Chunk plan changed during transcription." }
+            require(previous.payload.optString("sourceFingerprint") == sourceFingerprint) {
+                "Source fingerprint changed during transcription."
+            }
+            require(previous.payload.optString("modelId") == modelId &&
+                previous.payload.optString("modelVersion") == modelVersion &&
+                previous.payload.optString("modelSha256").equals(modelSha256, ignoreCase = true)) {
+                "Pinned model changed during transcription."
+            }
+        }
         require(completedChunkIndex >= previousIndex) { "Checkpoint cannot move backwards." }
         if (completedChunkIndex != previousIndex) {
             require(completedChunkIndex == previousIndex + 1) {
