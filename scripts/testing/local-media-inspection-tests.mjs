@@ -466,6 +466,6 @@ assert.match(frameAppSource, /detectFaces\(canvas\)/);
 assert.match(frameAppSource, /Review faces and visual subjects/);
 assert.match(frameContractSource, /Local video frame sample is invalid/);
 assert.match(frameContractSource, /salientRegions/);
-assert.match(frameSchema.properties.analysis.properties.videoFrameAnalysis.oneOf[1].properties.frames.items.properties.faces, "Face boxes are included in the processing-job schema");
+assert.ok(frameSchema.properties.analysis.properties.videoFrameAnalysis.oneOf[1].properties.frames.items.properties.faces);
 assert.ok(frameSchema.properties.analysis.properties.videoFrameAnalysis.oneOf[1].properties.frames.items.properties.salientRegions);
 console.log("PASS: face detector capability handling and local visual saliency metadata are present");
