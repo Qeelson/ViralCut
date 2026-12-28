@@ -226,3 +226,8 @@ assert.match(timestampApp, /sourceStartMs !== result\.sourceStartMs \+ segment\.
 assert.match(timestampApp, /View timed transcript/);
 assert.match(timestampApp, /transcript-segments/);
 console.log("PASS: timestamped transcript v1 schema, source timeline offsets, validation, and timed transcript display are wired");
+
+assert.match(timestampApp, /timelineOrigin !== "source-video"/);
+assert.match(timestampApp, /!Number\.isSafeInteger\(result\.sourceStartMs\)/);
+assert.match(timestampApp, /segment\.endMs > result\.durationMs \+ 500/);
+assert.match(timestampWorker, /source-video audio offset is invalid/);
