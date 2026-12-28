@@ -122,3 +122,14 @@ assert.match(source, /pcmFormat: "float32-interleaved"/);
 assert.match(source, /new Blob\(pcmParts, \{ type: "application\/x-viralcut-pcm;format=float32;interleaved" \}\)/);
 assert.match(source, /pcmAvailable: true/);
 console.log("PASS: bounded Float32 PCM conversion and local Blob output safeguards are present");
+
+
+// WAV packaging guardrails (actual browser file generation/download is not run here).
+assert.match(source, /async function packagePcmAsWav/);
+assert.match(source, /write\(0, "RIFF"\)/);
+assert.match(source, /write\(8, "WAVE"\)/);
+assert.match(source, /view\.setUint16\(20, 3, true\)/);
+assert.match(source, /audio-pcm-wav/);
+assert.match(source, /expectedBytes !== blob\.size/);
+assert.match(source, /type: "audio\/wav"/);
+console.log("PASS: bounded IEEE Float32 WAV packaging and output format safeguards are present");
