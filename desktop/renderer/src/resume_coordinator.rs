@@ -11,6 +11,7 @@ use crate::job_store::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DesktopRenderSession {
     pub job_id: String,
+    pub total_units: u64,
     pub resume_point: DesktopResumePoint,
 }
 
@@ -51,6 +52,7 @@ impl<'a> DesktopRenderResumeCoordinator<'a> {
         ) {
             Ok(resume_point) => Ok(DesktopRenderSession {
                 job_id: job_id.to_owned(),
+                total_units,
                 resume_point,
             }),
             Err(error) => {
@@ -71,6 +73,9 @@ impl<'a> DesktopRenderResumeCoordinator<'a> {
     where
         F: Fn(&str) -> bool,
     {
+        if checkpoint.total_units != session.total_units || checkpoint.completed_units > session.total_units {
+            return Err(StoreError::Invalid("Checkpoint does not match this session's render plan."));
+        }
         if checkpoint.completed_units <= session.resume_point.next_unit {
             return Err(StoreError::Invalid("Checkpoint must advance beyond the session resume point."));
         }
@@ -95,6 +100,9 @@ impl<'a> DesktopRenderResumeCoordinator<'a> {
     where
         F: Fn(&str) -> bool,
     {
+        if checkpoint.total_units != session.total_units || checkpoint.completed_units > session.total_units {
+            return Err(StoreError::Invalid("Pause checkpoint does not match this session's render plan."));
+        }
         if checkpoint.completed_units < session.resume_point.next_unit {
             return Err(StoreError::Invalid("Pause checkpoint cannot precede the resume point."));
         }
@@ -124,7 +132,8 @@ impl<'a> DesktopRenderResumeCoordinator<'a> {
         let checkpoint = record.checkpoint.ok_or(StoreError::InvalidState(
             "Cannot complete a render without a durable final checkpoint.",
         ))?;
-        if checkpoint.completed_units != checkpoint.total_units ||
+        if checkpoint.total_units != session.total_units ||
+            checkpoint.completed_units != session.total_units ||
             checkpoint.total_units == 0 {
             return Err(StoreError::InvalidState(
                 "Cannot complete before every planned render work unit is checkpointed.",
