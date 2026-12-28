@@ -4,7 +4,8 @@
     if (typeof Worker === "undefined") return Promise.reject(new Error("This browser does not support Web Workers. Your project remains saved and unchanged."));
     if (!job || !root.ViralCutJobs || root.ViralCutJobs.validate(job).length) return Promise.reject(new Error("This project does not match processing job contract v1."));
     if (!(blob instanceof Blob)) return Promise.reject(new Error("The original video is missing from this device's local storage."));
-    return new Promise((resolve, reject) => {
+    let cancelWorker = null;
+    const task = new Promise((resolve, reject) => {
       let worker;
       try { worker = new Worker(new URL("./processing/worker-runtime.js", root.location.href)); }
       catch (error) { reject(new Error("The local worker could not start: " + (error.message || "unsupported browser capability"))); return; }
@@ -17,6 +18,7 @@
         worker.terminate();
         if (error) reject(error); else resolve(result);
       };
+      cancelWorker = () => finish(new Error("CANCELLED: Audio extraction was cancelled. The original video and any previously saved audio remain unchanged."));
       const timeout = setTimeout(() => finish(new Error("The local worker did not respond. The project has not been changed.")), timeoutMs);
       worker.onmessage = event => {
         const message = event.data || {};
@@ -33,6 +35,8 @@
       try { worker.postMessage({ type: operation, requestId, job, blob, audioMetadata }); }
       catch (error) { finish(new Error("The source video could not be passed to the local worker: " + (error.message || "transfer failed"))); }
     });
+    task.cancel = () => { if (typeof cancelWorker === "function") cancelWorker(); };
+    return task;
   }
   root.ViralCutWorkerClient = Object.freeze({
     runSourcePreflight: (job, blob, onProgress) => run(job, blob, "source-preflight", onProgress),
