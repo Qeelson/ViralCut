@@ -11,3 +11,9 @@
 .speech-model-copy small{display:block;color:var(--muted,#667085);font-size:12px}
 .speech-model-card progress{width:100%;height:9px;accent-color:var(--accent,#5b63e6)}
 .speech-model-card .row-actions{display:flex;flex-wrap:wrap;gap:9px}
+
+
+.transcript-result { flex-basis: 100%; max-width: 100%; margin: 0.4rem 0; }
+.transcript-result summary { cursor: pointer; color: var(--accent, #8da7ff); font-size: 0.82rem; }
+.transcript-result pre { max-height: 18rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 0.75rem; border-radius: 0.6rem; background: rgba(0,0,0,0.18); font: inherit; font-size: 0.82rem; line-height: 1.55; }
+.speech-language-select { width: 100%; max-width: 18rem; margin: 0.35rem 0 0.75rem; }
