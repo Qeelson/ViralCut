@@ -39,6 +39,7 @@ jobs:
           subprocess.run(["python", "scripts/ci/validate_repository.py"], check=True)
           subprocess.run(["python", "scripts/ci/validate_release_architecture.py"], check=True)
           subprocess.run(["python", "scripts/ci/validate_release_security.py"], check=True)
+          subprocess.run(["python", "scripts/ci/validate_release_versioning.py"], check=True)
           PY
 
       - name: Create source archive and provenance
@@ -65,6 +66,7 @@ jobs:
           metadata = {
               "product": "ViralCut",
               "releaseTag": tag,
+              "version": tag[1:] if tag.startswith("v") else tag,
               "sourceCommit": commit,
               "artifact": archive.name,
               "artifactType": "source-snapshot-not-installable-application",
@@ -92,6 +94,17 @@ jobs:
             --tag "${RELEASE_TAG}" \
             --commit "${SOURCE_COMMIT}"
 
+      - name: Generate versioned release notes from CHANGELOG.md
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          SOURCE_COMMIT: ${{ github.sha }}
+        run: |
+          python scripts/release/generate_release_notes.py \
+            --tag "${RELEASE_TAG}" \
+            --changelog CHANGELOG.md \
+            --output release-output/release-notes.md \
+            --source-commit "${SOURCE_COMMIT}"
+
       - name: Generate signed build provenance attestation
         uses: actions/attest-build-provenance@v2
         with:
@@ -103,19 +116,4 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          cat > release-output/release-notes.md <<EOF
-          ## ViralCut ${RELEASE_TAG}
-
-          This is a reviewed **source snapshot**, not an installable application.
-
-          - Source archive and SHA-256 checksum are attached.
-          - GitHub signed build-provenance attestation is generated for the source archive.
-          - Release metadata records the source commit and artifact hash.
-          - Android APK and Windows, macOS, and Linux installers are not included because native host builds are not yet enabled.
-          - The existing GitHub Pages browser edition remains distributed separately.
-          - Video processing is designed to remain local to the user's device.
-
-          Verify provenance with: gh attestation verify ViralCut-${RELEASE_TAG}-source.tar.gz --repo Qeelson/ViralCut
-          Review the checksum, provenance result, and release metadata before publishing this draft.
-          EOF
           gh release create "${RELEASE_TAG}" release-output/ViralCut-${RELEASE_TAG}-source.tar.gz release-output/ViralCut-${RELEASE_TAG}-source.tar.gz.sha256 release-output/release-metadata.json --draft --verify-tag --title "ViralCut ${RELEASE_TAG}" --notes-file release-output/release-notes.md
