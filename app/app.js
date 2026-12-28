@@ -5,7 +5,7 @@
   const STORE_MEDIA = "media";
   const STORE_JOBS = "jobs";
   const $ = (id) => document.getElementById(id);
-  const state = { db: null, selectedMediaId: null, previewUrls: new Map(), toastTimer: null };
+  const state = { db: null, selectedMediaId: null, previewUrls: new Map(), toastTimer: null, workerChecks: new Map() };
 
   function makeId() {
     return globalThis.crypto?.randomUUID?.() || "vc-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
@@ -175,8 +175,33 @@
     }
     root.innerHTML = jobs.map(job => {
       const range = job.goals.durationRangeSeconds.join("–") + " sec";
-      return '<article class="job-row"><div class="job-meta"><strong>' + safeText(job.source.name) + '</strong><small>' + job.goals.clipCount + ' clips · ' + range + ' · ' + safeText(job.goals.aspectRatio) + ' · Created ' + new Date(job.createdAt).toLocaleString() + '</small><span class="job-status">' + safeText(job.status.toUpperCase()) + ' · WORKER NOT CONNECTED</span></div><div class="row-actions"><button class="small-action danger" data-action="delete-job" data-id="' + job.id + '">Delete project</button></div></article>';
+      const check = state.workerChecks.get(job.id);
+      const status = check ? (check.ok ? "SOURCE READY IN LOCAL WORKER" : "WORKER CHECK FAILED") : "WORKER CHECK NOT RUN";
+      return '<article class="job-row"><div class="job-meta"><strong>' + safeText(job.source.name) + '</strong><small>' + job.goals.clipCount + ' clips · ' + range + ' · ' + safeText(job.goals.aspectRatio) + ' · Created ' + new Date(job.createdAt).toLocaleString() + '</small><span class="job-status' + (check?.ok ? ' saved' : '') + '">' + safeText(job.status.toUpperCase()) + ' · ' + status + '</span>' + (check?.message ? '<small>' + safeText(check.message) + '</small>' : '') + '</div><div class="row-actions"><button class="small-action" data-action="worker-check" data-id="' + job.id + '"' + (check?.running ? ' disabled' : '') + '>' + (check?.running ? 'Checking…' : 'Check local worker') + '</button><button class="small-action danger" data-action="delete-job" data-id="' + job.id + '">Delete project</button></div></article>';
     }).join("");
+  }
+  async function checkJobInWorker(id) {
+    const job = await get(STORE_JOBS, id);
+    if (!job) return toast("That project is no longer available.");
+    const media = await get(STORE_MEDIA, job.source.localMediaId);
+    if (!media?.blob) {
+      state.workerChecks.set(id, { ok: false, message: "Original video is missing. Re-import it before processing." });
+      await renderJobs(); return toast("Original source video is missing from this device.");
+    }
+    if (!window.ViralCutWorkerClient) return toast("Local worker client did not load. Reload the workspace.");
+    state.workerChecks.set(id, { running: true, ok: false, message: "Starting local worker…" });
+    await renderJobs();
+    try {
+      const result = await window.ViralCutWorkerClient.runSourcePreflight(job, media.blob, progress => {
+        state.workerChecks.set(id, { running: true, ok: false, message: progress.stage + " · " + progress.percent + "%" });
+      });
+      state.workerChecks.set(id, { ok: true, message: "Local source access confirmed (" + bytes(result.sourceBytes) + "). AI analysis and rendering are not connected." });
+      toast("Local worker received and read the source video.");
+    } catch (error) {
+      state.workerChecks.set(id, { ok: false, message: error.message || "Worker check failed." });
+      toast(error.message || "Local worker check failed.");
+    }
+    await renderJobs();
   }
   async function renderStorage() {
     if (!navigator.storage?.estimate) { $("storage-used").textContent = "Unavailable"; $("storage-detail").textContent = "Browser does not report usage"; return; }
@@ -193,6 +218,7 @@
     const { action, id } = button.dataset;
     try {
       if (action === "project") openProjectDialog(id);
+      if (action === "worker-check") await checkJobInWorker(id);
       if (action === "delete-media") {
         const jobs = await all(STORE_JOBS);
         if (jobs.some(job => job.mediaId === id)) return toast("Delete its projects before removing this source video.");
