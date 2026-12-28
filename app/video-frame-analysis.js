@@ -1,0 +1,58 @@
+(function (root) {
+  "use strict";
+  function analyzePixels(imageData, width, height, timestampMs, previousGrid) {
+    if (!imageData || !imageData.data || imageData.data.length !== width * height * 4) {
+      throw new Error("Frame pixel data is incomplete.");
+    }
+    const data = imageData.data;
+    let brightness = 0, square = 0, saturation = 0, samples = 0;
+    const grid = [];
+    for (let gy = 0; gy < 8; gy++) {
+      for (let gx = 0; gx < 8; gx++) {
+        const x = Math.min(width - 1, Math.floor((gx + 0.5) * width / 8));
+        const y = Math.min(height - 1, Math.floor((gy + 0.5) * height / 8));
+        const i = (y * width + x) * 4;
+        const red = data[i], green = data[i + 1], blue = data[i + 2];
+        const luma = Math.round(0.2126 * red + 0.7152 * green + 0.0722 * blue);
+        grid.push(luma);
+        brightness += luma;
+        square += luma * luma;
+        saturation += Math.max(red, green, blue) - Math.min(red, green, blue);
+        samples++;
+      }
+    }
+    brightness /= samples;
+    const contrast = Math.sqrt(Math.max(0, square / samples - brightness * brightness));
+    const colorfulness = saturation / samples;
+    let sceneChangeScore = 0;
+    if (Array.isArray(previousGrid) && previousGrid.length === 64) {
+      for (let i = 0; i < 64; i++) sceneChangeScore += Math.abs(grid[i] - previousGrid[i]);
+      sceneChangeScore = Math.round(sceneChangeScore / 64 * 100) / 100;
+    }
+    return {
+      timestampMs: Math.round(timestampMs),
+      brightness: Math.round(brightness * 100) / 100,
+      contrast: Math.round(contrast * 100) / 100,
+      colorfulness: Math.round(colorfulness * 100) / 100,
+      sceneChangeScore,
+      lumaGrid: grid
+    };
+  }
+  function summarize(frames) {
+    if (!Array.isArray(frames) || !frames.length) throw new Error("No video frames were analyzed.");
+    const changes = frames.slice(1).map(frame => frame.sceneChangeScore);
+    const sorted = changes.slice().sort((a, b) => b - a);
+    return {
+      schemaVersion: 1,
+      method: "local-frame-sampling-v1",
+      frameCount: frames.length,
+      averageBrightness: Math.round(frames.reduce((sum, f) => sum + f.brightness, 0) / frames.length * 100) / 100,
+      averageContrast: Math.round(frames.reduce((sum, f) => sum + f.contrast, 0) / frames.length * 100) / 100,
+      averageColorfulness: Math.round(frames.reduce((sum, f) => sum + f.colorfulness, 0) / frames.length * 100) / 100,
+      strongestSceneChanges: frames.slice(1).map(frame => ({ timestampMs: frame.timestampMs, score: frame.sceneChangeScore }))
+        .sort((a, b) => b.score - a.score).slice(0, 8),
+      frames
+    };
+  }
+  root.ViralCutVideoFrameAnalysis = Object.freeze({ analyzePixels, summarize });
+})(globalThis);
