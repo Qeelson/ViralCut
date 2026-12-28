@@ -305,13 +305,30 @@
       const support = await AudioDecoder.isConfigSupported(decoderConfig);
       if (!support.supported) throw new Error("This browser does not support the extracted AAC profile or channel configuration.");
     }
-    let decoderError = null, outputFrames = 0, outputChunks = 0, outputDurationUs = 0, outputSampleRate = null, outputChannels = null;
+    const MAX_PCM_BYTES = 256 * 1024 * 1024;
+    let decoderError = null, outputFrames = 0, outputChunks = 0, outputDurationUs = 0, outputSampleRate = null, outputChannels = null, pcmBytes = 0;
+    const pcmParts = [];
     const decoder = new AudioDecoder({
       output(audioData) {
-        outputFrames += audioData.numberOfFrames; outputChunks++;
-        outputSampleRate = audioData.sampleRate; outputChannels = audioData.numberOfChannels;
-        outputDurationUs += audioData.duration || 0;
-        audioData.close();
+        try {
+          const frames = audioData.numberOfFrames, channels = audioData.numberOfChannels, sampleRate = audioData.sampleRate;
+          if (!Number.isSafeInteger(frames) || frames <= 0 || !Number.isSafeInteger(channels) || channels <= 0 || !Number.isSafeInteger(sampleRate) || sampleRate <= 0) throw new Error("AAC decoder returned invalid PCM frame metadata.");
+          if (outputSampleRate !== null && (sampleRate !== outputSampleRate || channels !== outputChannels)) throw new Error("AAC decoder changed sample rate or channel count during this stream.");
+          const byteLength = frames * channels * Float32Array.BYTES_PER_ELEMENT;
+          if (!Number.isSafeInteger(byteLength) || pcmBytes + byteLength > MAX_PCM_BYTES) throw new Error("Decoded PCM would exceed the 256 MiB in-memory safety limit. Use a shorter source video.");
+          const pcm = new Float32Array(frames * channels);
+          audioData.copyTo(pcm, { format: "f32" });
+          if (pcm.byteLength !== byteLength) throw new Error("AAC decoder returned an unexpected PCM buffer size.");
+          pcmParts.push(pcm.buffer);
+          pcmBytes += byteLength;
+          outputFrames += frames; outputChunks++;
+          outputSampleRate = sampleRate; outputChannels = channels;
+          outputDurationUs += audioData.duration || 0;
+        } catch (error) {
+          decoderError = error instanceof Error ? error : new Error("Could not copy decoded audio into PCM.");
+        } finally {
+          audioData.close();
+        }
       },
       error(error) { decoderError = error || new Error("AAC decoder reported an error."); }
     });
@@ -337,7 +354,8 @@
       await decoder.flush();
       if (decoderError) throw decoderError;
       if (!outputChunks || !outputFrames) throw new Error("The AAC decoder produced no audio frames.");
-      return { decoded: true, inputSamples: metadata.sampleCount, outputChunks, outputFrames, sampleRate: outputSampleRate, channels: outputChannels, durationSeconds: outputSampleRate ? outputFrames / outputSampleRate : outputDurationUs / 1000000, codec: config.codec, profile: config.objectTypeName, pcmAvailable: false };
+      if (!pcmBytes || pcmBytes !== outputFrames * outputChannels * Float32Array.BYTES_PER_ELEMENT) throw new Error("Decoded PCM byte count does not match the output frame metadata.");
+      return { decoded: true, inputSamples: metadata.sampleCount, outputChunks, outputFrames, sampleRate: outputSampleRate, channels: outputChannels, durationSeconds: outputSampleRate ? outputFrames / outputSampleRate : outputDurationUs / 1000000, codec: config.codec, profile: config.objectTypeName, pcmAvailable: true, pcmBlob: new Blob(pcmParts, { type: "application/x-viralcut-pcm;format=float32;interleaved" }), pcmBytes, pcmFormat: "float32-interleaved", bytesPerSample: Float32Array.BYTES_PER_ELEMENT };
     } catch (error) {
       try { decoder.reset(); } catch {}
       throw new Error(error?.message || "AAC decoding failed.");
