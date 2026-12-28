@@ -610,7 +610,9 @@
   }
   async function init() {
     try {
-      state.db = await openDatabase();\n      await prepareSpeechIsolation();\n      if (window.crossOriginIsolated) await registerWhisperBackend();
+      state.db = await openDatabase();
+      await prepareSpeechIsolation();
+      if (window.crossOriginIsolated) await registerWhisperBackend();
       $("import-button").addEventListener("click", () => $("video-input").click());
       $("library-import").addEventListener("click", () => $("video-input").click());
       $("video-input").addEventListener("change", async event => {
