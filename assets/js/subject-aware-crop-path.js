@@ -60,21 +60,22 @@ export function planSubjectAwareCropPath({
   const raw = [];
   let previousAnchor = { x: fallbackAnchor.x, y: fallbackAnchor.y };
   let previousTime = null;
-  let selectedTrackId = null;
+  let selectedTrackId = targetTrackIds[0] || null;
   for (const trackedFrame of trackingResult.frames) {
     const detectedFrame = detectionFrames.get(trackedFrame.frameRequestId);
     const frameAssignments = assignments.get(trackedFrame.frameRequestId);
     const candidates = detectedFrame.subjects
       .filter(subject => frameAssignments.has(subject.detectionId))
       .map(subject => ({ ...subject, trackId: frameAssignments.get(subject.detectionId) }))
-      .filter(subject => !targetTrackIds.length || targetTrackIds.includes(subject.trackId))
+      .filter(subject => selectedTrackId ? subject.trackId === selectedTrackId :
+        (!targetTrackIds.length || targetTrackIds.includes(subject.trackId)))
       .sort((a, b) => b.confidence - a.confidence);
     const selected = candidates[0] || null;
+    if (selected && !selectedTrackId) selectedTrackId = selected.trackId;
     let desired = selected ? {
       x: selected.box.x + selected.box.width / 2,
       y: selected.box.y + selected.box.height / 2
     } : previousAnchor;
-    if (selected) selectedTrackId = selected.trackId;
     const timestampMs = trackedFrame.timestampMs;
     if (!finite(timestampMs) || (previousTime !== null && timestampMs <= previousTime)) {
       return Object.freeze({ valid: false, reasons: Object.freeze(["Frame timestamps must be strictly increasing."]), keyframes: Object.freeze([]) });
