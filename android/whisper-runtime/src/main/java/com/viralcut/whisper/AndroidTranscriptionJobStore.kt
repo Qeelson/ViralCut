@@ -214,6 +214,112 @@ class AndroidTranscriptionJobStore(context: Context) :
         }
     }
 
+    /**
+     * Persist a completed chunk only after its transcript artifact has been durably committed.
+     * Rejects checkpoint regression and duplicate chunk sequence advancement.
+     */
+    @Synchronized
+    fun saveCompletedChunk(
+        jobId: String,
+        stage: String,
+        completedChunkIndex: Int,
+        totalChunks: Int,
+        transcriptArtifactReference: String,
+        sourceFingerprint: String,
+        modelId: String,
+        modelVersion: String,
+        modelSha256: String,
+        updatedAtMs: Long = System.currentTimeMillis()
+    ) {
+        validateJobId(jobId)
+        require(stage.isNotBlank())
+        require(totalChunks > 0 && completedChunkIndex in 0 until totalChunks)
+        require(transcriptArtifactReference.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,180}")))
+        require(sourceFingerprint.isNotBlank() && modelId.isNotBlank() && modelVersion.isNotBlank())
+        require(modelSha256.matches(Regex("[A-Fa-f0-9]{64}")))
+        val previous = getCheckpoint(jobId)
+        val previousIndex = previous?.payload?.optInt("completedChunkIndex", -1) ?: -1
+        require(completedChunkIndex >= previousIndex) { "Checkpoint cannot move backwards." }
+        if (completedChunkIndex == previousIndex) {
+            val previousRef = previous?.payload?.optString("transcriptArtifactReference")
+            require(previousRef == transcriptArtifactReference) {
+                "A completed chunk cannot be replaced by a different artifact."
+            }
+        } else {
+            require(completedChunkIndex == previousIndex + 1) {
+                "Chunks must be checkpointed sequentially without gaps."
+            }
+        }
+        val payload = JSONObject().apply {
+            put("checkpointSchemaVersion", 1)
+            put("completedChunkIndex", completedChunkIndex)
+            put("nextChunkIndex", completedChunkIndex + 1)
+            put("transcriptArtifactReference", transcriptArtifactReference)
+            put("sourceFingerprint", sourceFingerprint)
+            put("modelId", modelId)
+            put("modelVersion", modelVersion)
+            put("modelSha256", modelSha256.lowercase())
+        }
+        saveCheckpoint(
+            Checkpoint(
+                jobId = jobId,
+                stage = stage,
+                completedUnits = (completedChunkIndex + 1).toLong(),
+                totalUnits = totalChunks.toLong(),
+                payload = payload,
+                updatedAtMs = updatedAtMs
+            ),
+            STATUS_RUNNING
+        )
+    }
+
+    /** Build a resume point only after the host confirms every committed artifact still exists. */
+    @Synchronized
+    fun buildResumePoint(
+        jobId: String,
+        expectedSourceFingerprint: String,
+        expectedModelId: String,
+        expectedModelVersion: String,
+        expectedModelSha256: String,
+        totalChunks: Int,
+        artifactIsValid: (String) -> Boolean
+    ): ResumePoint {
+        validateJobId(jobId)
+        require(totalChunks > 0)
+        val checkpoint = getCheckpoint(jobId)
+            ?: return ResumePoint(0, emptyList(), false, "No checkpoint exists; start at the first chunk.")
+        val payload = checkpoint.payload
+        require(payload.optInt("checkpointSchemaVersion", -1) == 1) { "Unsupported checkpoint schema." }
+        require(payload.optString("sourceFingerprint") == expectedSourceFingerprint) {
+            "Source media changed; checkpoint cannot be reused."
+        }
+        require(payload.optString("modelId") == expectedModelId &&
+            payload.optString("modelVersion") == expectedModelVersion &&
+            payload.optString("modelSha256").equals(expectedModelSha256, ignoreCase = true)) {
+            "Pinned transcription model changed; checkpoint cannot be reused."
+        }
+        val completedIndex = payload.optInt("completedChunkIndex", -1)
+        require(completedIndex in 0 until totalChunks) { "Checkpoint chunk index is outside the current plan." }
+        require(checkpoint.totalUnits == totalChunks.toLong()) { "Chunk plan size changed; checkpoint cannot be reused." }
+        val artifact = payload.optString("transcriptArtifactReference")
+        require(artifact.isNotBlank() && artifactIsValid(artifact)) {
+            "Last completed transcript artifact is missing or invalid."
+        }
+        return ResumePoint(
+            nextChunkIndex = completedIndex + 1,
+            committedTranscriptReferences = listOf(artifact),
+            complete = completedIndex + 1 == totalChunks,
+            reason = "Resume after the last durably committed chunk."
+        )
+    }
+
+    data class ResumePoint(
+        val nextChunkIndex: Int,
+        val committedTranscriptReferences: List<String>,
+        val complete: Boolean,
+        val reason: String
+    )
+
     /** Convert jobs left running by process death into recoverable paused jobs. */
     @Synchronized
     fun recoverInterruptedJobs(nowMs: Long = System.currentTimeMillis()): Int {
