@@ -151,7 +151,9 @@ class AndroidLocalTranscriptionHost(
                         output.segments.forEach { segment ->
                             val absoluteStart = spec.sourceStartMs + segment.startMs
                             val absoluteEnd = spec.sourceStartMs + segment.endMs
-                            require(absoluteStart >= spec.sourceStartMs && absoluteEnd <= spec.sourceEndMs + 50L) {
+                            require(absoluteStart >= spec.sourceStartMs &&
+                                absoluteStart <= spec.sourceEndMs + 50L &&
+                                absoluteEnd <= spec.sourceEndMs + 50L) {
                                 "Whisper segment falls outside its source chunk."
                             }
                             put(JSONObject().apply {
@@ -182,9 +184,10 @@ class AndroidLocalTranscriptionHost(
         } catch (error: Exception) {
             if (claimed) {
                 val coordinator = state.coordinator
-                if (state.cancellationRequested.get() || runtime.isCancellationRequested(
-                        state.modelId ?: "", state.modelVersion ?: ""
-                    )) {
+                val runtimeCancelled = state.modelId?.let { id ->
+                    state.modelVersion?.let { version -> runtime.isCancellationRequested(id, version) }
+                } ?: false
+                if (state.cancellationRequested.get() || runtimeCancelled) {
                     coordinator?.markPausedAfterSafeBoundary()
                     val current = jobs.getJob(jobId)
                     if (current?.status != AndroidTranscriptionJobStore.STATUS_PAUSED) {
