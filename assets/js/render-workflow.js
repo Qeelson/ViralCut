@@ -112,7 +112,7 @@ export function createRenderWorkflowPlan({
     const performancePolicy = createRenderPerformancePolicy({
       width: item.renderRequest.output.width,
       height: item.renderRequest.output.height,
-      frameRate: item.renderRequest.output.frameRate,
+      frameRate: item.renderRequest.output.maxFrameRate,
       durationMs: item.renderRequest.clip.durationMs,
       memoryBudgetBytes: performanceMemoryBudgetBytes,
       processingMode,
