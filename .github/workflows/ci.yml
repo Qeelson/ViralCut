@@ -42,6 +42,9 @@ jobs:
       - name: Test shared processing job contract
         run: node scripts/testing/job-contract-tests.mjs
 
+      - name: Test local worker runtime
+        run: node scripts/testing/local-worker-runtime-tests.mjs
+
       - name: Validate repository and current Pages entry
         run: python scripts/ci/validate_repository.py
 
@@ -134,5 +137,3 @@ jobs:
             echo "This job verifies readiness only; it does not claim to compile an APK."
           fi
 
-      - name: Test local worker runtime
-        run: node scripts/testing/local-worker-runtime-tests.mjs
