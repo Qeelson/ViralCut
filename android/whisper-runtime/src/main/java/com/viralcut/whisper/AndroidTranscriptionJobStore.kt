@@ -349,6 +349,41 @@ class AndroidTranscriptionJobStore(context: Context) :
         val reason: String
     )
 
+    /** Persist the final transcript reference and completed state atomically. */
+    @Synchronized
+    fun completeWithArtifact(
+        jobId: String,
+        finalTranscriptArtifactReference: String,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        validateJobId(jobId)
+        require(finalTranscriptArtifactReference.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,180}")))
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val job = getJob(jobId) ?: error("Unknown job.")
+            check(job.status == STATUS_RUNNING) { "Only a running job can be completed." }
+            val payload = JSONObject(job.payload.toString()).apply {
+                put("finalTranscriptArtifactReference", finalTranscriptArtifactReference)
+                put("completedAtMs", nowMs)
+            }
+            val changed = db.update(
+                "jobs",
+                ContentValues().apply {
+                    put("status", STATUS_COMPLETED)
+                    put("updated_at_ms", nowMs)
+                    put("payload_json", payload.toString())
+                },
+                "job_id = ? AND status = ?",
+                arrayOf(jobId, STATUS_RUNNING)
+            )
+            check(changed == 1) { "Job state changed before final commit." }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     /** Convert jobs left running by process death into recoverable paused jobs. */
     @Synchronized
     fun recoverInterruptedJobs(nowMs: Long = System.currentTimeMillis()): Int {
