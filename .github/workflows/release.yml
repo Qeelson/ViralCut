@@ -40,6 +40,7 @@ jobs:
           subprocess.run(["python", "scripts/ci/validate_release_architecture.py"], check=True)
           subprocess.run(["python", "scripts/ci/validate_release_security.py"], check=True)
           subprocess.run(["python", "scripts/ci/validate_release_versioning.py"], check=True)
+          subprocess.run(["python", "scripts/ci/validate_release_readiness.py"], check=True)
           PY
 
       - name: Create source archive and provenance
