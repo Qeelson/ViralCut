@@ -165,3 +165,8 @@ Each retained candidate records its word count, filler ratio, and unique-word ra
 ## Suggested clip titles
 
 Each selected highlight receives a short title generated from its own transcript text. The title generator prefers a strong opening-hook excerpt when the hook score is high; otherwise it selects a concise sentence with useful transcript cues, falling back to the opening words. Titles are limited to nine words and retain the source excerpt and generation method in the job record so the wording can be traced to the transcript. The title generator does not add facts that are absent from the transcript. Titles are suggestions and should be editable or replaceable during the later clip review workflow.
+
+
+## User-adjustable highlight goals
+
+The highlight review panel lets users choose 1 to 30 suggested clips and a minimum and maximum duration from 5 to 600 seconds. These settings are stored per processing job under `analysis.highlightSettings`, validated before saving, and passed directly to the local transcript analyzer. Saving changed settings invalidates the previous highlight result so the next analysis reflects the new choices. The defaults are five clips between 30 and 60 seconds. Actual suggestions may be fewer when the transcript does not contain enough eligible, distinct windows.
