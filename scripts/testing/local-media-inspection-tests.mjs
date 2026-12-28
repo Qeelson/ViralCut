@@ -36,7 +36,7 @@ assert.equal(completed.result.tracks.audio, true);
 assert.equal(completed.result.tracks.audioIndex.available, false);
 assert.match(completed.result.tracks.audioIndex.reason, /sample tables/);
 assert.equal(completed.result.audioExtraction.available, false);
-assert.match(completed.result.audioExtraction.reason, /demuxer/);
+assert.match(completed.result.audioExtraction.reason, /indexed MP4 audio track/);
 assert.equal(messages.filter(message => message.type === "progress").length, 3);
 console.log("PASS: local MP4 signature, audio track handler, and extraction limitation inspection");
 
