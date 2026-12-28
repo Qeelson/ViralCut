@@ -49,3 +49,45 @@ assert.match(source, /268435456/);
 assert.match(source, /new Blob\(parts, \{ type: "application\/octet-stream" \}\)/);
 assert.match(source, /audio-sample-extract/);
 console.log("PASS: local compressed-audio extraction safeguards are present");
+
+
+// Exercise the validation worker with a small synthetic extracted payload.
+const audioPayload = new Blob([Uint8Array.of(1, 2, 3, 4, 5)]);
+const validationJob = { schemaVersion: 1, id: "validate-1", source: { sizeBytes: audioPayload.size, mimeType: "application/octet-stream" } };
+scope.onmessage({ data: {
+  type: "audio-sample-validate",
+  requestId: "validate-1",
+  job: validationJob,
+  blob: audioPayload,
+  audioMetadata: {
+    format: "concatenated-mp4-samples",
+    codec: "mp4a",
+    sampleCount: 2,
+    sampleSizes: [2, 3],
+    encodedBytes: 5,
+    durationSeconds: 1,
+    timescale: 48000
+  }
+} });
+await new Promise(resolve => setTimeout(resolve, 0));
+const validated = messages.find(message => message.requestId === "validate-1" && message.type === "completed");
+assert.ok(validated, "worker should validate a complete extracted audio payload");
+assert.equal(validated.result.valid, true);
+assert.equal(validated.result.sampleCount, 2);
+assert.equal(validated.result.encodedBytes, 5);
+assert.equal(validated.result.checksumAlgorithm, "CRC-32");
+assert.match(validated.result.checksum, /^[0-9a-f]{8}$/);
+
+const invalidPayload = new Blob([Uint8Array.of(1, 2, 3)]);
+scope.onmessage({ data: {
+  type: "audio-sample-validate",
+  requestId: "validate-invalid",
+  job: { schemaVersion: 1, id: "validate-invalid", source: { sizeBytes: invalidPayload.size, mimeType: "application/octet-stream" } },
+  blob: invalidPayload,
+  audioMetadata: { format: "concatenated-mp4-samples", codec: "mp4a", sampleCount: 2, sampleSizes: [2, 2], encodedBytes: 4 }
+} });
+await new Promise(resolve => setTimeout(resolve, 0));
+const rejected = messages.find(message => message.requestId === "validate-invalid" && message.type === "error");
+assert.ok(rejected, "worker should reject inconsistent audio sample sizes");
+assert.match(rejected.message, /sample sizes|payload length/);
+console.log("PASS: extracted audio payload validation and mismatch rejection");
