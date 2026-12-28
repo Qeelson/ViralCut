@@ -15,7 +15,7 @@ ViralCut is planned as a local-first, cross-platform AI video clipping applicati
 - Architecture specifications for the shared processing job, cross-platform adapters, local storage, resource policy, background lifecycle, and release distribution.
 - Test fixtures, contract tests, compatibility matrices, repository validators, and release workflow configuration.
 
-The first workspace stores source videos and project settings in browser IndexedDB. A dedicated browser worker can receive a saved job and its local source Blob for source preflight and bounded local container inspection. MP4 track handler inspection is supported; audio extraction still requires a bundled local demuxer and is not implemented. It does not yet analyze, edit, render, or export clips. These diagnostics and the initial workspace are not proof that a device can process long videos reliably.
+The first workspace stores source videos and project settings in browser IndexedDB. A dedicated browser worker can receive a saved job and its local source Blob for source preflight and bounded local container inspection. MP4 track handler inspection and bounded audio sample-table indexing are supported; compressed sample payload extraction and PCM decoding are not implemented yet. It does not yet analyze, edit, render, or export clips. These diagnostics and the initial workspace are not proof that a device can process long videos reliably.
 
 ## Product principles
 
