@@ -39,7 +39,7 @@ async function initialize(message) {
   self.postMessage({ type: "progress", message: "Initializing Whisper Tiny model…" });
   whisperInstance = Module.init("/" + fileName);
   if (!whisperInstance) throw new Error("whisper.cpp could not initialize the cached model.");
-  for (const name of ["full_default", "wait_for_completion", "get_segment_count", "get_segment_text", "get_segment_t0", "get_segment_t1"]) {
+  for (const name of ["full_default", "wait_for_completion", "get_segment_count", "get_segment_text", "get_segment_t0", "get_segment_t1", "get_detected_language"]) {
     if (typeof Module[name] !== "function") throw new Error("The packaged Whisper runtime is missing the " + name + " transcription binding. Rebuild the runtime.");
   }
   self.postMessage({ type: "ready", engine: "whisper.cpp", modelId: message.modelId });
@@ -97,7 +97,10 @@ async function transcribe(message) {
   const chunkCount = Math.max(1, Math.ceil(Math.max(0, frames - overlapFrames) / stepFrames));
   const durationSeconds = frames / sampleRate;
   const durationMs = Math.round(durationSeconds * 1000);
-  const language = /^[a-z]{2,3}$/.test(message.language || "") ? message.language : "en";
+  const requestedLanguage = message.language === "auto" ? "auto" : (/^[a-z]{2,3}$/.test(message.language || "") ? message.language : "en");
+  const languageMode = requestedLanguage === "auto" ? "auto" : "manual";
+  let effectiveLanguage = requestedLanguage;
+  let detectedLanguage = null;
   const threadCount = Math.max(1, Math.min(4, Number(message.threadCount) || 2));
   const segments = [];
 
@@ -125,11 +128,19 @@ async function transcribe(message) {
       progress: Math.round(chunkIndex / chunkCount * 100)
     });
 
-    const inferenceResult = Module.full_default(whisperInstance, pcm, language, threadCount, false);
+    const inferenceResult = Module.full_default(whisperInstance, pcm, effectiveLanguage, threadCount, false);
     if (inferenceResult !== 0) {
       throw new Error("Whisper rejected audio part " + (chunkIndex + 1) + " (code " + inferenceResult + ").");
     }
     Module.wait_for_completion(whisperInstance);
+    const chunkLanguage = String(Module.get_detected_language(whisperInstance) || "").trim().toLowerCase();
+    if (!/^[a-z]{2,3}$/.test(chunkLanguage)) {
+      throw new Error("Whisper could not identify a valid language code for audio part " + (chunkIndex + 1) + ".");
+    }
+    if (detectedLanguage === null) {
+      detectedLanguage = chunkLanguage;
+      if (languageMode === "auto") effectiveLanguage = detectedLanguage;
+    }
     const count = Module.get_segment_count(whisperInstance);
     if (!Number.isInteger(count) || count < 0) throw new Error("Whisper returned an invalid transcript segment count.");
 
@@ -182,7 +193,9 @@ async function transcribe(message) {
       sourceStartMs,
       engine: "whisper.cpp",
       modelId: "whisper-tiny",
-      language,
+      language: detectedLanguage || effectiveLanguage,
+      languageMode,
+      requestedLanguage,
       sampleRate: 16000,
       channels: 1,
       durationSeconds,
