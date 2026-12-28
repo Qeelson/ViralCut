@@ -13,8 +13,6 @@ const isText = value => typeof value === "string" && value.trim().length > 0;
 const finite = value => Number.isFinite(value);
 const nonNegative = value => finite(value) && value >= 0;
 const boundedScore = value => finite(value) && value >= 0 && value <= 1;
-const uniqueText = values => Array.isArray(values) && values.every(isText) && new Set(values).size === values.length;
-
 export function createHighlightDetectionRequest({
   jobId, requestId, sourceFingerprint, transcriptArtifactReference,
   audioAnalysisArtifactReference = null, videoIndexArtifactReference = null,
@@ -32,9 +30,13 @@ export function createHighlightDetectionRequest({
   if (!finite(durationMs) || durationMs <= 0) throw new RangeError("A positive source duration is required.");
   if (!isRecord(targetClipDurationMs) || !finite(targetClipDurationMs.min) ||
       !finite(targetClipDurationMs.max) || targetClipDurationMs.min <= 0 ||
-      targetClipDurationMs.max < targetClipDurationMs.min || targetClipDurationMs.max > durationMs) {
+      targetClipDurationMs.max < targetClipDurationMs.min || targetClipDurationMs.min > durationMs) {
     throw new RangeError("Target clip duration bounds are invalid.");
   }
+  const boundedTargetDuration = Object.freeze({
+    min: targetClipDurationMs.min,
+    max: Math.min(targetClipDurationMs.max, durationMs)
+  });
   if (!Number.isInteger(maxCandidates) || maxCandidates < 1 || maxCandidates > 200) throw new RangeError("maxCandidates must be between 1 and 200.");
   if (!finite(minCandidateGapMs) || minCandidateGapMs < 0 || minCandidateGapMs > durationMs) throw new RangeError("minCandidateGapMs is outside the source duration.");
   if (!(language === "auto" || isText(language))) throw new TypeError("language must be auto or a language tag.");
@@ -52,7 +54,7 @@ export function createHighlightDetectionRequest({
       visualAnalysis: visualAnalysisArtifactReference
     }),
     source: Object.freeze({ durationMs }),
-    targetClipDurationMs: Object.freeze({ ...targetClipDurationMs }),
+    targetClipDurationMs: boundedTargetDuration,
     limits: Object.freeze({ maxCandidates, minCandidateGapMs }),
     language, includeSignals: Object.freeze([...includeSignals]),
     execution: Object.freeze({
@@ -87,7 +89,7 @@ export function validateHighlightDetectionResult(result, request) {
   if (!Array.isArray(result.candidates) || result.candidates.length > request.limits.maxCandidates) {
     reasons.push("Candidate list is missing or exceeds the configured limit.");
   } else {
-    let previousStart = -Infinity;
+    let previousStart = -Infinity, previousEnd = -Infinity;
     const ids = new Set();
     for (const candidate of result.candidates) {
       if (!isRecord(candidate) || !isText(candidate.id) || ids.has(candidate.id) ||
@@ -96,12 +98,14 @@ export function validateHighlightDetectionResult(result, request) {
           candidate.endMs > request.source.durationMs ||
           candidate.endMs - candidate.startMs < request.targetClipDurationMs.min ||
           candidate.endMs - candidate.startMs > request.targetClipDurationMs.max ||
-          candidate.startMs < previousStart) {
+          candidate.startMs < previousStart ||
+          (previousEnd >= 0 && candidate.startMs - previousEnd < request.limits.minCandidateGapMs)) {
         reasons.push("Candidates need unique IDs and ordered, bounded source-time intervals within target duration.");
         break;
       }
       ids.add(candidate.id);
       previousStart = candidate.startMs;
+      previousEnd = candidate.endMs;
       if (!HIGHLIGHT_CANDIDATE_STATUSES.includes(candidate.status)) reasons.push("Candidate status is invalid.");
       if (!boundedScore(candidate.score)) reasons.push("Candidate score must be normalized between zero and one.");
       if (!isText(candidate.title) || !isText(candidate.reason)) reasons.push("Every candidate needs a concise title and evidence-based explanation.");
