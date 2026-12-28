@@ -6,6 +6,7 @@
 pub mod background_scheduler;
 pub mod background_settings;
 pub mod background_worker;
+pub mod clip_delivery;
 pub mod job_store;
 pub mod resume_coordinator;
 
