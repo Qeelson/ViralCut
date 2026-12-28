@@ -43,6 +43,9 @@ jobs:
       - name: Validate shared media fixtures
         run: python scripts/ci/validate_media_fixtures.py
 
+      - name: Validate cross-platform media decode test contract
+        run: python scripts/ci/validate_media_decode_tests.py
+
       - name: Validate Android device compatibility contract
         run: python scripts/ci/validate_android_compatibility.py
 
