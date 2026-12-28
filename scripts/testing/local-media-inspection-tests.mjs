@@ -168,3 +168,19 @@ assert.match(speechEngineSource, /registerBackend/);
 assert.match(speechEngineSource, /SPEECH_BACKEND_NOT_READY/);
 assert.match(speechEngineSource, /SPEECH_MODEL_NOT_LOADED/);
 console.log("PASS: whisper.cpp model selection and local backend registration boundary are present");
+
+
+// Local Whisper model manager guardrails. These are source assertions only; no network download is performed.
+const speechManifest = await readFile(new URL("../../app/speech/speech-engine.js", import.meta.url), "utf8");
+assert.match(speechManifest, /sizeBytes: 77691713/);
+assert.match(speechManifest, /sha256: "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21"/);
+assert.match(speechManifest, /5359861c739e955e79d9a303bcbc70fb988958b1/);
+const speechApp = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(speechApp, /const DB_VERSION = 2/);
+assert.match(speechApp, /STORE_MODELS = "models"/);
+assert.match(speechApp, /crypto\.subtle\.digest\("SHA-256"/);
+assert.match(speechApp, /No partial model was saved/);
+assert.match(speechApp, /cancel-speech-model/);
+assert.match(speechApp, /downloadSpeechModel/);
+assert.match(speechApp, /removeSpeechModel/);
+console.log("PASS: pinned Whisper model download, SHA-256 verification, cancellation, and IndexedDB storage guardrails are present");
