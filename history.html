@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b1018">
+<title>Processing history · ViralCut</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1018;--panel:#121a26;--line:#263548;--text:#f3f6fb;--muted:#93a2b7;--mint:#8cf0c8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,system-ui,sans-serif}.wrap{max-width:980px;margin:auto;padding:24px clamp(16px,4vw,38px) 60px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:36px}.brand{font-weight:850;letter-spacing:.13em;font-size:13px;text-decoration:none;color:var(--text)}.mark{display:inline-grid;place-items:center;width:29px;height:29px;border-radius:9px;background:var(--mint);color:#071611;margin-right:8px}.back{color:var(--muted);text-decoration:none;font-size:12px}.eyebrow{color:var(--mint);font-size:10px;font-weight:800;letter-spacing:.16em}.head{margin-bottom:22px}.head h1{font-size:clamp(28px,4vw,38px);letter-spacing:-.04em;margin:8px 0}.head p{color:var(--muted);margin:0}.toolbar{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:22px 0}.toolbar select,.toolbar button{background:#121a26;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:9px 12px;font-size:11px}.toolbar span{color:var(--muted);font-size:11px}.list{display:grid;gap:12px}.job{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}.jobtop{display:flex;justify-content:space-between;gap:14px;align-items:flex-start}.job h2{font-size:14px;margin:0 0 3px;overflow-wrap:anywhere}.meta{color:var(--muted);font-size:10px}.status{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;padding:5px 9px;border-radius:20px;background:#253244;color:#c4d0de;white-space:nowrap}.status.completed{background:#163b30;color:#9cf0c8}.status.failed,.status.cancelled{background:#3a2428;color:#f0b9b9}.status.running{background:#3b321b;color:#f2d18d}.stats{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}.stat{background:#0e1621;border:1px solid var(--line);border-radius:8px;padding:7px 9px;color:#cbd6e3;font-size:10px}.message{font-size:11px;color:var(--muted);margin:12px 0 0}.events{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}.events summary{font-size:10px;color:#b9c8d9;cursor:pointer}.events ol{padding-left:18px;margin:10px 0 0;color:var(--muted);font-size:10px}.events li{margin:5px 0}.empty,.error{background:var(--panel);border:1px dashed #3a4b60;border-radius:14px;padding:30px;text-align:center;color:var(--muted);font-size:12px}.empty strong{display:block;color:var(--text);font-size:15px;margin-bottom:6px}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}.link{color:var(--mint);font-size:11px;text-decoration:none}.foot{color:var(--muted);font-size:10px;margin-top:24px}@media(max-width:560px){.jobtop{align-items:flex-start}.toolbar{align-items:flex-start;flex-direction:column}}
+</style></head>
+<body><main class="wrap">
+<header class="top"><a class="brand" href="dashboard.html"><span class="mark">▶</span>VIRALCUT</a><a class="back" href="dashboard.html">← Dashboard</a></header>
+<section class="head"><div class="eyebrow">LOCAL LIBRARY</div><h1>Processing history</h1><p>Review processing requests saved on this device, their current status, and recorded events.</p></section>
+<div class="toolbar"><span id="summary">Loading local jobs…</span><label><select id="filter" aria-label="Filter processing history"><option value="all">All jobs</option><option value="queued">Queued</option><option value="running">Running</option><option value="paused">Paused</option><option value="completed">Completed</option><option value="failed">Failed</option><option value="cancelled">Cancelled</option></select></label></div>
+<section class="list" id="historyList" aria-live="polite"></section>
+<p class="foot">History is stored in this browser's local IndexedDB database. It is not synced between devices or uploaded. Clearing browser site data may erase this history. Native desktop and Android job stores require their own platform history screens.</p>
+</main>
+<script type="module">
+import { listJobHistory } from "./assets/js/job-bridge.js";
+const list=document.getElementById("historyList"),filter=document.getElementById("filter"),summary=document.getElementById("summary");
+let jobs=[];
+const date=value=>{if(!value)return "Time unavailable";const d=new Date(value);return Number.isNaN(d.getTime())?"Time unavailable":d.toLocaleString()};
+const duration=ms=>Number.isFinite(ms)&&ms>0?Math.round(ms/60000)+" min": "Unknown";
+const node=(tag,className,text)=>{const el=document.createElement(tag);if(className)el.className=className;if(text!==undefined)el.textContent=text;return el};
+function render(){
+ const selected=filter.value;
+ const visible=jobs.filter(job=>selected==="all"||job.status===selected);
+ summary.textContent=visible.length+" of "+jobs.length+" saved job"+(jobs.length===1?"":"s");
+ list.replaceChildren();
+ if(!visible.length){const empty=node("div","empty");empty.append(node("strong","",jobs.length?"No jobs match this filter":"No processing history yet"));empty.append(node("span","",jobs.length?"Choose another status filter to see your saved jobs.":"When you save a local processing request, it will appear here."));list.append(empty);return;}
+ for(const job of visible){
+  const card=node("article","job"),top=node("div","jobtop"),left=node("div","");
+  left.append(node("h2","",job.source?.displayName||"Untitled video"));
+  left.append(node("div","meta",(job.jobId||"Unknown job")+" · Created "+date(job.createdAt)));
+  const status=node("span","status "+(job.status||"unknown"),job.status||"unknown");top.append(left,status);card.append(top);
+  const stats=node("div","stats");
+  const settings=job.settings||{};
+  stats.append(node("span","stat",(settings.requestedClipCount??"—")+" requested clips"));
+  stats.append(node("span","stat",duration(job.source?.durationMs)));
+  stats.append(node("span","stat",(settings.aspectRatio||"Aspect ratio unknown")));
+  stats.append(node("span","stat",(Array.isArray(job.clips)?job.clips.length:0)+" clip records"));
+  stats.append(node("span","stat","Attempt "+(job.attempt||1)));
+  card.append(stats);
+  if(job.progress?.message)card.append(node("p","message",job.progress.message));
+  const events=Array.isArray(job.history)?job.history:[];
+  if(events.length){const details=node("details","events"),summaryEl=node("summary","",events.length+" recorded event"+(events.length===1?"":"s"));details.append(summaryEl);const ol=node("ol","");for(const event of [...events].sort((a,b)=>Date.parse(a.occurredAt||0)-Date.parse(b.occurredAt||0))){const label=[date(event.occurredAt),event.type,event.message].filter(Boolean).join(" · ");ol.append(node("li","",label));}details.append(ol);card.append(details);}
+  card.append(node("div","meta","Last updated "+date(job.updatedAt)));
+  list.append(card);
+ }
+}
+filter.addEventListener("change",render);
+try{jobs=await listJobHistory({limit:500});render();}catch(error){list.replaceChildren(node("div","error","Could not read local processing history. Browser storage may be unavailable or blocked."));summary.textContent="History unavailable";}
+</script></body></html>
