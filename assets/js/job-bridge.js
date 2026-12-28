@@ -168,3 +168,18 @@ export async function createQueuedJob(project) {
   });
   return job;
 }
+
+/** Return all locally saved processing jobs, newest first. */
+export async function listJobHistory({ limit = 100 } = {}) {
+  const safeLimit = Number.isInteger(limit) ? Math.min(500, Math.max(1, limit)) : 100;
+  const db = await openJobsDb();
+  const jobs = await new Promise((resolve, reject) => {
+    const request = db.transaction(STORE, "readonly").objectStore(STORE).getAll();
+    request.onsuccess = () => resolve(Array.isArray(request.result) ? request.result : []);
+    request.onerror = () => reject(request.error);
+  });
+  return jobs.sort((a, b) => {
+    const time = Date.parse(b.updatedAt || b.createdAt || "") - Date.parse(a.updatedAt || a.createdAt || "");
+    return (Number.isFinite(time) ? time : 0) || String(b.jobId).localeCompare(String(a.jobId));
+  }).slice(0, safeLimit);
+}
