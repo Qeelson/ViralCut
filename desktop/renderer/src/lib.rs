@@ -4,6 +4,7 @@
 //! No shell is involved and this crate never downloads or bundles FFmpeg.
 
 pub mod background_scheduler;
+pub mod background_settings;
 pub mod background_worker;
 pub mod job_store;
 pub mod resume_coordinator;
