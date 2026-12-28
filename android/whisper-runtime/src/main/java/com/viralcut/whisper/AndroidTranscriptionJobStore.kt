@@ -250,11 +250,27 @@ class AndroidTranscriptionJobStore(context: Context) :
                 "Chunks must be checkpointed sequentially without gaps."
             }
         }
+        val committedReferences = previous?.payload?.optJSONArray("committedTranscriptReferences")
+        val references = org.json.JSONArray()
+        if (committedReferences != null) {
+            for (index in 0 until committedReferences.length()) references.put(committedReferences.getString(index))
+        }
+        if (completedChunkIndex == previousIndex) {
+            require(references.length() == completedChunkIndex + 1 &&
+                references.optString(completedChunkIndex) == transcriptArtifactReference) {
+                "Repeated checkpoint does not match the committed transcript inventory."
+            }
+        } else {
+            require(references.length() == completedChunkIndex) {
+                "Previous transcript artifact inventory is incomplete."
+            }
+            references.put(transcriptArtifactReference)
+        }
         val payload = JSONObject().apply {
             put("checkpointSchemaVersion", 1)
             put("completedChunkIndex", completedChunkIndex)
             put("nextChunkIndex", completedChunkIndex + 1)
-            put("transcriptArtifactReference", transcriptArtifactReference)
+            put("committedTranscriptReferences", references)
             put("sourceFingerprint", sourceFingerprint)
             put("modelId", modelId)
             put("modelVersion", modelVersion)
@@ -301,13 +317,20 @@ class AndroidTranscriptionJobStore(context: Context) :
         val completedIndex = payload.optInt("completedChunkIndex", -1)
         require(completedIndex in 0 until totalChunks) { "Checkpoint chunk index is outside the current plan." }
         require(checkpoint.totalUnits == totalChunks.toLong()) { "Chunk plan size changed; checkpoint cannot be reused." }
-        val artifact = payload.optString("transcriptArtifactReference")
-        require(artifact.isNotBlank() && artifactIsValid(artifact)) {
-            "Last completed transcript artifact is missing or invalid."
+        val references = payload.optJSONArray("committedTranscriptReferences")
+            ?: error("Checkpoint transcript inventory is missing.")
+        require(references.length() == completedIndex + 1) {
+            "Checkpoint transcript inventory does not match its completed chunk count."
+        }
+        val committed = ArrayList<String>(references.length())
+        for (index in 0 until references.length()) {
+            val artifact = references.getString(index)
+            require(artifactIsValid(artifact)) { "A committed transcript artifact is missing or invalid." }
+            committed += artifact
         }
         return ResumePoint(
             nextChunkIndex = completedIndex + 1,
-            committedTranscriptReferences = listOf(artifact),
+            committedTranscriptReferences = committed,
             complete = completedIndex + 1 == totalChunks,
             reason = "Resume after the last durably committed chunk."
         )
