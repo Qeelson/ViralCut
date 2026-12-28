@@ -88,18 +88,18 @@ export function runLocalHighlightAnalysis({
 
   const { contextSuggestions: contextSuggestionOptions = {}, ...refinementOptions } = boundaryOptions;
   result = refineClipBoundaries({
+    ...refinementOptions,
     request,
     highlightResult: result,
     transcriptArtifact,
-    ...(audioAnalysisRequest && audioAnalysisResult ? { audioAnalysisRequest, audioAnalysisResult } : {}),
-    ...refinementOptions
+    ...(audioAnalysisRequest && audioAnalysisResult ? { audioAnalysisRequest, audioAnalysisResult } : {})
   });
   stages.push(Object.freeze({ id: "boundary_refinement", status: "completed", candidateCount: result.candidates.length }));
 
   result = deduplicateHighlightCandidates({
+    ...deduplicationOptions,
     request,
-    highlightResult: result,
-    ...deduplicationOptions
+    highlightResult: result
   });
   stages.push(Object.freeze({ id: "deduplication", status: "completed", candidateCount: result.candidates.length }));
 
@@ -107,11 +107,11 @@ export function runLocalHighlightAnalysis({
   if (contextResult) {
     result = evaluateHighlightStoryContext({ request, highlightResult: result, contextResult });
     const boundaryResult = suggestContextPreservingBoundaries({
+      ...(isRecord(contextSuggestionOptions) ? contextSuggestionOptions : {}),
       request,
       highlightResult: result,
       transcriptArtifact,
-      contextResult,
-      ...(isRecord(contextSuggestionOptions) ? contextSuggestionOptions : {})
+      contextResult
     });
     contextSuggestions = boundaryResult.suggestions;
     stages.push(Object.freeze({
@@ -127,9 +127,9 @@ export function runLocalHighlightAnalysis({
   const finalValidation = validateHighlightDetectionResult(result, request);
   if (!finalValidation.valid) throw new Error("Final highlight result failed validation: " + finalValidation.reasons.join(" "));
   const ranking = rankHighlightCandidates({
+    ...rankingOptions,
     candidates: result.candidates,
-    contextResult,
-    ...rankingOptions
+    contextResult
   });
   stages.push(Object.freeze({ id: "ranking", status: "completed", candidateCount: ranking.candidates.length }));
 
