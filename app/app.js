@@ -477,7 +477,7 @@
       initializeButton.hidden = true;
       $("cancel-speech-model").hidden = false;
     } else if (saved?.blob) {
-      status.textContent = engineStatus.modelLoaded ? "Initialized in local runtime · ready for inference" : "Downloaded and verified · " + (engineStatus.backendRegistered ? "ready to initialize" : "runtime not packaged yet");
+      status.textContent = engineStatus.modelLoaded ? "Model loaded in local runtime · transcription is the next step" : "Downloaded and verified · " + (engineStatus.backendRegistered ? "ready to initialize" : "runtime not packaged yet");
       progress.value = 100;
       progress.hidden = false;
       download.disabled = true;
@@ -563,7 +563,7 @@
       await window.ViralCutSpeechEngine.loadModel({ modelId: model.id, modelData: saved.blob, onProgress: progress => {
         $("speech-model-status").textContent = progress?.message || "Initializing local speech model…";
       } });
-      toast("Whisper Tiny initialized in local memory.");
+      toast("Whisper Tiny is loaded into local memory. Transcription is not connected yet.");
     } finally {
       state.speechModelInit = null;
       await renderSpeechModel();
