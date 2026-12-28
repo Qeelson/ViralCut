@@ -51,5 +51,18 @@ for item in android_native:
     if "export-integrity" not in item["coverage"]:
         fail(f"Android target lacks export-integrity coverage: {item.get('id')}")
 
+tablet = platforms["android-tablet"]
+tablet_required = {
+    "portrait-landscape-rotation", "split-screen-multi-window",
+    "resizable-window", "keyboard-navigation", "touch-targets",
+    "file-picker-rotation", "safe-area-insets", "process-resize-resume"
+}
+if not tablet_required.issubset(set(tablet.get("coverage", []))):
+    fail("Android tablet coverage is missing required rotation, resize, input or picker scenarios.")
+if not {"screen-size-and-density", "window-size-class", "orientation"}.issubset(
+    set(tablet.get("requiredEvidence", []))
+):
+    fail("Android tablet evidence must record display density, window size class and orientation.")
+
 print("Android compatibility contract is structurally valid.")
 print("This check does not compile an APK or establish physical-device compatibility.")
