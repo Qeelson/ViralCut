@@ -48,6 +48,7 @@ pub struct DesktopWorkerHandle {
     job_id: String,
     cancellation: DesktopCancellationToken,
     events: Receiver<DesktopWorkerEvent>,
+    event_sender: Sender<DesktopWorkerEvent>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -64,6 +65,7 @@ impl DesktopWorkerHandle {
     /// discard partial output; the job closure must stop at a safe boundary.
     pub fn request_pause(&self) {
         self.cancellation.request_cancellation();
+        let _ = self.event_sender.send(DesktopWorkerEvent::StateChanged(DesktopWorkerState::PauseRequested));
     }
 
     /// Wait for the worker to exit. Do not call from the UI thread.
@@ -110,7 +112,7 @@ impl DesktopBackgroundWorker {
                         DesktopWorkerState::Cancelled
                     }
                     Ok(()) => DesktopWorkerState::Completed,
-                    Err(message) if worker_token.is_cancellation_requested() => {
+                    Err(_message) if worker_token.is_cancellation_requested() => {
                         DesktopWorkerState::Cancelled
                     }
                     Err(message) => DesktopWorkerState::Failed(message),
@@ -123,6 +125,7 @@ impl DesktopBackgroundWorker {
             job_id,
             cancellation,
             events: receiver,
+            event_sender: sender,
             thread: Some(thread),
         })
     }
