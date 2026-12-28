@@ -140,6 +140,32 @@
     }
     return { candidates: kept, duplicateRemovedCount, lowValueRemovedCount };
   }
+  function generateSuggestedTitle(text, hook) {
+    const sentences = String(text || "").match(/[^.!?]+[.!?]?/g) || [String(text || "")];
+    const ranked = sentences.map((sentence, index) => {
+      const clean = sentence.replace(/\s+/g, " ").trim();
+      let signalScore = 0;
+      for (const [, pattern, points] of CUES) if (pattern.test(clean)) signalScore += points;
+      const words = clean.split(/\s+/).filter(Boolean);
+      const complete = /[.!?]["'”’]?$/.test(clean) ? 5 : 0;
+      const lengthFit = words.length >= 5 && words.length <= 18 ? 8 : words.length < 5 ? -8 : -Math.min(10, words.length - 18);
+      return { clean, score: signalScore + complete + lengthFit, index };
+    }).filter(item => item.clean.length >= 12);
+    ranked.sort((a, b) => b.score - a.score || a.index - b.index);
+    const useHook = Boolean(hook && hook.score >= 55 && hook.text);
+    const source = useHook ? hook.text : (ranked[0]?.clean || String(text || ""));
+    const words = source.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+    let title = words.slice(0, 9).join(" ").replace(/^[,;:!?]+|[,;:]+$/g, "").trim();
+    if (words.length > 9) title += "…";
+    title = title.replace(/^["'“”‘’]+|["'“”‘’]+$/g, "").trim();
+    if (!title) title = "Suggested video moment";
+    return {
+      title,
+      titleMethod: useHook ? "opening-hook-excerpt" : ranked.length ? "strongest-transcript-sentence" : "transcript-opening",
+      titleSourceText: source.trim(),
+      titleWordCount: title.replace(/…$/, "").split(/\s+/).filter(Boolean).length
+    };
+  }
   function analyze(transcript, goals) {
     if (!transcript || transcript.schemaVersion !== 1 || !Array.isArray(transcript.segments) || !transcript.segments.length) {
       throw new Error("A valid timestamped transcript is required.");
@@ -178,11 +204,11 @@
       if (group.length >= 3) score += 5;
       if (wordCount > 150) score -= 8;
       score = Math.max(0, Math.min(100, Math.round(score)));
-      const title = text.split(/[.!?]/)[0].trim().split(/\s+/).slice(0, 9).join(" ").replace(/[,:;]+$/, "");
       const narrative = classifyNarrative(text);
       const openingSegments = group.filter(segment => segment.startMs < first.startMs + 12000);
       const openingText = openingSegments.map(segment => segment.text.trim()).join(" ");
       const hook = scoreOpeningHook(openingText, first.startMs, Math.min(group[group.length - 1].endMs, first.startMs + 12000));
+      const titleData = generateSuggestedTitle(text, hook);
       const emotion = analyzeEmotion(text);
       const baseScore = score;
       const pacingScore = wordsPerSecond >= 1.5 && wordsPerSecond <= 4.5 ? 90
@@ -212,7 +238,7 @@
         endMs: group[group.length - 1].endMs,
         sourceStartMs: Number.isSafeInteger(first.sourceStartMs) ? first.sourceStartMs : (transcript.sourceStartMs || 0) + first.startMs,
         sourceEndMs: Number.isSafeInteger(group[group.length - 1].sourceEndMs) ? group[group.length - 1].sourceEndMs : (transcript.sourceStartMs || 0) + group[group.length - 1].endMs,
-        text, title: title || "Transcript highlight", score, reasons,
+        text, ...titleData, score, reasons,
         hookScore: hook.score, hookReasons: hook.reasons, hookText: hook.text,
         hookStartMs: first.startMs, hookEndMs: Math.min(group[group.length - 1].endMs, first.startMs + 12000), narrative, emotion, scoreBreakdown
       });
