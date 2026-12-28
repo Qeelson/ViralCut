@@ -58,7 +58,7 @@ export function createClipRenderJobPlan({
     }
     if (!isText(request.requestId) || !isText(request.clipId) ||
         !isRecord(request.clip) || !Number.isFinite(request.clip.sourceStartMs) ||
-        !Number.isFinite(request.clip.sourceEndMs) ||
+        !Number.isFinite(request.clip.sourceEndMs) || !Number.isFinite(request.clip.durationMs) ||
         request.clip.sourceStartMs < 0 || request.clip.sourceEndMs <= request.clip.sourceStartMs ||
         Math.abs(request.clip.durationMs - (request.clip.sourceEndMs - request.clip.sourceStartMs)) > 0.001) {
       reasons.push(`Item ${index + 1} has invalid clip identity or source boundaries.`);
@@ -153,9 +153,11 @@ export function validateClipRenderJobPlan(plan) {
       }
       ids.add(item.clipId);
       names.add(item.fileName);
-      if (item.request?.jobId !== plan.jobId ||
+      if (item.request?.jobId !== plan.jobId || item.request?.requestId !== item.requestId ||
+          item.request?.clipId !== item.clipId || item.request?.clip?.durationMs !== item.expectedDurationMs ||
           item.request?.sourceFingerprint !== plan.sourceFingerprint ||
-          item.request?.sourceReference !== plan.sourceReference) {
+          item.request?.sourceReference !== plan.sourceReference ||
+          item.fileName.toLowerCase().endsWith(item.request?.output?.container === "mp4" ? ".mp4" : ".webm") === false) {
         reasons.push("A render item does not match the parent job source identity.");
         break;
       }
