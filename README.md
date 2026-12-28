@@ -119,3 +119,6 @@ Completed speech transcripts are attached to each processing job under `analysis
 
 
 ViralCut includes a first local transcript-highlight analysis pass. It ranks non-overlapping timestamped transcript windows using transparent text signals such as questions, contrast, story cues, explicit takeaways, emotional language, and complete thoughts. Suggestions retain source-video timecodes and supporting transcript text. This is a heuristic candidate finder, not a trained semantic-interest model; review suggestions before choosing clips.
+
+
+The first meaningful-moment detector is now an explainable local heuristic. It ranks transcript windows using story, contrast, insight, question, emotion, specificity, takeaway and actionable-language cues, plus speech density and complete-thought signals. Overlapping suggestions are filtered, timestamps stay on the source-video timeline, and the results are saved in the processing job for review. It is not a trained semantic model, so candidates must be checked against the original video.
