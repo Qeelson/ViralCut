@@ -36,6 +36,7 @@
   }
   root.ViralCutWorkerClient = Object.freeze({
     runSourcePreflight: (job, blob, onProgress) => run(job, blob, "source-preflight", onProgress),
-    inspectMedia: (job, blob, onProgress) => run(job, blob, "media-inspect", onProgress)
+    inspectMedia: (job, blob, onProgress) => run(job, blob, "media-inspect", onProgress),
+    extractAudioSamples: (job, blob, onProgress) => run(job, blob, "audio-sample-extract", onProgress)
   });
 })(globalThis);
