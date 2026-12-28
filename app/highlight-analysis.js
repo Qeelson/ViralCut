@@ -12,24 +12,24 @@
     ["actionable", /\b(step one|first,|next,|try this|how to|you can start)\b/i, 8]
   ];
   const HOOK_CUES = [
-    ["direct question", /^(?:why|how|what if|what would you do|have you ever|did you know|are you|do you)\\b/i, 18],
-    ["counterintuitive opening", /\\b(the opposite|not what you think|everyone thinks|most people get this wrong|the truth is|here is the catch)\\b/i, 20],
-    ["curiosity gap", /\\b(the secret|what happened next|the one thing|here is what nobody|you will not believe|the reason might surprise)\\b/i, 18],
-    ["strong claim", /\\b(the biggest|the worst|the best|never do|stop doing|this changed|this is why)\\b/i, 15],
-    ["specific stakes", /\\b\\d+(?:[.,]\\d+)?%?\\b/i, 10],
-    ["audience relevance", /\\b(if you|for anyone|you need to|you are probably|every creator|most people)\\b/i, 10],
-    ["conflict or tension", /\\b(failed|lost|risk|mistake|problem|danger|wrong|struggle|almost)\\b/i, 10]
+    ["direct question", /^(?:why|how|what if|what would you do|have you ever|did you know|are you|do you)\b/i, 18],
+    ["counterintuitive opening", /\b(the opposite|not what you think|everyone thinks|most people get this wrong|the truth is|here is the catch)\b/i, 20],
+    ["curiosity gap", /\b(the secret|what happened next|the one thing|here is what nobody|you will not believe|the reason might surprise)\b/i, 18],
+    ["strong claim", /\b(the biggest|the worst|the best|never do|stop doing|this changed|this is why)\b/i, 15],
+    ["specific stakes", /\b\d+(?:[.,]\d+)?%?\b/i, 10],
+    ["audience relevance", /\b(if you|for anyone|you need to|you are probably|every creator|most people)\b/i, 10],
+    ["conflict or tension", /\b(failed|lost|risk|mistake|problem|danger|wrong|struggle|almost)\b/i, 10]
   ];
   function scoreOpeningHook(text, startMs, endMs) {
-    const opening = String(text || "").trim().replace(/\\s+/g, " ").slice(0, 320);
+    const opening = String(text || "").trim().replace(/\s+/g, " ").slice(0, 320);
     const reasons = [];
     let score = 18;
     for (const [label, pattern, points] of HOOK_CUES) {
       if (pattern.test(opening)) { score += points; reasons.push(label); }
     }
-    const filler = /^(?:so yeah|okay so|um[, ]|hello everyone|welcome back|today we are going to talk about|today i want to talk about)\\b/i;
+    const filler = /^(?:so yeah|okay so|um[, ]|hello everyone|welcome back|today we are going to talk about|today i want to talk about)\b/i;
     if (filler.test(opening)) { score -= 18; reasons.push("slow or generic introduction"); }
-    if (opening.split(/\\s+/).length < 5) { score -= 8; reasons.push("too little opening context"); }
+    if (opening.split(/\s+/).length < 5) { score -= 8; reasons.push("too little opening context"); }
     if (/[?!]/.test(opening)) { score += 5; reasons.push("attention-grabbing punctuation"); }
     if (endMs - startMs > 15000) score -= 5;
     return { score: Math.max(0, Math.min(100, Math.round(score))), reasons, text: opening };
