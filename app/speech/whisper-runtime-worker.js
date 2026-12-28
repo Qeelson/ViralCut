@@ -79,50 +79,97 @@ async function transcribe(message) {
   if (!(message.pcmBlob instanceof Blob)) throw new Error("A local Float32 PCM Blob is required.");
   const channels = Number(message.channels);
   const sampleRate = Number(message.sampleRate);
-  const expectedBytes = Number(message.frames) * channels * 4;
-  if (!Number.isSafeInteger(expectedBytes) || expectedBytes !== message.pcmBlob.size) throw new Error("The stored PCM size does not match its audio metadata.");
-  if (message.durationSeconds > 120) throw new Error("This transcription request exceeds the current 120-second limit. Segmented transcription is the next audio task.");
-  self.postMessage({ type: "progress", requestId: message.requestId, message: "Preparing 16 kHz mono audio for Whisper…" });
-  const input = new Float32Array(await message.pcmBlob.arrayBuffer());
-  const pcm = resampleToWhisperInput(input, sampleRate, channels);
-  self.postMessage({ type: "progress", requestId: message.requestId, message: "Transcribing locally with Whisper Tiny…" });
+  const frames = Number(message.frames);
+  const expectedBytes = frames * channels * 4;
+  if (!Number.isSafeInteger(frames) || frames <= 0 || !Number.isInteger(channels) || channels < 1 || channels > 8 ||
+      !Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 384000 ||
+      !Number.isSafeInteger(expectedBytes) || expectedBytes !== message.pcmBlob.size) {
+    throw new Error("The stored PCM size or audio metadata is invalid.");
+  }
+  const sourceStartMs = Number(message.sourceStartMs);
+  if (!Number.isSafeInteger(sourceStartMs) || sourceStartMs < 0) throw new Error("The source-video audio offset is invalid.");
+
+  const chunkDurationSeconds = 110;
+  const overlapSeconds = 4;
+  const chunkFrames = Math.max(1, Math.floor(sampleRate * chunkDurationSeconds));
+  const overlapFrames = Math.floor(sampleRate * overlapSeconds);
+  const stepFrames = chunkFrames - overlapFrames;
+  const chunkCount = Math.ceil(Math.max(0, frames - overlapFrames) / stepFrames);
+  const durationSeconds = frames / sampleRate;
+  const durationMs = Math.round(durationSeconds * 1000);
   const language = /^[a-z]{2,3}$/.test(message.language || "") ? message.language : "en";
   const threadCount = Math.max(1, Math.min(4, Number(message.threadCount) || 2));
-  const result = Module.full_default(whisperInstance, pcm, language, threadCount, false);
-  if (result !== 0) throw new Error("Whisper rejected the audio input (code " + result + ").");
-  Module.wait_for_completion(whisperInstance);
-  const count = Module.get_segment_count(whisperInstance);
-  if (!Number.isInteger(count) || count < 0) throw new Error("Whisper returned an invalid transcript segment count.");
-  const audioDurationSeconds = pcm.length / 16000;
-  if (!Number.isSafeInteger(message.sourceStartMs) || message.sourceStartMs < 0) throw new Error("The source-video audio offset is invalid.");\n  const sourceStartMs = message.sourceStartMs;
   const segments = [];
-  let previousStartMs = -1;
-  for (let i = 0; i < count; i++) {
-    const text = String(Module.get_segment_text(whisperInstance, i) || "").trim();
-    if (!text) continue;
-    const startTicks = Number(Module.get_segment_t0(whisperInstance, i));
-    const endTicks = Number(Module.get_segment_t1(whisperInstance, i));
-    if (!Number.isSafeInteger(startTicks) || !Number.isSafeInteger(endTicks) || startTicks < 0 || endTicks < startTicks) {
-      throw new Error("Whisper returned an invalid timestamp for transcript segment " + (i + 1) + ".");
+
+  for (let chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++) {
+    const chunkStartFrame = chunkIndex * stepFrames;
+    const chunkEndFrame = Math.min(frames, chunkStartFrame + chunkFrames);
+    const chunkFrameCount = chunkEndFrame - chunkStartFrame;
+    const byteStart = chunkStartFrame * channels * 4;
+    const byteEnd = chunkEndFrame * channels * 4;
+    const chunkBlob = message.pcmBlob.slice(byteStart, byteEnd);
+    const chunkBytes = await chunkBlob.arrayBuffer();
+    if (chunkBytes.byteLength !== chunkFrameCount * channels * 4) {
+      throw new Error("A local audio chunk could not be read completely. No partial transcript was saved.");
     }
-    const startMs = startTicks * 10;
-    const endMs = endTicks * 10;
-    if (!Number.isSafeInteger(startMs) || !Number.isSafeInteger(endMs) || startMs < previousStartMs || endMs > Math.ceil(audioDurationSeconds * 1000) + 500) {
-      throw new Error("Whisper returned transcript timestamps outside the source audio timeline.");
-    }
-    previousStartMs = startMs;
-    segments.push({
-      index: segments.length,
-      text,
-      startMs,
-      endMs,
-      sourceStartMs: sourceStartMs + startMs,
-      sourceEndMs: sourceStartMs + endMs,
-      startSeconds: startMs / 1000,
-      endSeconds: endMs / 1000
+    const chunkInput = new Float32Array(chunkBytes);
+    const pcm = resampleToWhisperInput(chunkInput, sampleRate, channels);
+    const chunkStartMs = Math.round(chunkStartFrame * 1000 / sampleRate);
+    const chunkDurationMs = Math.round(chunkFrameCount * 1000 / sampleRate);
+    self.postMessage({
+      type: "progress",
+      requestId: message.requestId,
+      message: "Transcribing audio part " + (chunkIndex + 1) + " of " + chunkCount + " locally…",
+      chunkIndex: chunkIndex + 1,
+      chunkCount,
+      progress: Math.round(chunkIndex / chunkCount * 100)
     });
+
+    const inferenceResult = Module.full_default(whisperInstance, pcm, language, threadCount, false);
+    if (inferenceResult !== 0) {
+      throw new Error("Whisper rejected audio part " + (chunkIndex + 1) + " (code " + inferenceResult + ").");
+    }
+    Module.wait_for_completion(whisperInstance);
+    const count = Module.get_segment_count(whisperInstance);
+    if (!Number.isInteger(count) || count < 0) throw new Error("Whisper returned an invalid transcript segment count.");
+
+    for (let i = 0; i < count; i++) {
+      const text = String(Module.get_segment_text(whisperInstance, i) || "").trim();
+      if (!text) continue;
+      const startTicks = Number(Module.get_segment_t0(whisperInstance, i));
+      const endTicks = Number(Module.get_segment_t1(whisperInstance, i));
+      if (!Number.isSafeInteger(startTicks) || !Number.isSafeInteger(endTicks) || startTicks < 0 || endTicks < startTicks) {
+        throw new Error("Whisper returned an invalid timestamp in audio part " + (chunkIndex + 1) + ".");
+      }
+      const localStartMs = startTicks * 10;
+      const localEndMs = endTicks * 10;
+      if (!Number.isSafeInteger(localStartMs) || !Number.isSafeInteger(localEndMs) ||
+          localEndMs > chunkDurationMs + 500) {
+        throw new Error("Whisper returned a timestamp outside audio part " + (chunkIndex + 1) + ".");
+      }
+      const midpointMs = (localStartMs + localEndMs) / 2;
+      const halfOverlapMs = overlapSeconds * 500;
+      if (chunkIndex > 0 && midpointMs < halfOverlapMs) continue;
+      if (chunkEndFrame < frames && midpointMs >= chunkDurationMs - halfOverlapMs) continue;
+
+      const startMs = chunkStartMs + localStartMs;
+      const endMs = chunkStartMs + localEndMs;
+      segments.push({
+        index: segments.length,
+        text,
+        startMs,
+        endMs,
+        sourceStartMs: sourceStartMs + startMs,
+        sourceEndMs: sourceStartMs + endMs,
+        startSeconds: startMs / 1000,
+        endSeconds: endMs / 1000
+      });
+    }
   }
-  const transcript = segments.map(segment => segment.text).join(" ").replace(/\s+/g, " ").trim();
+
+  segments.sort((left, right) => left.startMs - right.startMs);
+  for (let i = 0; i < segments.length; i++) segments[i].index = i;
+  const transcript = segments.map(segment => segment.text).join(" ").replace(/\\s+/g, " ").trim();
   if (!transcript) throw new Error("Whisper completed but did not detect speech in this audio.");
   self.postMessage({
     type: "transcript",
@@ -138,8 +185,11 @@ async function transcribe(message) {
       language,
       sampleRate: 16000,
       channels: 1,
-      durationSeconds: audioDurationSeconds,
-      durationMs: Math.round(audioDurationSeconds * 1000),
+      durationSeconds,
+      durationMs,
+      chunkCount,
+      chunkDurationSeconds,
+      overlapSeconds,
       segmentCount: segments.length,
       segments,
       text: transcript,
@@ -147,7 +197,6 @@ async function transcribe(message) {
     }
   });
 }
-
 self.onmessage = async event => {
   const message = event.data || {};
   try {
