@@ -385,7 +385,10 @@
                   "narrative",
                   "emotion",
                   "scoreBreakdown",
-                  "quality"
+                  "quality",
+                  "titleMethod",
+                  "titleSourceText",
+                  "titleWordCount"
                 ],
                 "properties": {
                   "startMs": {
@@ -408,7 +411,8 @@
                     "type": "string"
                   },
                   "title": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 100
                   },
                   "score": {
                     "type": "number",
@@ -589,6 +593,22 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "titleMethod": {
+                    "enum": [
+                      "opening-hook-excerpt",
+                      "strongest-transcript-sentence",
+                      "transcript-opening"
+                    ]
+                  },
+                  "titleSourceText": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "titleWordCount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9
                   }
                 }
               }
