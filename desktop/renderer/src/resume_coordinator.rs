@@ -116,6 +116,28 @@ impl<'a> DesktopRenderResumeCoordinator<'a> {
         )
     }
 
+    /// Cancel an active render only after the current work unit has stopped
+    /// writing and the supplied durable checkpoint has been validated.
+    pub fn cancel_at_boundary<F>(
+        &self,
+        session: &DesktopRenderSession,
+        checkpoint: DesktopJobCheckpoint,
+        artifact_is_valid: F,
+    ) -> Result<(), StoreError>
+    where
+        F: Fn(&str) -> bool,
+    {
+        if checkpoint.total_units != session.total_units ||
+            checkpoint.completed_units > session.total_units ||
+            checkpoint.completed_units < session.resume_point.next_unit {
+            return Err(StoreError::Invalid("Cancellation checkpoint does not match this render session."));
+        }
+        if checkpoint.committed_output_references.iter().any(|reference| !artifact_is_valid(reference)) {
+            return Err(StoreError::Invalid("Cannot cancel with an invalid committed artifact."));
+        }
+        self.store.save_checkpoint(&session.job_id, checkpoint, DesktopJobStatus::Cancelled)
+    }
+
     /// Complete only after all planned units are checkpointed and the host
     /// independently validates every final output reference.
     pub fn complete<F>(
@@ -265,4 +287,23 @@ mod tests {
         assert_eq!(store.get("resume-job-04").unwrap().status, DesktopJobStatus::Paused);
         let _ = fs::remove_dir_all(root);
     }
+    #[test]
+    fn cancellation_persists_safe_checkpoint_and_keeps_committed_outputs() {
+        let root = temp_root();
+        let store = setup(&root, "resume-job-05");
+        let coordinator = DesktopRenderResumeCoordinator::new(&store);
+        let session = coordinator.prepare("resume-job-05", "source-v1", "plan-v1", 4, 2, |_| true).unwrap();
+        coordinator.cancel_at_boundary(&session, DesktopJobCheckpoint {
+            stage: "encode".into(),
+            completed_units: 1,
+            total_units: 4,
+            committed_output_references: vec!["finished-clip-01".into()],
+            updated_at_ms: 3,
+        }, |id| id == "finished-clip-01").unwrap();
+        let record = store.get("resume-job-05").unwrap();
+        assert_eq!(record.status, DesktopJobStatus::Cancelled);
+        assert_eq!(record.checkpoint.unwrap().committed_output_references, vec!["finished-clip-01"]);
+        let _ = fs::remove_dir_all(root);
+    }
+
 }
