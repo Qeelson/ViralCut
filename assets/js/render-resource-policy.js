@@ -3,6 +3,7 @@
 // Browser hints are never treated as live free-memory or thermal measurements.
 
 import { PROCESSING_MODES } from "./processing-modes.js";
+import { createThermalWorkloadPolicy } from "./thermal-workload-policy.js";
 export const RENDER_RESOURCE_POLICY_VERSION = 1;
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const finite = value => Number.isFinite(value);
@@ -48,6 +49,7 @@ export function createRenderResourcePolicy({
   const adjustments = [];
   const thermal = oneOf(telemetry.thermalState, ["nominal", "fair", "serious", "critical", "unknown"])
     ? telemetry.thermalState : "unknown";
+  const thermalPolicy = createThermalWorkloadPolicy({ thermalState: thermal, supported: telemetry.thermalTelemetrySupported === true, processingMode, workload: "video_render" });
   const battery = oneOf(telemetry.batteryState, ["charging", "discharging", "low", "critical", "unknown"])
     ? telemetry.batteryState : "unknown";
   const memoryAvailableBytes = positive(telemetry.availableMemoryBytes) ? telemetry.availableMemoryBytes : null;
@@ -98,17 +100,17 @@ export function createRenderResourcePolicy({
     reasons.push("Free storage or output-size estimate is unavailable; reserve space before rendering.");
   }
 
-  if (seriousThermal) {
+  if (thermalPolicy.action === "throttle") {
     maxOutputLongSide = Math.min(maxOutputLongSide, 720);
     maxFrameRate = Math.min(maxFrameRate, 24);
     checkpointIntervalMs = Math.min(checkpointIntervalMs, 1000);
     adjustments.push("throttle_for_serious_thermal_state");
     reasons.push("Device thermal state is serious; reduce workload and recheck before continuing.");
   }
-  if (criticalThermal) {
+  if (thermalPolicy.action === "pause_at_safe_boundary") {
     shouldPause = true;
     adjustments.push("pause_for_critical_thermal_state");
-    reasons.push("Device thermal state is critical; pause at the next safe boundary.");
+    reasons.push(thermalPolicy.reason);
   }
   if (criticalBattery) {
     shouldPause = true;
@@ -156,7 +158,7 @@ export function createRenderResourcePolicy({
     memoryReserveRatio: base.memoryReserveRatio,
     requireMemoryPreflight: true,
     requireStoragePreflight: true,
-    requireThermalRecheck: true,
+    requireThermalRecheck: true,\n    thermalPolicy,
     requireBatteryRecheck: true,
     requireAdapterCapabilityCheck: true,
     allowAutomaticResolutionReduction: false,
@@ -193,13 +195,13 @@ export function evaluateRenderResourceCheckpoint({
     ? telemetry.thermalState : "unknown";
   const battery = oneOf(telemetry.batteryState, ["charging", "discharging", "low", "critical", "unknown"])
     ? telemetry.batteryState : "unknown";
-  if (thermal === "critical" || battery === "critical") {
+  const thermalPolicy = createThermalWorkloadPolicy({ thermalState: thermal, supported: telemetry.thermalTelemetrySupported === true, processingMode: current.processingMode, workload: "video_render" });\n  if (thermalPolicy.action === "pause_at_safe_boundary" || battery === "critical") {
     action = "pause_at_safe_boundary";
     reasons.push(thermal === "critical" ? "Critical thermal state detected." : "Critical battery state detected.");
-  } else if (thermal === "serious") {
+  } else if (thermalPolicy.action === "throttle") {
     action = "throttle";
     adjustments.push("reduce_output_profile_or_pause");
-    reasons.push("Serious thermal state detected.");
+    reasons.push(thermalPolicy.reason);
   }
   if (positive(telemetry.availableMemoryBytes) && positive(workload.estimatedPeakMemoryBytes)) {
     const required = workload.estimatedPeakMemoryBytes * (1 + current.memoryReserveRatio);
