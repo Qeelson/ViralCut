@@ -87,3 +87,20 @@ The shared module `assets/js/transcription-contract.js` validates request constr
 6. Segment and optional word timestamps are ordered and bounded.
 7. No-speech and unsupported-language outcomes are represented honestly.
 8. No audio or transcript is uploaded to a cloud service.
+
+
+## Initial engine candidate and model governance
+
+The first backend candidate is **whisper.cpp**, kept behind the shared transcription contract. The upstream project is MIT-licensed and documents offline inference, CPU execution, quantized models, and builds for Android, Windows, macOS, Linux, and WebAssembly. ViralCut still needs its own native packaging and device tests; upstream support does not mean this app is already integrated.
+
+- Upstream: https://github.com/ggml-org/whisper.cpp
+
+Keep **sherpa-onnx** as a secondary candidate for later language/model comparisons. It documents local speech recognition and multiple desktop/mobile/WebAssembly targets, but each model and runtime combination must be evaluated independently.
+
+- Upstream: https://github.com/k2-fsa/sherpa-onnx
+
+Do not bundle a model or expose a download button until the exact weight file, version, SHA-256, download origin, model-weight license, runtime license, attribution, and language coverage have been reviewed. Runtime licensing does not automatically grant rights to redistribute every model file.
+
+The new `assets/js/transcription-models.js` module validates registry manifests, filters models by declared task/language, provides advisory quantization preferences for low/balanced/high processing modes, and creates a user-approved installation manifest. It deliberately contains no fabricated model entries, URLs, sizes, or checksums. Model selection is advisory until the native worker checks actual memory, storage, thermal state, and supported backend.
+
+The existing `assets/js/transcription-contract.js` keeps its request API and adds `createModelBoundTranscriptionRequest`, which binds a request to a verified model manifest including backend, quantization, checksum, sample rate, and separate model/runtime licenses.
