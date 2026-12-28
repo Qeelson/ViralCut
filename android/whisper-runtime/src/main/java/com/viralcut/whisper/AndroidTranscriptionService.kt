@@ -25,6 +25,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * The running job must persist its safe checkpoint as it unwinds from the cancelled chunk.
  */
 interface AndroidTranscriptionJobHost {
+    /** Mark jobs left running by a dead process as paused before attempting a resume. */
+    fun recoverInterruptedJobs()
     fun runTranscriptionJob(jobId: String, reportProgress: (String) -> Unit)
     fun cancelTranscriptionJob(jobId: String)
 }
@@ -66,6 +68,7 @@ class AndroidTranscriptionService : Service() {
                     try {
                         val host = application as? AndroidTranscriptionJobHost
                             ?: error("Android Application must implement AndroidTranscriptionJobHost.")
+                        host.recoverInterruptedJobs()
                         host.runTranscriptionJob(jobId) { message ->
                             if (!stopping.get()) updateNotification(message)
                         }
