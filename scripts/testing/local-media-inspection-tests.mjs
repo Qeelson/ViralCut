@@ -269,3 +269,16 @@ assert.ok(languageSchema.required.includes("requestedLanguage"));
 assert.deepEqual(languageSchema.properties.languageMode.enum, ["auto", "manual"]);
 assert.match((await readFile(new URL("../../app/index.html", import.meta.url), "utf8")), /value="auto" selected>Automatically detect/);
 console.log("PASS: automatic Whisper language detection, manual language override, and transcript language metadata are wired");
+
+
+const jobContractSource = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
+assert.match(jobContractSource, /analysis: \{ transcription: null \}/);
+assert.match(jobContractSource, /Attached transcript metadata is invalid/);
+const processingJobSchema = JSON.parse(await readFile(new URL("../../docs/architecture/processing-job-v1.schema.json", import.meta.url), "utf8"));
+assert.ok(processingJobSchema.required.includes("analysis"));
+assert.ok(processingJobSchema.properties.analysis.properties.transcription);
+const linkedTranscriptApp = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(linkedTranscriptApp, /job\.analysis\.transcription = result/);
+assert.match(linkedTranscriptApp, /await put\(STORE_JOBS, job\)/);
+assert.match(linkedTranscriptApp, /job\.analysis\?\.transcription/);
+console.log("PASS: validated transcript is attached to the shared processing job for downstream analysis");
