@@ -13,6 +13,7 @@ pub mod caption_position;
 pub mod title_edit;
 pub mod aspect_ratio;
 pub mod export_preset;
+pub mod video_preview;
 pub mod job_store;
 pub mod resume_coordinator;
 
