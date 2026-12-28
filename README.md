@@ -122,3 +122,6 @@ ViralCut includes a first local transcript-highlight analysis pass. It ranks non
 
 
 The first meaningful-moment detector is now an explainable local heuristic. It ranks transcript windows using story, contrast, insight, question, emotion, specificity, takeaway and actionable-language cues, plus speech density and complete-thought signals. Overlapping suggestions are filtered, timestamps stay on the source-video timeline, and the results are saved in the processing job for review. It is not a trained semantic model, so candidates must be checked against the original video.
+
+
+ViralCut now separately identifies potential opening hooks within transcript highlight candidates. It scores questions, curiosity gaps, counterintuitive claims, strong statements, specific stakes, audience relevance and tension, while penalizing generic introductions. Hook text, source timestamps, score and reasons are shown separately. This remains a transcript-only heuristic, not a prediction of real audience retention.
