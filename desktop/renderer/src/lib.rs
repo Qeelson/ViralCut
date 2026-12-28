@@ -4,6 +4,7 @@
 //! No shell is involved and this crate never downloads or bundles FFmpeg.
 
 pub mod background_worker;
+pub mod job_store;
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
