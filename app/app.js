@@ -394,7 +394,7 @@
           renderJobs().catch(() => {});
         }
       });
-      if (result.schemaVersion !== 1 || result.timebase !== "milliseconds" || !Array.isArray(result.segments) || result.segmentCount !== result.segments.length) {
+      if (result.schemaVersion !== 1 || result.timebase !== "milliseconds" || result.timelineOrigin !== "source-video" || !Number.isSafeInteger(result.sourceStartMs) || result.sourceStartMs < 0 || !Number.isFinite(result.durationMs) || result.durationMs <= 0 || !Array.isArray(result.segments) || result.segmentCount !== result.segments.length || typeof result.text !== "string" || !result.text.trim()) {
         throw new Error("Whisper returned a transcript with an unsupported timing format.");
       }
       let previousStartMs = -1;
