@@ -173,12 +173,13 @@
       root.innerHTML = '<div class="empty-state compact"><strong>No projects yet</strong><p>Your prepared clipping projects will appear here.</p></div>';
       return;
     }
+    const mediaByJob = new Map(await Promise.all(jobs.map(async job => [job.id, await get(STORE_MEDIA, job.source.localMediaId)])));
     root.innerHTML = jobs.map(job => {
       const range = job.goals.durationRangeSeconds.join("–") + " sec";
       const check = state.workerChecks.get(job.id);
       const inspection = state.mediaInspections.get(job.id);
       const extraction = state.audioSampleExtractions.get(job.id);
-      const validation = state.audioSampleValidations.get(job.id);
+      const validation = state.audioSampleValidations.get(job.id) || mediaByJob.get(job.id)?.audioSamples?.validation;
       const status = check ? (check.ok ? "SOURCE READY IN LOCAL WORKER" : "WORKER CHECK FAILED") : "WORKER CHECK NOT RUN";
       const audioIndex = inspection?.tracks?.audioIndex;
       const indexText = audioIndex?.available ? (" · " + audioIndex.codec + " · " + audioIndex.sampleCount.toLocaleString() + " compressed samples indexed") : "";
