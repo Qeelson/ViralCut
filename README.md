@@ -131,3 +131,6 @@ ViralCut now distinguishes transcript passages that appear to tell a story from 
 
 
 ViralCut now flags potentially emotional and engaging passages using transcript cues for excitement, fear, frustration, surprise, tension, relief, humor and empathy. Each passage has a score, intensity label and matched signals. This is text-only heuristic analysis, not voice-tone or facial-expression detection.
+
+
+ViralCut now ranks suggested clips with a combined score: transcript signals 45%, opening hook 20%, story or explanation structure 15%, emotional engagement 10%, and pacing plus completeness 10%. Each suggestion displays its score breakdown, making the ranking easier to inspect rather than presenting an unexplained number. The weights are heuristic and are not a prediction of virality.
