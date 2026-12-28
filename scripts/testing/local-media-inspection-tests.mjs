@@ -204,3 +204,25 @@ assert.match(speechAppSource, /transcribeJobAudio/);
 assert.match(speechAppSource, /transcribe-audio/);
 assert.match(speechAppSource, /speech-language/);
 console.log("PASS: local Whisper transcription, 16 kHz preparation, timestamped segments, and 120-second guardrails are wired");
+
+
+// Timestamped transcript v1 contract and timeline validation guardrails.
+const transcriptSchema = JSON.parse(await readFile(new URL("../../docs/architecture/transcript-v1.schema.json", import.meta.url), "utf8"));
+assert.equal(transcriptSchema.properties.schemaVersion.const, 1);
+assert.equal(transcriptSchema.properties.timebase.const, "milliseconds");
+assert.equal(transcriptSchema.properties.timestampResolutionMs.const, 10);
+assert.equal(transcriptSchema.properties.timelineOrigin.const, "source-video");
+assert.ok(transcriptSchema.properties.segments.items.properties.sourceStartMs);
+assert.ok(transcriptSchema.properties.segments.items.properties.sourceEndMs);
+const timestampWorker = await readFile(new URL("../../app/speech/whisper-runtime-worker.js", import.meta.url), "utf8");
+assert.match(timestampWorker, /startTicks \* 10/);
+assert.match(timestampWorker, /endTicks \* 10/);
+assert.match(timestampWorker, /previousStartMs/);
+assert.match(timestampWorker, /sourceStartMs \+ startMs/);
+assert.match(timestampWorker, /outside the source audio timeline/);
+const timestampApp = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(timestampApp, /formatTranscriptTime/);
+assert.match(timestampApp, /sourceStartMs !== result\.sourceStartMs \+ segment\.startMs/);
+assert.match(timestampApp, /View timed transcript/);
+assert.match(timestampApp, /transcript-segments/);
+console.log("PASS: timestamped transcript v1 schema, source timeline offsets, validation, and timed transcript display are wired");
