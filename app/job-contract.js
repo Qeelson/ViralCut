@@ -38,6 +38,31 @@
         errors.push("Highlight clip settings are invalid.");
       }
     }
+    if (job.analysis?.videoFrameAnalysis != null) {
+      const visual = job.analysis.videoFrameAnalysis;
+      if (visual.schemaVersion !== 1 || visual.method !== "local-frame-sampling-v1" ||
+          !Number.isInteger(visual.frameCount) || visual.frameCount < 2 || visual.frameCount > 24 ||
+          !Number.isFinite(visual.durationMs) || visual.durationMs <= 0 ||
+          !Number.isInteger(visual.sourceWidth) || visual.sourceWidth < 1 ||
+          !Number.isInteger(visual.sourceHeight) || visual.sourceHeight < 1 ||
+          !Number.isInteger(visual.sampleWidth) || visual.sampleWidth !== 160 ||
+          !Number.isInteger(visual.sampleHeight) || visual.sampleHeight !== 90 ||
+          !Array.isArray(visual.frames) || visual.frames.length !== visual.frameCount ||
+          !Array.isArray(visual.strongestSceneChanges) || visual.strongestSceneChanges.length > 8 ||
+          typeof visual.generatedAt !== "string" || Number.isNaN(Date.parse(visual.generatedAt))) {
+        errors.push("Local video frame analysis metadata is invalid.");
+      } else {
+        for (const frame of visual.frames) {
+          if (!Number.isSafeInteger(frame.timestampMs) || frame.timestampMs < 0 || frame.timestampMs > visual.durationMs ||
+              !["brightness", "contrast", "colorfulness", "sceneChangeScore"].every(key => Number.isFinite(frame[key]) && frame[key] >= 0) ||
+              !Array.isArray(frame.lumaGrid) || frame.lumaGrid.length !== 64 ||
+              frame.lumaGrid.some(value => !Number.isInteger(value) || value < 0 || value > 255)) {
+            errors.push("Local video frame sample is invalid.");
+            break;
+          }
+        }
+      }
+    }
     if (job.analysis?.transcription != null) {
       const transcript = job.analysis.transcription;
       if (typeof transcript !== "object" || transcript.schemaVersion !== 1 ||
