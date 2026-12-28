@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Define repeatable manual and automated compatibility coverage. Matrix entries are targets, not claims that devices have been tested.",
+  "platforms": [
+    {
+      "id": "android-entry",
+      "platform": "Android",
+      "deviceClass": "phone",
+      "hardwareTier": "entry",
+      "runtime": "native",
+      "coverage": ["install-launch", "file-picker-permissions", "local-storage", "decode", "encode", "background-screen-off", "pause-resume", "low-memory", "low-storage", "thermal-throttle", "export-integrity"],
+      "requiredEvidence": ["device-model", "android-version", "app-build", "media-fixture-id", "test-results", "known-limitations"]
+    },
+    {
+      "id": "android-midrange",
+      "platform": "Android",
+      "deviceClass": "phone",
+      "hardwareTier": "midrange",
+      "runtime": "native",
+      "coverage": ["install-launch", "file-picker-permissions", "local-storage", "decode", "encode", "background-screen-off", "pause-resume", "recovery", "thermal-throttle", "export-integrity"]
+    },
+    {
+      "id": "android-flagship",
+      "platform": "Android",
+      "deviceClass": "phone",
+      "hardwareTier": "flagship",
+      "runtime": "native",
+      "coverage": ["install-launch", "file-picker-permissions", "decode", "encode", "gpu-fallback", "background-screen-off", "pause-resume", "recovery", "thermal-throttle", "export-integrity"]
+    },
+    {
+      "id": "android-tablet",
+      "platform": "Android",
+      "deviceClass": "tablet",
+      "hardwareTier": "mixed",
+      "runtime": "native",
+      "coverage": ["responsive-layout", "file-picker-permissions", "decode", "encode", "background-screen-off", "pause-resume", "export-integrity"]
+    },
+    {
+      "id": "windows-desktop",
+      "platform": "Windows",
+      "deviceClass": "desktop",
+      "hardwareTier": "low-and-high",
+      "runtime": "desktop-native",
+      "coverage": ["install-launch", "file-access", "decode", "encode", "gpu-fallback", "minimized-processing", "pause-resume", "recovery", "low-storage", "export-integrity"]
+    },
+    {
+      "id": "macos-desktop",
+      "platform": "macOS",
+      "deviceClass": "desktop",
+      "hardwareTier": "low-and-high",
+      "runtime": "desktop-native",
+      "coverage": ["install-launch", "file-access", "decode", "encode", "gpu-fallback", "minimized-processing", "pause-resume", "recovery", "low-storage", "export-integrity"]
+    },
+    {
+      "id": "linux-desktop",
+      "platform": "Linux",
+      "deviceClass": "desktop",
+      "hardwareTier": "low-and-high",
+      "runtime": "desktop-native",
+      "coverage": ["install-launch", "file-access", "decode", "encode", "gpu-fallback", "minimized-processing", "pause-resume", "recovery", "low-storage", "export-integrity"]
+    },
+    {
+      "id": "mobile-browser",
+      "platform": "Android",
+      "deviceClass": "phone",
+      "hardwareTier": "mixed",
+      "runtime": "browser",
+      "coverage": ["responsive-layout", "file-picker", "compatibility-report", "foreground-only-limits", "local-download"],
+      "limitations": ["Do not treat browser execution as reliable screen-off processing.", "Do not claim native media-engine or background-service support."]
+    },
+    {
+      "id": "desktop-browser",
+      "platform": "Windows-macOS-Linux",
+      "deviceClass": "desktop",
+      "hardwareTier": "mixed",
+      "runtime": "browser",
+      "coverage": ["responsive-layout", "file-picker", "compatibility-report", "foreground-only-limits", "local-download"]
+    }
+  ],
+  "mediaFixtures": [
+    { "id": "short-h264-aac-1080p", "purpose": "Baseline import, decode, encode, audio sync and export verification" },
+    { "id": "long-h264-aac-1080p", "purpose": "Long-duration streaming, checkpoints, memory and storage pressure" },
+    { "id": "hevc-h265-sample", "purpose": "Optional codec compatibility and explicit unsupported-format handling" },
+    { "id": "variable-frame-rate-sample", "purpose": "Timestamp preservation and audio-video synchronization" },
+    { "id": "portrait-video-sample", "purpose": "Vertical reframing and portrait export" },
+    { "id": "no-audio-video-sample", "purpose": "Video-only source handling" }
+  ],
+  "releaseGates": [
+    "Record actual device, OS version, app build, fixture, and result for every executed test.",
+    "Unknown or unsupported codecs must produce a clear error or supported fallback, never a false success.",
+    "Verify exported files by reopening them and checking duration, dimensions, audio-video synchronization, and complete playback.",
+    "Test interruption, pause, resume, process death, and recovery separately from normal foreground processing.",
+    "Never infer screen-off support from a browser test.",
+    "Never mark a platform tier supported solely because CI passed on a hosted runner."
+  ]
+}
