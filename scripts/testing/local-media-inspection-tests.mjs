@@ -102,3 +102,14 @@ assert.match(source, /AudioSpecificConfig/);
 assert.match(source, /audioConfig: index\.audioConfig/);
 assert.match(source, /mp4a\.40\./);
 console.log("PASS: AAC decoder-configuration parser and metadata reporting safeguards are present");
+
+
+// WebCodecs AAC decoding implementation guardrails (actual device decoding is not run here).
+assert.match(source, /async function decodeAacPayload/);
+assert.match(source, /AudioDecoder\.isConfigSupported/);
+assert.match(source, /new EncodedAudioChunk/);
+assert.match(source, /sampleDurations/);
+assert.match(source, /audio-aac-decode/);
+assert.match(source, /audioData\.close\(\)/);
+assert.match(source, /outputFrames/);
+console.log("PASS: local WebCodecs AAC decoding path and resource cleanup safeguards are present");
