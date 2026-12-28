@@ -135,3 +135,6 @@ ViralCut now flags potentially emotional and engaging passages using transcript 
 
 
 ViralCut now ranks suggested clips with a combined score: transcript signals 45%, opening hook 20%, story or explanation structure 15%, emotional engagement 10%, and pacing plus completeness 10%. Each suggestion displays its score breakdown, making the ranking easier to inspect rather than presenting an unexplained number. The weights are heuristic and are not a prediction of virality.
+
+
+Suggested clip titles are generated from transcript excerpts, preferring strong opening hooks or the most informative sentence. Each title records its source excerpt and generation method, keeping suggestions grounded in the recognized speech.
