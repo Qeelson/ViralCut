@@ -1,0 +1,5 @@
+add_library(viralcut_whisper_jni SHARED whisper_jni.cpp)
+target_compile_features(viralcut_whisper_jni PRIVATE cxx_std_17)
+target_compile_options(viralcut_whisper_jni PRIVATE -O3 -fno-exceptions)
+target_include_directories(viralcut_whisper_jni PRIVATE "${WHISPER_CPP_DIR}/include")
+target_link_libraries(viralcut_whisper_jni PRIVATE whisper log)
