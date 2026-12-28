@@ -27,6 +27,8 @@
     if (!job.progress || !Number.isFinite(job.progress.percent) || job.progress.percent < 0 || job.progress.percent > 100 || typeof job.progress.stage !== "string") errors.push("Progress metadata is invalid.");
     if (!job.execution || !["not-started", "waiting", "running", "interrupted", "succeeded", "failed", "cancelled"].includes(job.execution.state)) errors.push("Execution state is invalid.");
     if (!Array.isArray(job.outputs)) errors.push("Outputs must be an array.");
+    if (job.analysis !== undefined && (!job.analysis || typeof job.analysis !== "object" || Array.isArray(job.analysis))) errors.push("Analysis metadata must be an object when present.");
+    if (job.analysis?.transcription != null && (typeof job.analysis.transcription !== "object" || job.analysis.transcription.schemaVersion !== 1 || !Array.isArray(job.analysis.transcription.segments))) errors.push("Attached transcript metadata is invalid.");
     if (typeof job.createdAt !== "string" || Number.isNaN(Date.parse(job.createdAt))) errors.push("Created timestamp is invalid.");
     if (typeof job.updatedAt !== "string" || Number.isNaN(Date.parse(job.updatedAt))) errors.push("Updated timestamp is invalid.");
     return errors;
@@ -45,7 +47,8 @@
       goals: input.goals,
       progress: { percent: 0, stage: "Not started" },
       execution: { state: "not-started", platform: null, workerId: null, lastError: null },
-      outputs: []
+      outputs: [],
+      analysis: { transcription: null }
     };
     const errors = validate(job);
     if (errors.length) throw new Error(errors.join(" "));
