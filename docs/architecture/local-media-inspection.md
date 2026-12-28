@@ -42,3 +42,8 @@ The worker configures WebCodecs `AudioDecoder` from the parsed AudioSpecificConf
 ## Float32 PCM conversion
 
 The AAC decode action now copies each WebCodecs output block using the explicit `f32` interleaved sample format. It accumulates the blocks into a local Blob with MIME type `application/x-viralcut-pcm;format=float32;interleaved`, and persists it in the same IndexedDB media record as the source and compressed audio. Metadata records sample rate, channels, frame count, byte length, duration, and conversion time. The current implementation enforces a 256 MiB PCM cap and reports a clear error rather than allowing unbounded accumulation. The output is raw PCM and cannot be played as a WAV file without a container/header; WAV output is a later step. Browser WebCodecs support and actual AAC profile behavior still require device verification.
+
+
+## WAV and PCM output
+
+The workspace retains raw interleaved Float32 PCM with explicit sample-rate and channel metadata. A separate local worker operation packages that PCM as a standard RIFF/WAVE file using IEEE floating-point format code 3, 32-bit samples, and a 44-byte WAV header. The WAV Blob is stored locally in IndexedDB and can be downloaded from the project row. The packager verifies the PCM byte count against frame count, channel count, and sample format, checks RIFF size limits, and does not re-encode or alter the PCM samples. Both raw PCM and WAV remain available locally. This first WAV output path is limited to standard RIFF sizes and the existing 256 MiB decoded-PCM cap; browser/device playback compatibility and actual download behavior still require device verification.
