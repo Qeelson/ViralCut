@@ -110,3 +110,6 @@ Long audio transcription is processed locally in sequential 110-second chunks wi
 
 
 Speech transcription now offers automatic language detection by default, with a manual language override. The selected mode and resolved language code are stored in the timestamped transcript. Automatic detection uses the first audio chunk to choose the language for the remaining chunks.
+
+
+Completed speech transcripts are linked to each processing job under its versioned analysis metadata, making language, text, and source-timeline segments available to the upcoming highlight-detection stage.
