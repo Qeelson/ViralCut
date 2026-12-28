@@ -4,7 +4,7 @@
 
 import { PROCESSING_MODES } from "./processing-modes.js";
 import { createThermalWorkloadPolicy } from "./thermal-workload-policy.js";
-import { createStorageManagementPolicy } from "./storage-management-policy.js";
+import { createStorageManagementPolicy, evaluateStorageCheckpoint, validateStorageManagementPolicy } from "./storage-management-policy.js";
 export const RENDER_RESOURCE_POLICY_VERSION = 1;
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const finite = value => Number.isFinite(value);
@@ -90,7 +90,6 @@ export function createRenderResourcePolicy({
   }
 
   if (storageKnown) {
-    const reserve = Math.max(256 * 1024 * 1024, estimatedOutputBytes * 0.15);
     if (!storagePolicy.allowNewRender) {
       shouldPause = true;
       reasons.push("Insufficient verified free storage for output plus safety reserve.");
@@ -218,14 +217,16 @@ export function evaluateRenderResourceCheckpoint({
   } else {
     reasons.push("Live memory telemetry is missing; do not increase workload.");
   }
-  if (positive(telemetry.availableStorageBytes) && positive(workload.remainingOutputBytes)) {
-    const reserve = Math.max(256 * 1024 * 1024, workload.remainingOutputBytes * 0.15);
-    if (telemetry.availableStorageBytes < workload.remainingOutputBytes + reserve) {
-      action = "pause_at_safe_boundary";
-      reasons.push("Remaining output and storage reserve no longer fit.");
-    }
-  } else {
-    reasons.push("Remaining storage estimate is missing; verify space before continuing.");
+  const storageCheckpoint = evaluateStorageCheckpoint(current.storagePolicy, {
+    availableBytes: positive(telemetry.availableStorageBytes) ? telemetry.availableStorageBytes : null,
+    remainingOutputBytes: positive(workload.remainingOutputBytes) ? workload.remainingOutputBytes : null,
+    remainingTemporaryBytes: positive(workload.remainingTemporaryBytes) ? workload.remainingTemporaryBytes : null
+  });
+  if (!storageCheckpoint.valid || storageCheckpoint.action === "pause_at_safe_boundary") {
+    action = "pause_at_safe_boundary";
+    reasons.push(...storageCheckpoint.reasons);
+  } else if (storageCheckpoint.action === "recheck_before_write") {
+    reasons.push(...storageCheckpoint.reasons);
   }
   if (telemetry.backgroundExecutionAllowed === false && workload.requiresScreenOff === true) {
     action = "pause_at_safe_boundary";
@@ -259,6 +260,8 @@ export function validateRenderResourcePolicy(policy) {
   }
   const value = policy.policy;
   const reasons = [];
+  const storageValidation = validateStorageManagementPolicy(value.storagePolicy);
+  if (!storageValidation.valid) reasons.push(...storageValidation.reasons);
   if (!Object.hasOwn(PROCESSING_MODES, value.processingMode) ||
       value.maxConcurrentRenderItems !== 1 || value.maxDecodeFramesInFlight !== 1 ||
       !positive(value.maxOutputLongSide) || !positive(value.maxFrameRate) ||
