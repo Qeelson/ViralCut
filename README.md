@@ -125,3 +125,6 @@ The first meaningful-moment detector is now an explainable local heuristic. It r
 
 
 ViralCut now separately identifies potential opening hooks within transcript highlight candidates. It scores questions, curiosity gaps, counterintuitive claims, strong statements, specific stakes, audience relevance and tension, while penalizing generic introductions. Hook text, source timestamps, score and reasons are shown separately. This remains a transcript-only heuristic, not a prediction of real audience retention.
+
+
+ViralCut now distinguishes transcript passages that appear to tell a story from passages that appear to explain an idea. It looks for event sequences, turning points, conflict and outcomes, as well as questions, reasoning, clarification, examples and conclusions. Results include separate structure scores and matched signals, and are displayed in a dedicated review section. This is a transparent text heuristic, not a guarantee of narrative completeness or factual correctness.
