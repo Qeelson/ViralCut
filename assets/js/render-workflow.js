@@ -14,6 +14,7 @@ import { validateRenderResourcePolicy } from "./render-resource-policy.js";
 import { createRenderExecutionState } from "./render-execution-state.js";
 import { createRenderPerformancePolicy, validateRenderPerformancePolicy } from "./render-performance-optimization.js";
 import { createGpuRenderPolicy, validateGpuRenderPolicy } from "./gpu-render-policy.js";
+import { createCpuRenderPolicy, validateCpuRenderPolicy } from "./cpu-render-policy.js";
 
 export const RENDER_WORKFLOW_VERSION = 1;
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -127,7 +128,19 @@ export function createRenderWorkflowPlan({
       memoryBudgetBytes: performanceMemoryBudgetBytes
     });
     const gpuValidation = validateGpuRenderPolicy(gpuAccelerationPolicy);
+    const cpuFallbackPolicy = createCpuRenderPolicy({
+      width: item.renderRequest.output.width,
+      height: item.renderRequest.output.height,
+      frameRate: item.renderRequest.output.maxFrameRate,
+      memoryBudgetBytes: performanceMemoryBudgetBytes,
+      logicalCores: capabilities.logicalCpuCores ?? 2,
+      processingMode,
+      layerCount: item.renderLayers.layers.length,
+      gpuUnavailable: gpuAccelerationPolicy.backend === "cpu"
+    });
+    const cpuValidation = validateCpuRenderPolicy(cpuFallbackPolicy);
     if (!gpuValidation.valid) reasons.push(...gpuValidation.reasons.map(reason => label + " GPU acceleration: " + reason));
+    if (!cpuValidation.valid) reasons.push(...cpuValidation.reasons.map(reason => label + " CPU fallback: " + reason));
     if (!performanceValidation.valid) reasons.push(...performanceValidation.reasons.map(reason => label + " performance: " + reason));
     clips.push(Object.freeze({
       order: jobItem.order,
@@ -143,6 +156,7 @@ export function createRenderWorkflowPlan({
       derivativePlan: item.derivativePlan ?? null,
       performancePolicy,
       gpuAccelerationPolicy,
+      cpuFallbackPolicy,
       outputReference: jobItem.outputReference ?? null
     }));
   }
@@ -196,6 +210,7 @@ export function validateRenderWorkflowPlan(plan, expected = {}) {
   if (!Array.isArray(plan.clips) || !plan.clips.length) reasons.push("Workflow must contain at least one clip.");
   if (plan.clips?.some(clip => !validateRenderPerformancePolicy(clip.performancePolicy).valid)) reasons.push("A clip has an invalid render performance policy.");
   if (plan.clips?.some(clip => !validateGpuRenderPolicy(clip.gpuAccelerationPolicy).valid)) reasons.push("A clip has an invalid GPU acceleration policy.");
+  if (plan.clips?.some(clip => !validateCpuRenderPolicy(clip.cpuFallbackPolicy).valid)) reasons.push("A clip has an invalid CPU fallback policy.");
   if (plan.schedule?.maxConcurrentClips !== 1 || plan.schedule?.maxDecodeFramesInFlight !== 1) reasons.push("Workflow must remain serial.");
   if (plan.capabilities?.localOnly !== true || plan.capabilities?.networkRequired !== false ||
       plan.capabilities?.realtimePlaybackRequired !== false || plan.capabilities?.sourceModified !== false ||
