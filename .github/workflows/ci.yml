@@ -66,6 +66,9 @@ jobs:
       - name: Validate installation and troubleshooting documentation
         run: python scripts/ci/validate_installation_docs.py
 
+      - name: Validate final release readiness gates
+        run: python scripts/ci/validate_release_readiness.py
+
       - name: Validate shared media fixtures
         run: python scripts/ci/validate_media_fixtures.py
 
