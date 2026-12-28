@@ -234,3 +234,23 @@ assert.match(timestampWorker, /source-video audio offset is invalid/);
 
 assert.match(timestampApp, /segment\.endMs > result\.durationMs \+ 500/);
 assert.match(timestampApp, /segment\.index !== segmentIndex/);
+
+
+// Long-audio chunking and timestamp stitching guardrails.
+const chunkWorker = await readFile(new URL("../../app/speech/whisper-runtime-worker.js", import.meta.url), "utf8");
+assert.match(chunkWorker, /chunkDurationSeconds = 110/);
+assert.match(chunkWorker, /overlapSeconds = 4/);
+assert.match(chunkWorker, /stepFrames = chunkFrames - overlapFrames/);
+assert.match(chunkWorker, /message\.pcmBlob\.slice\(byteStart, byteEnd\)/);
+assert.match(chunkWorker, /Transcribing audio part /);
+assert.match(chunkWorker, /midpointMs < halfOverlapMs/);
+assert.match(chunkWorker, /chunkStartMs \+ localStartMs/);
+assert.match(chunkWorker, /segments\.sort\(\(left, right\) => left\.startMs - right\.startMs\)/);
+assert.match(chunkWorker, /Math\.max\(1, Math\.ceil\(Math\.max\(0, frames - overlapFrames\) \/ stepFrames\)\)/);
+const chunkSchema = JSON.parse(await readFile(new URL("../../docs/architecture/transcript-v1.schema.json", import.meta.url), "utf8"));
+assert.equal(chunkSchema.properties.chunkDurationSeconds.const, 110);
+assert.equal(chunkSchema.properties.overlapSeconds.const, 4);
+assert.equal(chunkSchema.properties.chunkCount.minimum, 1);
+const chunkApp = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.doesNotMatch(chunkApp, /durationSeconds > 120/);
+console.log("PASS: long-audio chunking, overlap de-duplication, timeline stitching, and chunk metadata are wired");
