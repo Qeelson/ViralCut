@@ -38,6 +38,55 @@
       lumaGrid: grid
     };
   }
+  function detectSalientRegions(imageData, width, height) {
+    const data = imageData.data;
+    const cells = [];
+    for (let gy = 0; gy < 8; gy++) {
+      for (let gx = 0; gx < 8; gx++) {
+        const x = Math.min(width - 1, Math.floor((gx + 0.5) * width / 8));
+        const y = Math.min(height - 1, Math.floor((gy + 0.5) * height / 8));
+        const i = (y * width + x) * 4;
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        const saturation = Math.max(r, g, b) - Math.min(r, g, b);
+        cells.push({ gx, gy, luma, saturation });
+      }
+    }
+    const regions = [];
+    for (let gy = 0; gy < 8; gy += 2) {
+      for (let gx = 0; gx < 8; gx += 2) {
+        const group = cells.filter(cell => cell.gx >= gx && cell.gx < gx + 2 && cell.gy >= gy && cell.gy < gy + 2);
+        const mean = group.reduce((sum, cell) => sum + cell.luma, 0) / group.length;
+        const variance = group.reduce((sum, cell) => sum + Math.abs(cell.luma - mean), 0) / group.length;
+        const color = group.reduce((sum, cell) => sum + cell.saturation, 0) / group.length;
+        const score = Math.min(100, Math.round(variance * 0.65 + color * 0.2 + Math.abs(mean - 127) * 0.15));
+        regions.push({ x: gx / 8, y: gy / 8, width: 0.25, height: 0.25, score });
+      }
+    }
+    return regions.sort((a, b) => b.score - a.score).slice(0, 5);
+  }
+  async function detectFaces(canvas) {
+    if (typeof root.FaceDetector !== "function") return { status: "unsupported", faces: [] };
+    try {
+      const detector = new root.FaceDetector({ fastMode: true, maxDetectedFaces: 10 });
+      const found = await detector.detect(canvas);
+      return {
+        status: "available",
+        faces: found.map(face => {
+          const box = face.boundingBox;
+          return {
+            x: Math.max(0, box.x / canvas.width),
+            y: Math.max(0, box.y / canvas.height),
+            width: Math.min(1, box.width / canvas.width),
+            height: Math.min(1, box.height / canvas.height),
+            confidence: Number.isFinite(face.confidence) ? face.confidence : null
+          };
+        })
+      };
+    } catch (error) {
+      return { status: "error", faces: [], error: error?.message || "Face detector failed." };
+    }
+  }
   function summarize(frames) {
     if (!Array.isArray(frames) || !frames.length) throw new Error("No video frames were analyzed.");
     const changes = frames.slice(1).map(frame => frame.sceneChangeScore);
@@ -54,5 +103,5 @@
       frames
     };
   }
-  root.ViralCutVideoFrameAnalysis = Object.freeze({ analyzePixels, summarize });
+  root.ViralCutVideoFrameAnalysis = Object.freeze({ analyzePixels, detectSalientRegions, detectFaces, summarize });
 })(globalThis);
