@@ -50,6 +50,7 @@ class AndroidWhisperRuntime(
         check(handles.containsKey(key)) { "The requested model version is not loaded." }
         val flag = cancelled[key] ?: error("Runtime cancellation state is unavailable.")
         flag.set(false)
+        handles[key]?.let { WhisperNative.nativeResetAbort(it) }
     }
 
     fun isCancellationRequested(modelId: String, version: String): Boolean =
