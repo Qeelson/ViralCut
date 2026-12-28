@@ -5,7 +5,7 @@
   const STORE_MEDIA = "media";
   const STORE_JOBS = "jobs";
   const $ = (id) => document.getElementById(id);
-  const state = { db: null, selectedMediaId: null, previewUrls: new Map(), toastTimer: null, workerChecks: new Map(), mediaInspections: new Map(), audioSampleExtractions: new Map() };
+  const state = { db: null, selectedMediaId: null, previewUrls: new Map(), toastTimer: null, workerChecks: new Map(), mediaInspections: new Map(), audioSampleExtractions: new Map(), audioSampleValidations: new Map() };
 
   function makeId() {
     return globalThis.crypto?.randomUUID?.() || "vc-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
@@ -178,11 +178,12 @@
       const check = state.workerChecks.get(job.id);
       const inspection = state.mediaInspections.get(job.id);
       const extraction = state.audioSampleExtractions.get(job.id);
+      const validation = state.audioSampleValidations.get(job.id);
       const status = check ? (check.ok ? "SOURCE READY IN LOCAL WORKER" : "WORKER CHECK FAILED") : "WORKER CHECK NOT RUN";
       const audioIndex = inspection?.tracks?.audioIndex;
       const indexText = audioIndex?.available ? (" · " + audioIndex.codec + " · " + audioIndex.sampleCount.toLocaleString() + " compressed samples indexed") : "";
       const inspectionText = inspection ? (inspection.running ? inspection.message : inspection.error || (inspection.container.toUpperCase() + " · Audio track: " + (inspection.tracks.audio === null ? "unknown" : inspection.tracks.audio ? "detected" : "not detected") + indexText)) : "";
-      return '<article class="job-row"><div class="job-meta"><strong>' + safeText(job.source.name) + '</strong><small>' + job.goals.clipCount + ' clips · ' + range + ' · ' + safeText(job.goals.aspectRatio) + ' · Created ' + new Date(job.createdAt).toLocaleString() + '</small><span class="job-status' + (check?.ok ? ' saved' : '') + '">' + safeText(job.status.toUpperCase()) + ' · ' + status + '</span>' + (check?.message ? '<small>' + safeText(check.message) + '</small>' : '') + (inspectionText ? '<small>' + safeText(inspectionText) + '</small>' : '') + (inspection && !inspection.running && !inspection.error ? '<small>' + safeText(inspection.audioExtraction.reason) + '</small>' : '') + (extraction ? '<small>' + safeText(extraction.running ? extraction.message : extraction.error || (extraction.codec + ' · ' + extraction.sampleCount.toLocaleString() + ' samples read · ' + bytes(extraction.encodedBytes) + ' stored locally')) + '</small>' : '') + '</div><div class="row-actions"><button class="small-action" data-action="extract-audio" data-id="' + job.id + '"' + (extraction?.running ? ' disabled' : '') + '>' + (extraction?.running ? 'Extracting…' : 'Extract audio samples') + '</button><button class="small-action" data-action="inspect-media" data-id="' + job.id + '"' + (inspection?.running ? ' disabled' : '') + '>' + (inspection?.running ? 'Inspecting…' : 'Inspect media') + '</button><button class="small-action" data-action="worker-check" data-id="' + job.id + '"' + (check?.running ? ' disabled' : '') + '>' + (check?.running ? 'Checking…' : 'Check local worker') + '</button><button class="small-action danger" data-action="delete-job" data-id="' + job.id + '">Delete project</button></div></article>';
+      return '<article class="job-row"><div class="job-meta"><strong>' + safeText(job.source.name) + '</strong><small>' + job.goals.clipCount + ' clips · ' + range + ' · ' + safeText(job.goals.aspectRatio) + ' · Created ' + new Date(job.createdAt).toLocaleString() + '</small><span class="job-status' + (check?.ok ? ' saved' : '') + '">' + safeText(job.status.toUpperCase()) + ' · ' + status + '</span>' + (check?.message ? '<small>' + safeText(check.message) + '</small>' : '') + (inspectionText ? '<small>' + safeText(inspectionText) + '</small>' : '') + (inspection && !inspection.running && !inspection.error ? '<small>' + safeText(inspection.audioExtraction.reason) + '</small>' : '') + (extraction ? '<small>' + safeText(extraction.running ? extraction.message : extraction.error || (extraction.codec + ' · ' + extraction.sampleCount.toLocaleString() + ' samples read · ' + bytes(extraction.encodedBytes) + ' stored locally')) + '</small>' : '') + (validation ? '<small>' + safeText(validation.running ? validation.message : validation.error || ('Audio data validated · CRC-32 ' + validation.checksum)) + '</small>' : '') + '</div><div class="row-actions"><button class="small-action" data-action="validate-audio" data-id="' + job.id + '"' + (validation?.running ? ' disabled' : '') + '>' + (validation?.running ? 'Validating…' : validation?.valid ? 'Validate again' : 'Validate extracted audio') + '</button><button class="small-action" data-action="extract-audio" data-id="' + job.id + '"' + (extraction?.running ? ' disabled' : '') + '>' + (extraction?.running ? 'Extracting…' : 'Extract audio samples') + '</button><button class="small-action" data-action="inspect-media" data-id="' + job.id + '"' + (inspection?.running ? ' disabled' : '') + '>' + (inspection?.running ? 'Inspecting…' : 'Inspect media') + '</button><button class="small-action" data-action="worker-check" data-id="' + job.id + '"' + (check?.running ? ' disabled' : '') + '>' + (check?.running ? 'Checking…' : 'Check local worker') + '</button><button class="small-action danger" data-action="delete-job" data-id="' + job.id + '">Delete project</button></div></article>';
     }).join("");
   }
   async function inspectJobMedia(id) {
@@ -220,13 +221,42 @@
         state.audioSampleExtractions.set(id, { running: true, message: progress.stage + " · " + progress.percent + "%" });
         renderJobs().catch(() => {});
       });
-      media.audioSamples = { blob: result.audioPayload, codec: result.codec, sampleCount: result.sampleCount, encodedBytes: result.encodedBytes, durationSeconds: result.durationSeconds, timescale: result.timescale, format: result.format, extractedAt: new Date().toISOString() };
+      media.audioSamples = { blob: result.audioPayload, codec: result.codec, sampleCount: result.sampleCount, sampleSizes: result.sampleSizes, encodedBytes: result.encodedBytes, durationSeconds: result.durationSeconds, timescale: result.timescale, format: result.format, extractedAt: new Date().toISOString() };
       await put(STORE_MEDIA, media);
       state.audioSampleExtractions.set(id, result);
       toast("Compressed audio samples extracted and saved locally. Decoding is the next step.");
     } catch (error) {
       state.audioSampleExtractions.set(id, { error: error.message || "Audio sample extraction failed." });
       toast(error.message || "Audio sample extraction failed.");
+    }
+    await renderJobs();
+  }
+
+
+  async function validateJobAudioSamples(id) {
+    const job = await get(STORE_JOBS, id);
+    if (!job) return toast("That project is no longer available.");
+    const media = await get(STORE_MEDIA, job.source.localMediaId);
+    const saved = media?.audioSamples;
+    if (!(saved?.blob instanceof Blob)) return toast("Extract compressed audio samples before validating them.");
+    if (!Array.isArray(saved.sampleSizes)) return toast("This saved extraction predates sample-size indexing. Extract the audio again before validation.");
+    if (!window.ViralCutWorkerClient) return toast("Local worker client did not load. Reload the workspace.");
+    state.audioSampleValidations.set(id, { running: true, message: "Checking sample index and local audio bytes…" });
+    await renderJobs();
+    try {
+      const validationJob = Object.assign({}, job, { source: Object.assign({}, job.source, { sizeBytes: saved.blob.size, mimeType: saved.blob.type || "application/octet-stream" }) });
+      const metadata = { format: saved.format, codec: saved.codec, sampleCount: saved.sampleCount, sampleSizes: saved.sampleSizes, encodedBytes: saved.encodedBytes, durationSeconds: saved.durationSeconds, timescale: saved.timescale };
+      const result = await window.ViralCutWorkerClient.validateAudioSamples(validationJob, saved.blob, metadata, progress => {
+        state.audioSampleValidations.set(id, { running: true, message: progress.stage + " · " + progress.percent + "%" });
+        renderJobs().catch(() => {});
+      });
+      media.audioSamples.validation = result;
+      await put(STORE_MEDIA, media);
+      state.audioSampleValidations.set(id, result);
+      toast("Extracted audio passed its local integrity checks.");
+    } catch (error) {
+      state.audioSampleValidations.set(id, { error: error.message || "Audio validation failed." });
+      toast(error.message || "Audio validation failed.");
     }
     await renderJobs();
   }
@@ -272,6 +302,7 @@
       if (action === "worker-check") await checkJobInWorker(id);
       if (action === "inspect-media") await inspectJobMedia(id);
       if (action === "extract-audio") await extractJobAudioSamples(id);
+      if (action === "validate-audio") await validateJobAudioSamples(id);
       if (action === "delete-media") {
         const jobs = await all(STORE_JOBS);
         if (jobs.some(job => job.mediaId === id)) return toast("Delete its projects before removing this source video.");
