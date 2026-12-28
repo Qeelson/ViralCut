@@ -9,6 +9,7 @@ pub mod background_worker;
 pub mod clip_delivery;
 pub mod clip_edit;
 pub mod caption_edit;
+pub mod caption_position;
 pub mod title_edit;
 pub mod aspect_ratio;
 pub mod job_store;
