@@ -333,3 +333,19 @@ assert.match(hookContractSource, /Opening hook contains invalid timing or score 
 const hookUiSource = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
 assert.match(hookUiSource, /Review strong opening hooks/);
 console.log("PASS: opening hook scoring, timestamps, job validation, and separate review UI are present");
+
+
+// Story and explanation structure detection guardrails.
+const narrativeSource = await readFile(new URL("../../app/highlight-analysis.js", import.meta.url), "utf8");
+assert.match(narrativeSource, /classifyNarrative/);
+assert.match(narrativeSource, /sequence of events/);
+assert.match(narrativeSource, /turning point/);
+assert.match(narrativeSource, /reasoning/);
+assert.match(narrativeSource, /clarification/);
+assert.match(narrativeSource, /const hook = scoreOpeningHook/);
+assert.match(narrativeSource, /narrative\.type !== "unclear"/);
+const narrativeAppSource = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(narrativeAppSource, /Review stories and explanations/);
+const narrativeContractSource = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
+assert.match(narrativeContractSource, /c\.narrative\.completeness/);
+console.log("PASS: story and explanation structure scoring, hook scoring, and narrative review UI are present");
