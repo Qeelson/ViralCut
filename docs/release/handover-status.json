@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "product": "ViralCut",
+  "phase": 14,
+  "step": 147,
+  "repository": "Qeelson/ViralCut",
+  "branch": "main",
+  "repositoryHistoryPreserved": true,
+  "githubPagesMustRemainEnabled": true,
+  "productStatus": "development-not-production-ready",
+  "browserChannel": "device-lab-limited",
+  "nativePackages": {
+    "android": "not-built",
+    "windows": "not-built",
+    "macos": "not-built",
+    "linux": "not-built"
+  },
+  "sourceRelease": {
+    "type": "source-snapshot",
+    "status": "draft-only-conditional",
+    "changelogReadyForTag": false
+  },
+  "verification": {
+    "ciRunClaimed": false,
+    "physicalDeviceTestsClaimed": false,
+    "nativeBuildClaimed": false,
+    "publicReleaseClaimed": false
+  },
+  "nextImplementationPriorities": [
+    "shared-frontend-and-job-orchestration",
+    "desktop-local-end-to-end-media-pipeline",
+    "android-native-foreground-processing-and-recovery",
+    "desktop-native-workers-and-lifecycle-recovery",
+    "resource-aware-performance-and-model-management",
+    "real-device-and-operating-system-compatibility-matrix",
+    "platform-signing-packaging-and-production-release"
+  ],
+  "constraints": {
+    "localMediaProcessing": true,
+    "paidProcessingApis": false,
+    "hostedVideoProcessing": false,
+    "repositoryRecreation": false,
+    "gitHistoryRewrite": false
+  }
+}
