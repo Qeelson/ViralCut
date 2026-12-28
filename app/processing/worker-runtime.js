@@ -290,10 +290,10 @@
 
 
   async function decodeAacPayload(blob, metadata, requestId) {
-    if (typeof AudioDecoder === "undefined" || typeof EncodedAudioChunk === "undefined") throw new Error("This browser does not provide WebCodecs AAC audio decoding.");
+    if (typeof AudioDecoder === "undefined" || typeof EncodedAudioChunk === "undefined") throw new Error("WEBCODECS_UNAVAILABLE: This browser does not provide WebCodecs AudioDecoder and EncodedAudioChunk. The compressed audio samples remain saved locally; try a supported browser.");
     if (!metadata || metadata.format !== "concatenated-mp4-samples") throw new Error("The saved compressed audio format is unsupported.");
     const config = metadata.audioConfig;
-    if (!config?.available || !config.codec || !config.configHex) throw new Error("A supported AAC AudioSpecificConfig is required before decoding.");
+    if (!config?.available || !config.codec || !config.configHex) throw new Error("UNSUPPORTED_AUDIO_CODEC: A supported AAC AudioSpecificConfig is required before decoding. The compressed samples remain saved locally.");
     if (!Number.isSafeInteger(metadata.sampleCount) || metadata.sampleCount < 1 || metadata.sampleCount > 1000000 || !Array.isArray(metadata.sampleSizes) || metadata.sampleSizes.length !== metadata.sampleCount || !Array.isArray(metadata.sampleDurations) || metadata.sampleDurations.length !== metadata.sampleCount) throw new Error("The saved audio sample index or timing table is incomplete. Extract the audio again.");
     if (!Number.isSafeInteger(metadata.timescale) || metadata.timescale <= 0) throw new Error("A valid MP4 audio timescale is required for timestamped decoding.");
     if (metadata.encodedBytes !== blob.size || blob.size > 268435456) throw new Error("The compressed audio payload size is invalid or exceeds the 256 MiB decoding limit.");
@@ -303,7 +303,7 @@
     const decoderConfig = { codec: config.codec, sampleRate: config.extensionSampleRate || config.sampleRate, numberOfChannels: config.channels, description };
     if (typeof AudioDecoder.isConfigSupported === "function") {
       const support = await AudioDecoder.isConfigSupported(decoderConfig);
-      if (!support.supported) throw new Error("This browser does not support the extracted AAC profile or channel configuration.");
+      if (!support.supported) throw new Error("AAC_PROFILE_UNSUPPORTED: This browser does not support the extracted AAC profile or channel configuration. The compressed samples remain saved locally.");
     }
     const MAX_PCM_BYTES = 256 * 1024 * 1024;
     let decoderError = null, outputFrames = 0, outputChunks = 0, outputDurationUs = 0, outputSampleRate = null, outputChannels = null, pcmBytes = 0;
@@ -467,10 +467,41 @@
     const capabilities = {
       webCodecsVideoDecoder: typeof VideoDecoder !== "undefined",
       webCodecsAudioDecoder: typeof AudioDecoder !== "undefined",
+      encodedAudioChunk: typeof EncodedAudioChunk !== "undefined",
       audioContext: typeof OffscreenAudioContext !== "undefined" || typeof AudioContext !== "undefined"
     };
+    let audioDecoding = { available: false, code: "NO_INDEXED_AUDIO", reason: "No indexed MP4 audio track is available for local decoding." };
+    const audioConfig = tracks.audioIndex?.audioConfig;
+    if (container !== "mp4") {
+      audioDecoding = { available: false, code: "UNSUPPORTED_CONTAINER", reason: "Audio decoding is currently limited to indexed AAC audio in MP4 or MOV files. This container can be inspected, but its audio cannot yet be extracted or decoded." };
+    } else if (!tracks.audio) {
+      audioDecoding = { available: false, code: "NO_AUDIO_TRACK", reason: "No audio track was detected in this MP4 file." };
+    } else if (!tracks.audioIndex?.available) {
+      audioDecoding = { available: false, code: "UNSUPPORTED_MP4_LAYOUT", reason: tracks.audioIndex?.reason || "The MP4 audio sample tables could not be indexed." };
+    } else if (!audioConfig?.available || !audioConfig.codec || !audioConfig.configHex) {
+      audioDecoding = { available: false, code: "UNSUPPORTED_AUDIO_CODEC", reason: audioConfig?.reason || "The audio track is not a supported AAC configuration. Compressed sample extraction may still be possible, but decoding is not." };
+    } else if (!capabilities.webCodecsAudioDecoder || !capabilities.encodedAudioChunk) {
+      audioDecoding = { available: false, code: "WEBCODECS_UNAVAILABLE", reason: "This browser does not provide the WebCodecs AudioDecoder and EncodedAudioChunk APIs required by ViralCut. The source stays on this device; use a supported browser or installed native app when available." };
+    } else if (!audioConfig.channels) {
+      audioDecoding = { available: false, code: "UNSUPPORTED_CHANNEL_LAYOUT", reason: "This AAC channel layout is not yet supported by ViralCut's local decoder." };
+    } else {
+      try {
+        const description = new Uint8Array(audioConfig.configHex.match(/.{2}/g).map(value => parseInt(value, 16)));
+        const config = { codec: audioConfig.codec, sampleRate: audioConfig.extensionSampleRate || audioConfig.sampleRate, numberOfChannels: audioConfig.channels, description };
+        if (typeof AudioDecoder.isConfigSupported === "function") {
+          const support = await AudioDecoder.isConfigSupported(config);
+          audioDecoding = support.supported
+            ? { available: true, code: "SUPPORTED", reason: "The browser reports support for this AAC profile. Actual decoding can still fail if the media bitstream is damaged or uses unsupported features." }
+            : { available: false, code: "AAC_PROFILE_UNSUPPORTED", reason: "The browser's WebCodecs decoder does not support this AAC profile or channel configuration. Compressed samples can be retained, but PCM/WAV generation is unavailable in this browser." };
+        } else {
+          audioDecoding = { available: true, code: "SUPPORT_CHECK_UNAVAILABLE", reason: "WebCodecs is present, but this browser cannot preflight the AAC profile. ViralCut will attempt decoding only when requested." };
+        }
+      } catch (error) {
+        audioDecoding = { available: false, code: "AAC_CONFIG_REJECTED", reason: "The browser rejected this AAC decoder configuration: " + (error.message || "unknown configuration error") };
+      }
+    }
     return {
-      sizeBytes: blob.size, mimeType: blob.type || "application/octet-stream", container, signature, tracks, capabilities,
+      sizeBytes: blob.size, mimeType: blob.type || "application/octet-stream", container, signature, tracks, capabilities, audioDecoding,
       audioExtraction: tracks.audioExtraction || { available: false, reason: "No supported indexed MP4 audio track is available for compressed sample extraction." },
       inspectionNote
     };
