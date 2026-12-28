@@ -94,7 +94,7 @@ async function transcribe(message) {
   const chunkFrames = Math.max(1, Math.floor(sampleRate * chunkDurationSeconds));
   const overlapFrames = Math.floor(sampleRate * overlapSeconds);
   const stepFrames = chunkFrames - overlapFrames;
-  const chunkCount = Math.ceil(Math.max(0, frames - overlapFrames) / stepFrames);
+  const chunkCount = Math.max(1, Math.ceil(Math.max(0, frames - overlapFrames) / stepFrames));
   const durationSeconds = frames / sampleRate;
   const durationMs = Math.round(durationSeconds * 1000);
   const language = /^[a-z]{2,3}$/.test(message.language || "") ? message.language : "en";
