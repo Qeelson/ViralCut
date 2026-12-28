@@ -382,7 +382,8 @@
                   "title",
                   "score",
                   "reasons",
-                  "narrative"
+                  "narrative",
+                  "emotion"
                 ],
                 "properties": {
                   "startMs": {
@@ -459,6 +460,35 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "emotion": {
+                    "type": "object",
+                    "required": [
+                      "score",
+                      "level",
+                      "signals"
+                    ],
+                    "properties": {
+                      "score": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "level": {
+                        "enum": [
+                          "subtle",
+                          "moderate",
+                          "strong"
+                        ]
+                      },
+                      "signals": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 }
               }
@@ -518,6 +548,72 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 10
+            },
+            "emotionalMoments": {
+              "type": "array",
+              "maxItems": 10,
+              "items": {
+                "type": "object",
+                "required": [
+                  "startMs",
+                  "endMs",
+                  "sourceStartMs",
+                  "sourceEndMs",
+                  "text",
+                  "title",
+                  "score",
+                  "level",
+                  "signals"
+                ],
+                "properties": {
+                  "startMs": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "endMs": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "sourceStartMs": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "sourceEndMs": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "score": {
+                    "type": "integer",
+                    "minimum": 20,
+                    "maximum": 100
+                  },
+                  "level": {
+                    "enum": [
+                      "subtle",
+                      "moderate",
+                      "strong"
+                    ]
+                  },
+                  "signals": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "emotionalMomentCount": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10
             }
           },
           "required": [
@@ -530,7 +626,9 @@
             "candidates",
             "hooks",
             "hookCount",
-            "notice"
+            "notice",
+            "emotionalMoments",
+            "emotionalMomentCount"
           ]
         }
       }
