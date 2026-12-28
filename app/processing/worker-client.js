@@ -39,6 +39,7 @@
     inspectMedia: (job, blob, onProgress) => run(job, blob, "media-inspect", onProgress),
     extractAudioSamples: (job, blob, onProgress) => run(job, blob, "audio-sample-extract", onProgress, 600000),
     validateAudioSamples: (job, blob, metadata, onProgress) => run(job, blob, "audio-sample-validate", onProgress, 600000, metadata),
-    decodeAacAudio: (job, blob, metadata, onProgress) => run(job, blob, "audio-aac-decode", onProgress, 600000, metadata)
+    decodeAacAudio: (job, blob, metadata, onProgress) => run(job, blob, "audio-aac-decode", onProgress, 600000, metadata),
+    packagePcmAsWav: (job, blob, metadata, onProgress) => run(job, blob, "audio-pcm-wav", onProgress, 600000, metadata)
   });
 })(globalThis);
