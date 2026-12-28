@@ -251,6 +251,7 @@
 
 
   async function extractMp4AudioPayload(blob, requestId) {
+    send({ type: "progress", requestId, percent: 2, stage: "Locating MP4 movie metadata" });
     let offset = 0, moov = null, boxesChecked = 0;
     while (offset + 8 <= blob.size && boxesChecked < 10000) {
       const header = new Uint8Array(await blob.slice(offset, offset + 16).arrayBuffer());
@@ -270,9 +271,11 @@
       offset += size; boxesChecked++;
     }
     if (!moov) throw new Error("Could not locate readable MP4 movie metadata. This file may use an unsupported layout.");
+    send({ type: "progress", requestId, percent: 8, stage: "Indexing MP4 audio samples" });
     const index = inspectMp4AudioIndex(moov, true);
     if (!index.available) throw new Error(index.reason);
     if (index.encodedBytes > 268435456) throw new Error("Compressed audio exceeds the 256 MiB safe extraction limit. Choose a shorter or smaller source video.");
+    send({ type: "progress", requestId, percent: 10, stage: "Preparing " + index.sampleCount + " compressed audio samples" });
     const parts = [];
     let extracted = 0;
     for (let i = 0; i < index.sampleRanges.length; i++) {
@@ -281,7 +284,7 @@
       const part = await blob.slice(sample.offset, sample.offset + sample.size).arrayBuffer();
       if (part.byteLength !== sample.size) throw new Error("A compressed audio sample could not be read completely.");
       parts.push(part); extracted += part.byteLength;
-      if (i % 256 === 0 || i + 1 === index.sampleRanges.length) send({ type: "progress", requestId, percent: 10 + Math.round((i + 1) / Math.max(1, index.sampleRanges.length) * 80), stage: "Reading compressed audio samples " + (i + 1) + " of " + index.sampleRanges.length });
+      if (i % 32 === 0 || i + 1 === index.sampleRanges.length) send({ type: "progress", requestId, percent: 10 + Math.round((i + 1) / Math.max(1, index.sampleRanges.length) * 85), stage: "Reading compressed audio samples " + (i + 1) + " of " + index.sampleRanges.length + " · " + extracted + " of " + index.encodedBytes + " bytes" });
     }
     if (extracted !== index.encodedBytes) throw new Error("Extracted audio byte count does not match the MP4 sample index.");
     return { audioPayload: new Blob(parts, { type: "application/octet-stream" }), codec: index.codec, audioConfig: index.audioConfig, sampleCount: index.sampleCount, sampleSizes: index.sampleRanges.map(sample => sample.size), sampleDurations: index.sampleRanges.map(sample => sample.duration), encodedBytes: extracted, durationSeconds: index.durationSeconds, timescale: index.timescale, format: "concatenated-mp4-samples" };
