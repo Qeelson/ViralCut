@@ -138,3 +138,6 @@ ViralCut now ranks suggested clips with a combined score: transcript signals 45%
 
 
 Suggested clip titles are generated from transcript excerpts, preferring strong opening hooks or the most informative sentence. Each title records its source excerpt and generation method, keeping suggestions grounded in the recognized speech.
+
+
+Users can now set a per-project target of 1 to 30 clips and a duration range from 5 to 600 seconds before running transcript highlight analysis. Settings are saved locally with the processing job. The analyzer may return fewer clips when the transcript has insufficient distinct eligible passages.
