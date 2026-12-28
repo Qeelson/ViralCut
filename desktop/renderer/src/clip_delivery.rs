@@ -280,6 +280,161 @@ fn valid_filename(value: &str) -> bool {
         !value.contains("..")
 }
 
+
+/// One successfully exported clip in the local delivery history.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExportHistoryEntry {
+    pub job_id: String,
+    pub clip_id: String,
+    pub title: String,
+    pub filename: String,
+    pub output_path: PathBuf,
+    pub exported_at_unix_ms: u64,
+    pub file_size_bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExportHistoryError {
+    Io(String),
+    ClipNotFound,
+    ClipNotDelivered,
+    InvalidOutput,
+    DuplicateEntry,
+    InvalidRecord,
+}
+
+/// Append-only local export history. The file uses a small versioned,
+/// tab-separated record format with hex-encoded UTF-8 fields so paths and titles
+/// cannot break record boundaries. Hosts choose a private app data location.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ExportHistory {
+    pub entries: Vec<ExportHistoryEntry>,
+}
+
+impl ExportHistory {
+    pub fn load(history_file: &Path) -> Result<Self, ExportHistoryError> {
+        if !history_file.exists() { return Ok(Self::default()); }
+        let contents = fs::read_to_string(history_file)
+            .map_err(|error| ExportHistoryError::Io(error.to_string()))?;
+        let mut history = Self::default();
+        for line in contents.lines().filter(|line| !line.trim().is_empty()) {
+            let fields: Vec<&str> = line.split('\t').collect();
+            if fields.len() != 8 || fields[0] != "VCEXPORT1" {
+                return Err(ExportHistoryError::InvalidRecord);
+            }
+            let exported_at_unix_ms = fields[1].parse().map_err(|_| ExportHistoryError::InvalidRecord)?;
+            let file_size_bytes = fields[2].parse().map_err(|_| ExportHistoryError::InvalidRecord)?;
+            let entry = ExportHistoryEntry {
+                job_id: decode_history_field(fields[3])?,
+                clip_id: decode_history_field(fields[4])?,
+                title: decode_history_field(fields[5])?,
+                filename: decode_history_field(fields[6])?,
+                output_path: PathBuf::from(decode_history_field(fields[7])?),
+                exported_at_unix_ms,
+                file_size_bytes,
+            };
+            if !valid_identifier(&entry.job_id) || !valid_identifier(&entry.clip_id) ||
+                !valid_filename(&entry.filename) || entry.title.trim().is_empty() ||
+                entry.file_size_bytes == 0 {
+                return Err(ExportHistoryError::InvalidRecord);
+            }
+            if history.entries.iter().any(|existing| existing.job_id == entry.job_id && existing.clip_id == entry.clip_id) {
+                return Err(ExportHistoryError::DuplicateEntry);
+            }
+            history.entries.push(entry);
+        }
+        Ok(history)
+    }
+
+    /// Record only a clip already marked Delivered whose exported file still
+    /// exists and is non-empty. Timestamp is supplied by the host for testability.
+    pub fn record_delivered_clip(
+        &mut self,
+        manifest: &ClipDeliveryManifest,
+        clip_id: &str,
+        output_path: &Path,
+        exported_at_unix_ms: u64,
+    ) -> Result<(), ExportHistoryError> {
+        let clip = manifest.clips.iter().find(|clip| clip.clip_id == clip_id)
+            .ok_or(ExportHistoryError::ClipNotFound)?;
+        if clip.status != ClipDeliveryStatus::Delivered {
+            return Err(ExportHistoryError::ClipNotDelivered);
+        }
+        if self.entries.iter().any(|entry| entry.job_id == manifest.job_id && entry.clip_id == clip_id) {
+            return Err(ExportHistoryError::DuplicateEntry);
+        }
+        let canonical = output_path.canonicalize().map_err(|error| ExportHistoryError::Io(error.to_string()))?;
+        let metadata = fs::metadata(&canonical).map_err(|error| ExportHistoryError::Io(error.to_string()))?;
+        if !metadata.is_file() || metadata.len() == 0 ||
+            canonical.file_name().and_then(|name| name.to_str()) != Some(clip.filename.as_str()) {
+            return Err(ExportHistoryError::InvalidOutput);
+        }
+        self.entries.push(ExportHistoryEntry {
+            job_id: manifest.job_id.clone(),
+            clip_id: clip.clip_id.clone(),
+            title: clip.title.clone(),
+            filename: clip.filename.clone(),
+            output_path: canonical,
+            exported_at_unix_ms,
+            file_size_bytes: metadata.len(),
+        });
+        Ok(())
+    }
+
+    /// Persist the complete snapshot through a synced temporary file and
+    /// create-if-absent publication. Existing history is replaced atomically
+    /// where the host filesystem supports same-directory rename semantics.
+    pub fn save(&self, history_file: &Path) -> Result<(), ExportHistoryError> {
+        let parent = history_file.parent().ok_or(ExportHistoryError::InvalidOutput)?;
+        if !parent.is_dir() { return Err(ExportHistoryError::InvalidOutput); }
+        let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .map_err(|_| ExportHistoryError::InvalidOutput)?.as_nanos();
+        let staging = parent.join(format!(".viralcut-history-{}-{nonce}.partial", std::process::id()));
+        let result = (|| -> Result<(), ExportHistoryError> {
+            let mut file = OpenOptions::new().write(true).create_new(true).open(&staging)
+                .map_err(|error| ExportHistoryError::Io(error.to_string()))?;
+            for entry in &self.entries {
+                let line = format!("VCEXPORT1\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                    entry.exported_at_unix_ms, entry.file_size_bytes,
+                    encode_history_field(&entry.job_id), encode_history_field(&entry.clip_id),
+                    encode_history_field(&entry.title), encode_history_field(&entry.filename),
+                    encode_history_field(&entry.output_path.to_string_lossy()));
+                file.write_all(line.as_bytes()).map_err(|error| ExportHistoryError::Io(error.to_string()))?;
+            }
+            file.flush().map_err(|error| ExportHistoryError::Io(error.to_string()))?;
+            file.sync_all().map_err(|error| ExportHistoryError::Io(error.to_string()))?;
+            drop(file);
+            if history_file.exists() {
+                fs::rename(&staging, history_file).map_err(|error| ExportHistoryError::Io(error.to_string()))?;
+            } else {
+                fs::hard_link(&staging, history_file).map_err(|error| ExportHistoryError::Io(error.to_string()))?;
+                fs::remove_file(&staging).map_err(|error| ExportHistoryError::Io(error.to_string()))?;
+            }
+            Ok(())
+        })();
+        if result.is_err() { let _ = fs::remove_file(&staging); }
+        result
+    }
+
+    pub fn newest_first(&self) -> Vec<&ExportHistoryEntry> {
+        let mut entries: Vec<&ExportHistoryEntry> = self.entries.iter().collect();
+        entries.sort_by(|a, b| b.exported_at_unix_ms.cmp(&a.exported_at_unix_ms));
+        entries
+    }
+}
+
+fn encode_history_field(value: &str) -> String {
+    value.as_bytes().iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn decode_history_field(value: &str) -> Result<String, ExportHistoryError> {
+    if value.len() % 2 != 0 { return Err(ExportHistoryError::InvalidRecord); }
+    let bytes = (0..value.len()).step_by(2).map(|index| {
+        u8::from_str_radix(&value[index..index + 2], 16).map_err(|_| ExportHistoryError::InvalidRecord)
+    }).collect::<Result<Vec<_>, _>>()?;
+    String::from_utf8(bytes).map_err(|_| ExportHistoryError::InvalidRecord)
+}
+
 /// Errors returned while creating safe, predictable delivery names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClipNamingError {
@@ -821,6 +976,76 @@ mod clip_naming_tests {
     fn creates_one_safe_folder_name_per_job() {
         assert_eq!(suggest_job_folder_name("job-2026-12").unwrap(), "ViralCut-job-2026-12");
         assert_eq!(suggest_job_folder_name("../escape"), Err(ClipNamingError::InvalidJobId));
+    }
+}
+
+
+#[cfg(test)]
+mod export_history_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn root() -> PathBuf {
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("viralcut-history-{}-{nonce}", std::process::id()));
+        fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    fn delivered_manifest() -> ClipDeliveryManifest {
+        let mut manifest = ClipDeliveryManifest::new("history-job", vec![ClipDeliveryItem {
+            clip_id: "history-clip".into(), title: "A highlight: 50%".into(),
+            filename: "viralcut-001-highlight.mp4".into(), artifact_reference: "artifact:history".into(),
+            duration_ms: 20_000, width: 1080, height: 1920, status: ClipDeliveryStatus::Ready,
+        }]).unwrap();
+        manifest.mark_delivered("history-clip").unwrap();
+        manifest
+    }
+
+    #[test]
+    fn records_and_reloads_successful_export_history() {
+        let root = root();
+        let output = root.join("viralcut-001-highlight.mp4");
+        fs::write(&output, b"completed mp4 bytes").unwrap();
+        let history_file = root.join("history.vch");
+        let mut history = ExportHistory::default();
+        history.record_delivered_clip(&delivered_manifest(), "history-clip", &output, 123456).unwrap();
+        history.save(&history_file).unwrap();
+        let loaded = ExportHistory::load(&history_file).unwrap();
+        assert_eq!(loaded.entries.len(), 1);
+        assert_eq!(loaded.entries[0].title, "A highlight: 50%");
+        assert_eq!(loaded.entries[0].file_size_bytes, 19);
+        assert_eq!(loaded.newest_first()[0].exported_at_unix_ms, 123456);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn refuses_to_record_clip_that_is_not_delivered_or_missing() {
+        let root = root();
+        let output = root.join("viralcut-001-highlight.mp4");
+        fs::write(&output, b"bytes").unwrap();
+        let mut manifest = delivered_manifest();
+        manifest.clips[0].status = ClipDeliveryStatus::Ready;
+        let mut history = ExportHistory::default();
+        assert_eq!(history.record_delivered_clip(&manifest, "history-clip", &output, 1), Err(ExportHistoryError::ClipNotDelivered));
+        assert_eq!(history.record_delivered_clip(&manifest, "missing", &output, 1), Err(ExportHistoryError::ClipNotFound));
+        assert!(history.entries.is_empty());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn rejects_duplicate_history_entries_and_invalid_records() {
+        let root = root();
+        let output = root.join("viralcut-001-highlight.mp4");
+        fs::write(&output, b"bytes").unwrap();
+        let manifest = delivered_manifest();
+        let mut history = ExportHistory::default();
+        history.record_delivered_clip(&manifest, "history-clip", &output, 1).unwrap();
+        assert_eq!(history.record_delivered_clip(&manifest, "history-clip", &output, 2), Err(ExportHistoryError::DuplicateEntry));
+        let malformed = root.join("bad.vch");
+        fs::write(&malformed, "not-a-history-record\n").unwrap();
+        assert_eq!(ExportHistory::load(&malformed), Err(ExportHistoryError::InvalidRecord));
+        let _ = fs::remove_dir_all(root);
     }
 }
 
