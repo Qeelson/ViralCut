@@ -5,8 +5,10 @@
     "whisper-tiny": Object.freeze({
       id: "whisper-tiny", engine: ENGINE_ID, upstreamModel: "tiny",
       fileName: "ggml-tiny.bin", format: "ggml", languageMode: "multilingual",
-      sizeBytes: 78643200, estimatedRuntimeMemoryBytes: 286261248,
-      sourceUrl: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin",
+      sizeBytes: 77691713, estimatedRuntimeMemoryBytes: 286261248,
+      sha256: "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
+      revision: "5359861c739e955e79d9a303bcbc70fb988958b1",
+      sourceUrl: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.bin",
       modelLicense: "MIT",
       recommendedFor: "Initial offline transcription baseline; requires a device with sufficient memory."
     })
