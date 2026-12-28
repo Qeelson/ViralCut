@@ -114,9 +114,10 @@ export function buildMediaPostExtractionPlan({ workflow, extractionPlan, results
       chunkDurationMs: workflow.chunking.chunkDurationMs, overlapMs: workflow.chunking.overlapMs
     });
     post.audioAnalysisRequest = createAudioAnalysisRequest({
+      ...workflow.analysisOptions,
       jobId: workflow.jobId, requestId: makeRequestId("audio-analysis"), audioArtifactReference: speech.artifactReference,
       sourceStartTimeMs, durationMs, sampleRateHz: speech.sampleRateHz ?? extractionPlan.audioPlan.speech.sampleRateHz,
-      channels: speech.channelCount ?? extractionPlan.audioPlan.speech.channels, ...workflow.analysisOptions
+      channels: speech.channelCount ?? extractionPlan.audioPlan.speech.channels
     });
   }
   if (extractionPlan.audioPlan && extractionPlan.videoPlan) {
