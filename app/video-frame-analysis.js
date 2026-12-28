@@ -65,11 +65,13 @@
     }
     return regions.sort((a, b) => b.score - a.score).slice(0, 5);
   }
+  let faceDetector = null;
+  let faceDetectorUnavailable = false;
   async function detectFaces(canvas) {
-    if (typeof root.FaceDetector !== "function") return { status: "unsupported", faces: [] };
+    if (typeof root.FaceDetector !== "function" || faceDetectorUnavailable) return { status: "unsupported", faces: [] };
     try {
-      const detector = new root.FaceDetector({ fastMode: true, maxDetectedFaces: 10 });
-      const found = await detector.detect(canvas);
+      if (!faceDetector) faceDetector = new root.FaceDetector({ fastMode: true, maxDetectedFaces: 10 });
+      const found = await faceDetector.detect(canvas);
       return {
         status: "available",
         faces: found.map(face => {
@@ -84,6 +86,7 @@
         })
       };
     } catch (error) {
+      if (/not supported|not implemented/i.test(error?.message || "")) faceDetectorUnavailable = true;
       return { status: "error", faces: [], error: error?.message || "Face detector failed." };
     }
   }
