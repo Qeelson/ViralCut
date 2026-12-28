@@ -2,26 +2,26 @@
 
 ## Implemented in the browser worker
 
-The workspace can inspect a locally stored source video without uploading it:
+ViralCut reads source media from the local IndexedDB Blob. For MP4/MOV-family files with a readable, bounded `moov` atom, it parses the audio track's `stsd`, `stsz`, `stsc`, `stco`/`co64`, and `stts` tables.
 
-- Reads the local file signature to identify common MP4, WebM/Matroska, AVI, and MPEG-TS containers.
-- For MP4/MOV-family files with a readable, bounded `moov` atom, scans track handler metadata for audio and video tracks.
-- For MP4 audio tracks, parses the standard `stsd`, `stsz`, `stsc`, `stco`/`co64`, and `stts` tables to report codec entry, sample count, encoded byte total, and duration when the required tables are present. Indexing is capped at one million samples.
-- Checks whether WebCodecs audio/video decoders and Web Audio APIs exist in the current worker runtime.
-- Returns structured inspection results and progress events to the workspace.
+The workspace can:
+- Inspect common MP4, WebM/Matroska, AVI, and MPEG-TS file signatures.
+- Index MP4 audio codec entry, sample count, chunk count, encoded byte total, and duration.
+- Read each indexed compressed audio sample directly from the local source Blob.
+- Concatenate the compressed sample payloads in MP4 sample order and save the resulting binary payload in the local media record.
+- Report progress and reject truncated, out-of-range, incomplete, or oversized sample data.
 
-MP4 movie metadata inspection is capped at 32 MiB. Unknown or unsupported layouts are reported as unknown rather than guessed. The current WebM/AVI/TS checks identify the container signature only; they do not claim detailed track enumeration.
+## Scope and limitations
 
-## Audio extraction status
+**This step extracts compressed MP4 audio sample payloads. It does not decode them into PCM, WAV, or a transcription-ready stream.** The output is a concatenation of MP4 audio access units, not a standalone playable audio file. Codec configuration extraction and decoding are separate next steps.
 
-**Audio payload extraction and PCM decoding are not implemented yet.** The current MP4 parser indexes sample locations and timing metadata only; it does not read compressed sample payloads or produce an audio file. A bounded local sample reader and codec adapter are still required before transcription can consume audio. A browser decoder API does not itself demultiplex audio packets from a container. No remote script or CDN is used as a substitute.
+The initial extraction path supports MP4/MOV-family sources with readable sample tables. It caps movie metadata at 32 MiB, sample indexing at one million samples, and extracted compressed payload at 256 MiB. WebM/AVI/transport-stream audio extraction is not implemented. Unsupported or malformed layouts fail with an explicit message.
 
-The inspection result deliberately reports audio extraction as unavailable and explains why. A successful sample index is not an extracted audio file, transcript, or proof that the device can decode the codec.
+A browser WebCodecs decoder does not demultiplex container audio by itself. No remote script, CDN, paid API, upload, or cloud processing is used.
 
 ## Resource and privacy behavior
 
-- Source bytes are read from the existing local IndexedDB Blob.
-- Only bounded file-header and MP4 metadata ranges are read for inspection.
+- Source and extracted compressed audio remain in the device's IndexedDB storage.
+- Sample payloads are read with bounded Blob slices, not by loading the entire source video into memory.
 - The worker runs on demand and is terminated when the request completes.
-- No source video or extracted media is uploaded.
-- A worker is not a durable background service and may be interrupted when the browser is suspended or closed.
+- Browser suspension or closure can interrupt an active worker; this is not durable background processing.
