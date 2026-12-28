@@ -157,3 +157,14 @@ assert.match(appSource, /cancelJobAudioExtraction/);
 assert.match(appSource, /cancel-audio-extract/);
 assert.match(appSource, /No partial audio was saved/);
 console.log("PASS: audio extraction progress, cancellation, and no-partial-save safeguards are present");
+
+
+// Local speech engine selection and adapter boundary. This verifies wiring only; no model is downloaded or inference executed.
+const speechEngineSource = await readFile(new URL("../../app/speech/speech-engine.js", import.meta.url), "utf8");
+assert.match(speechEngineSource, /whisper\.cpp/);
+assert.match(speechEngineSource, /whisper-tiny/);
+assert.match(speechEngineSource, /ggml-tiny\.bin/);
+assert.match(speechEngineSource, /registerBackend/);
+assert.match(speechEngineSource, /SPEECH_BACKEND_NOT_READY/);
+assert.match(speechEngineSource, /SPEECH_MODEL_NOT_LOADED/);
+console.log("PASS: whisper.cpp model selection and local backend registration boundary are present");
