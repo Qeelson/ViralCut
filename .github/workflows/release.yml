@@ -108,11 +108,13 @@ jobs:
           This is a reviewed **source snapshot**, not an installable application.
 
           - Source archive and SHA-256 checksum are attached.
+          - GitHub signed build-provenance attestation is generated for the source archive.
           - Release metadata records the source commit and artifact hash.
           - Android APK and Windows, macOS, and Linux installers are not included because native host builds are not yet enabled.
           - The existing GitHub Pages browser edition remains distributed separately.
           - Video processing is designed to remain local to the user's device.
 
-          Review the attached checksum and release metadata before publishing this draft.
+          Verify provenance with: gh attestation verify ViralCut-${RELEASE_TAG}-source.tar.gz --repo Qeelson/ViralCut
+          Review the checksum, provenance result, and release metadata before publishing this draft.
           EOF
           gh release create "${RELEASE_TAG}" release-output/ViralCut-${RELEASE_TAG}-source.tar.gz release-output/ViralCut-${RELEASE_TAG}-source.tar.gz.sha256 release-output/release-metadata.json --draft --verify-tag --title "ViralCut ${RELEASE_TAG}" --notes-file release-output/release-notes.md
