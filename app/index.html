@@ -44,6 +44,19 @@
         <article class="stat-card"><span>STORAGE USED</span><strong id="storage-used">Checking…</strong><small id="storage-detail">Browser storage estimate</small></article>
       </section>
 
+      <section class="content-section" id="speech-model">
+        <div class="section-heading"><div><div class="eyebrow">OFFLINE AI MODEL</div><h2>Speech recognition</h2></div><span class="subtle-label">Stored on this device</span></div>
+        <div class="speech-model-card">
+          <div class="speech-model-copy"><strong>Whisper Tiny · Multilingual</strong><p>Download once to prepare for offline transcription. The model stays in local browser storage and is checksum-verified before it is saved.</p><small id="speech-model-status" role="status">Checking local model…</small></div>
+          <progress id="speech-model-progress" max="100" value="0" hidden></progress>
+          <div class="row-actions" id="speech-model-actions">
+            <button class="primary-button" id="download-speech-model" data-action="download-speech-model" type="button">Download model</button>
+            <button class="secondary-button" id="cancel-speech-model" data-action="cancel-speech-model" type="button" hidden>Cancel</button>
+            <button class="secondary-button" id="remove-speech-model" data-action="remove-speech-model" type="button" hidden>Remove model</button>
+          </div>
+        </div>
+      </section>
+
       <section class="content-section" id="library">
         <div class="section-heading"><div><div class="eyebrow">YOUR MEDIA</div><h2>Video library</h2></div><button class="secondary-button" id="library-import" type="button">＋ Add video</button></div>
         <div id="library-list" class="library-list"><div class="empty-state"><div class="empty-icon">▧</div><strong>Your library is ready</strong><p>Import a video to start your first ViralCut project.</p></div></div>
