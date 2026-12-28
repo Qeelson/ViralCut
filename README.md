@@ -141,3 +141,10 @@ Suggested clip titles are generated from transcript excerpts, preferring strong 
 
 
 Users can now set a per-project target of 1 to 30 clips and a duration range from 5 to 600 seconds before running transcript highlight analysis. Settings are saved locally with the processing job. The analyzer may return fewer clips when the transcript has insufficient distinct eligible passages.
+
+
+## Local video frame analysis
+
+A project can sample its source video locally without uploading the recording. The workspace uses the browser's native video decoder to seek across the recording and capture up to 24 evenly spaced frames. Each frame is downscaled to 160 × 90 pixels before analysis. ViralCut records average brightness, contrast, colorfulness, and a 64-cell luminance grid. Differences between consecutive grids produce a simple scene-change score, and the strongest sampled changes are surfaced in the project review panel.
+
+The source video remains in local browser storage. Only compact numeric descriptors and timestamps are stored in the processing job; sampled image bitmaps are not retained. Sampling requires a browser that can decode and seek the imported format and may take time on long or high-resolution videos. This stage does not yet detect faces, identify people or objects, track subjects, or choose a crop. Those capabilities belong to the next visual-analysis stages. Tests and device checks have not been run.
