@@ -140,10 +140,18 @@
       if (old.schemaVersion === 1 && old.source?.localMediaId && old.progress && typeof old.progress === "object") continue;
       const mediaId = old.mediaId || old.source?.id;
       const media = mediaId ? await get(STORE_MEDIA, mediaId) : null;
-      if (!media) { await remove(STORE_JOBS, old.id); continue; }
+      const legacySource = media || {
+        id: mediaId || "missing-" + old.id,
+        name: old.source?.name || "Source video unavailable",
+        size: Number.isInteger(old.source?.size) ? old.source.size : 0,
+        type: old.source?.type || "application/octet-stream",
+        durationSeconds: Number.isFinite(old.source?.durationSeconds) ? old.source.durationSeconds : null,
+        width: null,
+        height: null
+      };
       const migrated = window.ViralCutJobs.create({
         id: old.id,
-        source: media,
+        source: legacySource,
         goals: {
           clipCount: old.goals?.clipCount || 5,
           durationRangeSeconds: old.goals?.durationRangeSeconds || [30, 60],
@@ -153,6 +161,7 @@
       });
       migrated.createdAt = old.createdAt || migrated.createdAt;
       migrated.updatedAt = new Date().toISOString();
+      if (!media) migrated.execution.lastError = "Original source video is missing from this browser storage. Re-import the video before processing.";
       await put(STORE_JOBS, migrated);
     }
   }
