@@ -473,6 +473,7 @@
       const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer())))
         .map(value => value.toString(16).padStart(2, "0")).join("");
       if (digest !== model.sha256) throw new Error("Model SHA-256 verification failed. The file was discarded.");
+      if (controller.signal.aborted) throw new DOMException("Download cancelled.", "AbortError");
       await put(STORE_MODELS, { id: model.id, engine: model.engine, fileName: model.fileName,
         size: blob.size, sha256: digest, revision: model.revision, downloadedAt: new Date().toISOString(), blob });
       toast("Whisper Tiny is saved and verified on this device.");
