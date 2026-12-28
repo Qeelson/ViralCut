@@ -5,7 +5,7 @@
   const STORE_MEDIA = "media";
   const STORE_JOBS = "jobs";
   const $ = (id) => document.getElementById(id);
-  const state = { db: null, selectedMediaId: null, previewUrls: new Map(), toastTimer: null, workerChecks: new Map() };
+  const state = { db: null, selectedMediaId: null, previewUrls: new Map(), toastTimer: null, workerChecks: new Map(), mediaInspections: new Map() };
 
   function makeId() {
     return globalThis.crypto?.randomUUID?.() || "vc-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
@@ -176,9 +176,32 @@
     root.innerHTML = jobs.map(job => {
       const range = job.goals.durationRangeSeconds.join("–") + " sec";
       const check = state.workerChecks.get(job.id);
+      const inspection = state.mediaInspections.get(job.id);
       const status = check ? (check.ok ? "SOURCE READY IN LOCAL WORKER" : "WORKER CHECK FAILED") : "WORKER CHECK NOT RUN";
-      return '<article class="job-row"><div class="job-meta"><strong>' + safeText(job.source.name) + '</strong><small>' + job.goals.clipCount + ' clips · ' + range + ' · ' + safeText(job.goals.aspectRatio) + ' · Created ' + new Date(job.createdAt).toLocaleString() + '</small><span class="job-status' + (check?.ok ? ' saved' : '') + '">' + safeText(job.status.toUpperCase()) + ' · ' + status + '</span>' + (check?.message ? '<small>' + safeText(check.message) + '</small>' : '') + '</div><div class="row-actions"><button class="small-action" data-action="worker-check" data-id="' + job.id + '"' + (check?.running ? ' disabled' : '') + '>' + (check?.running ? 'Checking…' : 'Check local worker') + '</button><button class="small-action danger" data-action="delete-job" data-id="' + job.id + '">Delete project</button></div></article>';
+      const inspectionText = inspection ? (inspection.running ? inspection.message : inspection.error || (inspection.container.toUpperCase() + " · Audio track: " + (inspection.tracks.audio === null ? "unknown" : inspection.tracks.audio ? "detected" : "not detected"))) : "";
+      return '<article class="job-row"><div class="job-meta"><strong>' + safeText(job.source.name) + '</strong><small>' + job.goals.clipCount + ' clips · ' + range + ' · ' + safeText(job.goals.aspectRatio) + ' · Created ' + new Date(job.createdAt).toLocaleString() + '</small><span class="job-status' + (check?.ok ? ' saved' : '') + '">' + safeText(job.status.toUpperCase()) + ' · ' + status + '</span>' + (check?.message ? '<small>' + safeText(check.message) + '</small>' : '') + (inspectionText ? '<small>' + safeText(inspectionText) + '</small>' : '') + (inspection && !inspection.running && !inspection.error ? '<small>' + safeText(inspection.audioExtraction.reason) + '</small>' : '') + '</div><div class="row-actions"><button class="small-action" data-action="inspect-media" data-id="' + job.id + '"' + (inspection?.running ? ' disabled' : '') + '>' + (inspection?.running ? 'Inspecting…' : 'Inspect media') + '</button><button class="small-action" data-action="worker-check" data-id="' + job.id + '"' + (check?.running ? ' disabled' : '') + '>' + (check?.running ? 'Checking…' : 'Check local worker') + '</button><button class="small-action danger" data-action="delete-job" data-id="' + job.id + '">Delete project</button></div></article>';
     }).join("");
+  }
+  async function inspectJobMedia(id) {
+    const job = await get(STORE_JOBS, id);
+    if (!job) return toast("That project is no longer available.");
+    const media = await get(STORE_MEDIA, job.source.localMediaId);
+    if (!media?.blob) return toast("Original source video is missing from this device.");
+    if (!window.ViralCutWorkerClient) return toast("Local worker client did not load. Reload the workspace.");
+    state.mediaInspections.set(id, { running: true, message: "Starting local media inspection…" });
+    await renderJobs();
+    try {
+      const result = await window.ViralCutWorkerClient.inspectMedia(job, media.blob, progress => {
+        state.mediaInspections.set(id, { running: true, message: progress.stage + " · " + progress.percent + "%" });
+        renderJobs().catch(() => {});
+      });
+      state.mediaInspections.set(id, result);
+      toast("Local media inspection completed. Audio extraction is not connected yet.");
+    } catch (error) {
+      state.mediaInspections.set(id, { error: error.message || "Media inspection failed." });
+      toast(error.message || "Media inspection failed.");
+    }
+    await renderJobs();
   }
   async function checkJobInWorker(id) {
     const job = await get(STORE_JOBS, id);
@@ -219,6 +242,7 @@
     try {
       if (action === "project") openProjectDialog(id);
       if (action === "worker-check") await checkJobInWorker(id);
+      if (action === "inspect-media") await inspectJobMedia(id);
       if (action === "delete-media") {
         const jobs = await all(STORE_JOBS);
         if (jobs.some(job => job.mediaId === id)) return toast("Delete its projects before removing this source video.");
