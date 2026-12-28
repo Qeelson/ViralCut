@@ -22,6 +22,17 @@ jobs:
           test -s upstream-whisper/build-em/bin/libmain.wasm
           cp upstream-whisper/build-em/bin/libmain.js app/speech/runtime/
           cp upstream-whisper/build-em/bin/libmain.wasm app/speech/runtime/
+          cat > app/speech/runtime/runtime-manifest.json <<'EOF'
+          {
+            "engine": "whisper.cpp",
+            "upstreamVersion": "v1.9.6",
+            "emscriptenSdk": "7.0.5",
+            "target": "libmain",
+            "wasmSingleFile": false,
+            "modelFormat": "ggml",
+            "license": "MIT"
+          }
+          EOF
       - uses: actions/upload-artifact@v4
         with:
           name: viralcut-whisper-wasm
