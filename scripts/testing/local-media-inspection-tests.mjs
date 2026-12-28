@@ -143,3 +143,17 @@ assert.match(source, /audioDecoding/);
 assert.match(source, /AudioDecoder\.isConfigSupported/);
 assert.match(source, /UNSUPPORTED_CONTAINER/);
 console.log("PASS: unsupported container, codec, and WebCodecs capability diagnostics are present");
+
+
+// Extraction reports staged progress and the worker client exposes cancellation.
+assert.match(source, /Locating MP4 movie metadata/);
+assert.match(source, /Indexing MP4 audio samples/);
+assert.match(source, /Reading compressed audio samples/);
+const clientSource = await readFile(new URL("../../app/processing/worker-client.js", import.meta.url), "utf8");
+assert.match(clientSource, /task\.cancel =/);
+assert.match(clientSource, /CANCELLED:/);
+const appSource = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(appSource, /cancelJobAudioExtraction/);
+assert.match(appSource, /cancel-audio-extract/);
+assert.match(appSource, /No partial audio was saved/);
+console.log("PASS: audio extraction progress, cancellation, and no-partial-save safeguards are present");
