@@ -318,3 +318,18 @@ assert.match(refinedHighlights, /intersection \/ shorter > 0\.35/);
 assert.match(refinedHighlights, /review the original video and audio/);
 assert.match(refinedHighlights, /durationMs/);
 console.log("PASS: meaningful-moment detector scores complete thoughts, actionable cues, speech density, and overlap suppression");
+
+
+// Opening-hook detection guardrails.
+const hookAnalyzerSource = await readFile(new URL("../../app/highlight-analysis.js", import.meta.url), "utf8");
+assert.match(hookAnalyzerSource, /scoreOpeningHook/);
+assert.match(hookAnalyzerSource, /curiosity gap/);
+assert.match(hookAnalyzerSource, /counterintuitive opening/);
+assert.match(hookAnalyzerSource, /slow or generic introduction/);
+assert.match(hookAnalyzerSource, /hookCount/);
+const hookContractSource = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
+assert.match(hookContractSource, /Opening hook analysis metadata is invalid/);
+assert.match(hookContractSource, /Opening hook contains invalid timing or score metadata/);
+const hookUiSource = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(hookUiSource, /Review strong opening hooks/);
+console.log("PASS: opening hook scoring, timestamps, job validation, and separate review UI are present");
