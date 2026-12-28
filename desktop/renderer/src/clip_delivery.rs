@@ -426,6 +426,42 @@ mod export_tests {
     }
 }
 
+/// Platform-neutral notification description emitted when a render has
+/// produced clips that are ready for local review and export.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClipsReadyNotification {
+    /// Stable key lets Android/desktop adapters avoid duplicate alerts.
+    pub notification_id: String,
+    pub title: String,
+    pub body: String,
+    /// App-internal destination; the host maps this to native navigation.
+    pub destination: String,
+    pub ready_clip_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotificationBuildError { InvalidJobId, NoReadyClips }
+
+/// Build a local notification payload after the render job is confirmed
+/// complete. The caller is responsible for checking job completion and
+/// scheduling the native notification only when permission is granted.
+/// No notification is produced if all clips have already been delivered.
+pub fn build_clips_ready_notification(
+    manifest: &ClipDeliveryManifest,
+) -> Result<ClipsReadyNotification, NotificationBuildError> {
+    if !valid_identifier(&manifest.job_id) { return Err(NotificationBuildError::InvalidJobId); }
+    let ready_clip_count = manifest.ready_clips().count();
+    if ready_clip_count == 0 { return Err(NotificationBuildError::NoReadyClips); }
+    let noun = if ready_clip_count == 1 { "clip is" } else { "clips are" };
+    Ok(ClipsReadyNotification {
+        notification_id: format!("viralcut-clips-ready-{}", manifest.job_id),
+        title: "Your ViralCut clips are ready".into(),
+        body: format!("{ready_clip_count} {noun} ready to review and export."),
+        destination: format!("viralcut://jobs/{}/clips", manifest.job_id),
+        ready_clip_count,
+    })
+}
+
 /// Validate and normalize a user-selected local output directory.
 ///
 /// The native platform UI is responsible for presenting the folder picker and
@@ -688,5 +724,36 @@ mod output_directory_tests {
         assert!(validate_output_directory(&r.join("missing")).is_err());
         assert_eq!(fs::read(&file).unwrap(), b"keep");
         let _ = fs::remove_dir_all(r);
+    }
+}
+#[cfg(test)]
+mod clips_ready_notification_tests {
+    use super::*;
+    fn manifest_with_statuses(statuses: &[ClipDeliveryStatus]) -> ClipDeliveryManifest {
+        ClipDeliveryManifest::new("job-notify-01", statuses.iter().enumerate().map(|(index, status)| ClipDeliveryItem {
+            clip_id: format!("notify-{}", index), title: format!("Clip {index}"),
+            filename: format!("viralcut-notify-{index}.mp4"), artifact_reference: format!("artifact:{index}"),
+            duration_ms: 15_000, width: 1080, height: 1920, status: status.clone(),
+        }).collect()).unwrap()
+    }
+    #[test]
+    fn creates_stable_notification_for_ready_clips() {
+        let manifest = manifest_with_statuses(&[ClipDeliveryStatus::Ready, ClipDeliveryStatus::Ready, ClipDeliveryStatus::Delivered]);
+        let notification = build_clips_ready_notification(&manifest).unwrap();
+        assert_eq!(notification.notification_id, "viralcut-clips-ready-job-notify-01");
+        assert_eq!(notification.ready_clip_count, 2);
+        assert_eq!(notification.body, "2 clips are ready to review and export.");
+        assert_eq!(notification.destination, "viralcut://jobs/job-notify-01/clips");
+        assert_eq!(notification, build_clips_ready_notification(&manifest).unwrap());
+    }
+    #[test]
+    fn uses_singular_wording_for_one_ready_clip() {
+        let manifest = manifest_with_statuses(&[ClipDeliveryStatus::Ready]);
+        assert_eq!(build_clips_ready_notification(&manifest).unwrap().body, "1 clip is ready to review and export.");
+    }
+    #[test]
+    fn does_not_notify_when_every_clip_is_delivered() {
+        let manifest = manifest_with_statuses(&[ClipDeliveryStatus::Delivered]);
+        assert_eq!(build_clips_ready_notification(&manifest).unwrap_err(), NotificationBuildError::NoReadyClips);
     }
 }
