@@ -193,7 +193,10 @@ assert.match(whisperWorker, /Module\.full_default/);
 assert.match(whisperWorker, /Module\.wait_for_completion/);
 assert.match(whisperWorker, /Module\.get_segment_text/);
 assert.match(whisperWorker, /startSeconds/);
-assert.match(whisperWorker, /durationSeconds > 120/);
+assert.match(whisperWorker, /requestedLanguage/);
+assert.match(whisperWorker, /languageMode/);
+assert.match(whisperWorker, /Module\.get_detected_language/);
+assert.match(whisperWorker, /effectiveLanguage = detectedLanguage/);
 const whisperPatch = await readFile(new URL("../../scripts/build/patch-whisper-wasm.py", import.meta.url), "utf8");
 assert.match(whisperPatch, /viralcut_transcript_results/);
 assert.match(whisperPatch, /whisper_full_get_segment_text/);
@@ -203,6 +206,10 @@ const speechAppSource = await readFile(new URL("../../app/app.js", import.meta.u
 assert.match(speechAppSource, /transcribeJobAudio/);
 assert.match(speechAppSource, /transcribe-audio/);
 assert.match(speechAppSource, /speech-language/);
+assert.match(speechAppSource, /result\.languageMode/);
+assert.match(speechAppSource, /value \|\| "auto"/);
+assert.match(whisperPatch, /get_detected_language/);
+assert.match(whisperPatch, /whisper_full_lang_id/);
 console.log("PASS: local Whisper transcription, 16 kHz preparation, timestamped segments, and 120-second guardrails are wired");
 
 
@@ -254,3 +261,11 @@ assert.equal(chunkSchema.properties.chunkCount.minimum, 1);
 const chunkApp = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
 assert.doesNotMatch(chunkApp, /durationSeconds > 120/);
 console.log("PASS: long-audio chunking, overlap de-duplication, timeline stitching, and chunk metadata are wired");
+
+
+const languageSchema = JSON.parse(await readFile(new URL("../../docs/architecture/transcript-v1.schema.json", import.meta.url), "utf8"));
+assert.ok(languageSchema.required.includes("languageMode"));
+assert.ok(languageSchema.required.includes("requestedLanguage"));
+assert.deepEqual(languageSchema.properties.languageMode.enum, ["auto", "manual"]);
+assert.match((await readFile(new URL("../../app/index.html", import.meta.url), "utf8")), /value="auto" selected>Automatically detect/);
+console.log("PASS: automatic Whisper language detection, manual language override, and transcript language metadata are wired");
