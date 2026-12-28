@@ -72,6 +72,9 @@ jobs:
       - name: Audit final repository and release entry points
         run: python scripts/ci/validate_final_repository_audit.py
 
+      - name: Validate final maintainer handover
+        run: python scripts/ci/validate_maintainer_handover.py
+
       - name: Validate shared media fixtures
         run: python scripts/ci/validate_media_fixtures.py
 
