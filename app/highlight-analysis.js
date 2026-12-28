@@ -86,6 +86,60 @@
     const level = intensity >= 45 ? "strong" : intensity >= 20 ? "moderate" : "subtle";
     return { score: intensity, level, signals };
   }
+  const SIMILARITY_STOPWORDS = new Set(["the","and","that","this","with","from","have","has","had","was","were","are","you","your","for","but","not","they","them","their","then","than","when","what","where","which","who","how","why","because","into","about","there","here","just","like","some","would","could","should","will","can","our","out","all","one","two","its","it's","im","ive","we","i","a","an","to","of","in","on","at","is","it","be","as","or","if"]);
+  const FILLER_PATTERNS = [/\\buh+\\b/gi, /\\bum+\\b/gi, /\\byou know\\b/gi, /\\bi mean\\b/gi, /\\bsort of\\b/gi, /\\bkind of\\b/gi, /\\bbasically\\b/gi, /\\blike\\b/gi];
+  function similarityTokens(text) {
+    return String(text || "").toLowerCase().replace(/[^a-z0-9' ]/g, " ").split(/\\s+/)
+      .map(token => token.replace(/^'+|'+$/g, "")).filter(token => token.length > 2 && !SIMILARITY_STOPWORDS.has(token));
+  }
+  function tokenSimilarity(left, right) {
+    const a = new Set(left), b = new Set(right);
+    let intersection = 0;
+    for (const token of a) if (b.has(token)) intersection++;
+    const union = new Set([...a, ...b]).size;
+    const tokenJaccard = union ? intersection / union : 0;
+    const bigrams = tokens => {
+      const out = new Set();
+      for (let i = 0; i < tokens.length - 1; i++) out.add(tokens[i] + " " + tokens[i + 1]);
+      return out;
+    };
+    const aa = bigrams(left), bb = bigrams(right);
+    let shared = 0;
+    for (const phrase of aa) if (bb.has(phrase)) shared++;
+    const bigramUnion = new Set([...aa, ...bb]).size;
+    return { tokenJaccard, bigramJaccard: bigramUnion ? shared / bigramUnion : 0 };
+  }
+  function assessCandidateQuality(candidate) {
+    const words = String(candidate.text || "").toLowerCase().match(/[a-z0-9']+/g) || [];
+    const fillers = FILLER_PATTERNS.reduce((sum, pattern) => sum + (String(candidate.text || "").match(pattern) || []).length, 0);
+    const uniqueWordRatio = words.length ? new Set(words).size / words.length : 0;
+    const fillerRatio = words.length ? fillers / words.length : 0;
+    return { wordCount: words.length, fillerRatio: Number(fillerRatio.toFixed(3)), uniqueWordRatio: Number(uniqueWordRatio.toFixed(3)) };
+  }
+  function filterCandidateQuality(items) {
+    const ranked = items.slice().sort((a, b) => b.score - a.score || a.startMs - b.startMs);
+    const kept = [];
+    let duplicateRemovedCount = 0, lowValueRemovedCount = 0;
+    for (const candidate of ranked) {
+      const quality = assessCandidateQuality(candidate);
+      candidate.quality = quality;
+      const weakShortClip = quality.wordCount < 16 && candidate.hookScore < 40 &&
+        candidate.narrative.completeness < 25 && candidate.emotion.score < 20;
+      const fillerHeavy = quality.fillerRatio > 0.28 && quality.uniqueWordRatio < 0.62;
+      if (weakShortClip || fillerHeavy) { lowValueRemovedCount++; continue; }
+      const tokens = similarityTokens(candidate.text);
+      const duplicate = kept.some(existing => {
+        const other = similarityTokens(existing.text);
+        if (Math.min(tokens.length, other.length) < 8) return false;
+        const similarity = tokenSimilarity(tokens, other);
+        return similarity.tokenJaccard >= 0.78 ||
+          (similarity.tokenJaccard >= 0.56 && similarity.bigramJaccard >= 0.68);
+      });
+      if (duplicate) { duplicateRemovedCount++; continue; }
+      kept.push(candidate);
+    }
+    return { candidates: kept, duplicateRemovedCount, lowValueRemovedCount };
+  }
   function analyze(transcript, goals) {
     if (!transcript || transcript.schemaVersion !== 1 || !Array.isArray(transcript.segments) || !transcript.segments.length) {
       throw new Error("A valid timestamped transcript is required.");
@@ -164,10 +218,13 @@
       });
       lastStart = first.startMs;
     }
-    candidates.sort((a, b) => b.score - a.score || a.startMs - b.startMs);
+    const generatedCandidateCount = candidates.length;
+    const filtered = filterCandidateQuality(candidates);
+    const qualityCandidates = filtered.candidates;
+    qualityCandidates.sort((a, b) => b.score - a.score || a.startMs - b.startMs);
     const chosen = [];
     const requestedCount = Math.max(1, Math.min(30, Number(goals?.clipCount) || 5));
-    for (const candidate of candidates) {
+    for (const candidate of qualityCandidates) {
       const overlaps = chosen.some(item => {
         const intersection = Math.max(0, Math.min(item.endMs, candidate.endMs) - Math.max(item.startMs, candidate.startMs));
         const shorter = Math.min(item.endMs - item.startMs, candidate.endMs - candidate.startMs);
@@ -196,8 +253,10 @@
       rankingWeights: { transcriptSignals: 45, openingHook: 20, storyOrExplanation: 15, emotionalEngagement: 10, pacingAndCompleteness: 10 },
       generatedAt: new Date().toISOString(),
       transcriptLanguage: transcript.language,
-      candidateCount: candidates.length,
+      candidateCount: generatedCandidateCount,
       selectedCount: chosen.length,
+      qualityFilter: { evaluatedCount: generatedCandidateCount, keptCount: qualityCandidates.length,
+        duplicateRemovedCount: filtered.duplicateRemovedCount, lowValueRemovedCount: filtered.lowValueRemovedCount },
       candidates: chosen,
       hooks,
       hookCount: hooks.length,
