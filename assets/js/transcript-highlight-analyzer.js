@@ -77,7 +77,7 @@ function buildWindow(segments, startIndex, targetMs, durationMs) {
   if (!text) return null;
   return { startMs, endMs, segments: included, text };
 }
-function createCandidate(window, request, artifact, candidateNumber) {
+function createCandidate(window, request, candidateNumber) {
   const text = window.text;
   const words = wordsOf(text);
   const hook = scoreSignal(text, HOOK_PATTERNS, 0.05);
@@ -157,13 +157,12 @@ export function analyzeTranscriptHighlights({ request, transcriptArtifact } = {}
     request.targetClipDurationMs.max,
     Math.max(request.targetClipDurationMs.min, Math.min(30000, request.source.durationMs))
   );
-  const stepMs = Math.max(5000, Math.floor(targetMs / 2));
   const raw = [];
   for (let index = 0; index < segments.length; index++) {
     const window = buildWindow(segments, index, targetMs, request.source.durationMs);
     if (!window || window.endMs - window.startMs < request.targetClipDurationMs.min) continue;
     if (window.text.length < 24) continue;
-    const candidate = createCandidate(window, request, transcriptArtifact, raw.length + 1);
+    const candidate = createCandidate(window, request, raw.length + 1);
     if (raw.some(existing => existing.startMs === candidate.startMs && existing.endMs === candidate.endMs)) continue;
     raw.push(candidate);
     if (raw.length >= request.limits.maxCandidates * 8) break;
