@@ -4,7 +4,7 @@ Phase 14, Step 139
 
 ## Trigger and output
 
-The workflow `.github/workflows/release.yml` runs when a semantic-version tag such as `v0.1.0` is pushed, or when manually dispatched from a tag/ref. It validates the repository and release architecture before creating a source snapshot.
+The workflow `.github/workflows/release.yml` runs when a semantic-version tag such as `v0.1.0` is pushed, or when manually dispatched with a semantic-version tag selected as the workflow ref. It validates the repository and release architecture before creating a source snapshot.
 
 The workflow creates a **draft GitHub Release**, not a public release. A maintainer must review the draft and publish it deliberately.
 
