@@ -94,7 +94,7 @@ async function transcribe(message) {
   const count = Module.get_segment_count(whisperInstance);
   if (!Number.isInteger(count) || count < 0) throw new Error("Whisper returned an invalid transcript segment count.");
   const audioDurationSeconds = pcm.length / 16000;
-  const sourceStartMs = Number.isSafeInteger(message.sourceStartMs) && message.sourceStartMs >= 0 ? message.sourceStartMs : 0;
+  if (!Number.isSafeInteger(message.sourceStartMs) || message.sourceStartMs < 0) throw new Error("The source-video audio offset is invalid.");\n  const sourceStartMs = message.sourceStartMs;
   const segments = [];
   let previousStartMs = -1;
   for (let i = 0; i < count; i++) {
