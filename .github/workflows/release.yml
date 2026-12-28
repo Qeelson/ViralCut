@@ -77,6 +77,18 @@ jobs:
           Path("release-metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
           PY
 
+      - name: Verify release archive, checksum, and metadata
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          SOURCE_COMMIT: ${{ github.sha }}
+        run: |
+          python scripts/release/verify_release_artifacts.py \
+            --archive "release-output/ViralCut-${RELEASE_TAG}-source.tar.gz" \
+            --checksum "release-output/ViralCut-${RELEASE_TAG}-source.tar.gz.sha256" \
+            --metadata "release-output/release-metadata.json" \
+            --tag "${RELEASE_TAG}" \
+            --commit "${SOURCE_COMMIT}"
+
       - name: Create draft GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
