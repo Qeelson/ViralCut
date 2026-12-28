@@ -398,12 +398,15 @@
         throw new Error("Whisper returned a transcript with an unsupported timing format.");
       }
       let previousStartMs = -1;
-      for (const segment of result.segments) {
+      for (let segmentIndex = 0; segmentIndex < result.segments.length; segmentIndex++) {
+        const segment = result.segments[segmentIndex];
         if (!Number.isSafeInteger(segment.startMs) || !Number.isSafeInteger(segment.endMs) ||
             !Number.isSafeInteger(segment.sourceStartMs) || !Number.isSafeInteger(segment.sourceEndMs) ||
-            segment.startMs < 0 || segment.endMs < segment.startMs ||
-            segment.startMs < previousStartMs || segment.sourceStartMs !== result.sourceStartMs + segment.startMs ||
-            segment.sourceEndMs !== result.sourceStartMs + segment.endMs || typeof segment.text !== "string" || !segment.text.trim()) {
+            segment.startMs < 0 || segment.endMs < segment.startMs || segment.endMs > result.durationMs + 500 ||
+            segment.startMs < previousStartMs || segment.index !== segmentIndex ||
+            segment.sourceStartMs !== result.sourceStartMs + segment.startMs ||
+            segment.sourceEndMs !== result.sourceStartMs + segment.endMs ||
+            typeof segment.text !== "string" || !segment.text.trim()) {
           throw new Error("Whisper returned an invalid or out-of-order transcript segment. The result was not saved.");
         }
         previousStartMs = segment.startMs;
