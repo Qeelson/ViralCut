@@ -14,8 +14,16 @@ import java.util.concurrent.atomic.AtomicBoolean
  * All persisted references are opaque IDs; this class never accepts arbitrary paths or URLs.
  */
 interface AndroidTranscriptionAudioSource {
+    /** Confirm the source fingerprint and every referenced chunk still match the extraction plan. */
+    fun validateSourceFingerprint(sourceFingerprint: String, orderedAudioReferences: List<String>): Boolean
+
     /** Resolve one previously extracted local audio artifact as 16 kHz mono float32 PCM. */
     fun readPcm16kMonoFloat(opaqueReference: String): FloatArray
+}
+
+interface AndroidVerifiedModelResolver {
+    /** Resolve from the host's trusted installed-model inventory, not values copied from a job payload. */
+    fun resolveVerifiedModel(modelId: String, version: String, expectedSha256: String): VerifiedModelFile
 }
 
 interface AndroidTranscriptArtifactStore {
@@ -34,6 +42,7 @@ class AndroidLocalTranscriptionHost(
     context: Context,
     private val audioSource: AndroidTranscriptionAudioSource,
     private val transcriptStore: AndroidTranscriptArtifactStore,
+    private val modelResolver: AndroidVerifiedModelResolver,
     private val runtime: AndroidWhisperRuntime = AndroidWhisperRuntime()
 ) {
     private data class ActiveJob(
@@ -52,7 +61,6 @@ class AndroidLocalTranscriptionHost(
 
     private val appContext = context.applicationContext
     private val jobs = AndroidTranscriptionJobStore(appContext)
-    private val models = AndroidManagedModelStore(appContext)
     private val active = ConcurrentHashMap<String, ActiveJob>()
 
     fun recoverInterruptedJobs() {
@@ -83,18 +91,12 @@ class AndroidLocalTranscriptionHost(
             val modelId = modelJson.getString("modelId")
             val modelVersion = modelJson.getString("version")
             val modelSha256 = modelJson.getString("sha256")
-            val modelRecord = ManagedModelRecord(
-                modelId = modelId,
-                version = modelVersion,
-                storageReference = modelJson.getString("storageReference"),
-                fileSizeBytes = modelJson.getLong("fileSizeBytes"),
-                sha256 = modelSha256,
-                checksumVerified = true,
-                state = "available"
-            )
             val chunkJson = payload.getJSONArray("chunks")
             val chunks = parseChunks(chunkJson)
             check(chunks.isNotEmpty()) { "Job has no audio chunks." }
+            check(audioSource.validateSourceFingerprint(
+                sourceFingerprint, chunks.map { it.audioReference }
+            )) { "Source media or extracted audio chunk plan no longer matches this job." }
             check(!state.cancellationRequested.get()) { "Cancellation requested before model loading." }
 
             val coordinator = AndroidTranscriptionResumeCoordinator(
@@ -109,7 +111,11 @@ class AndroidLocalTranscriptionHost(
             )
             state.coordinator = coordinator
 
-            val verifiedModel = models.resolveVerifiedModel(modelRecord)
+            val verifiedModel = modelResolver.resolveVerifiedModel(modelId, modelVersion, modelSha256)
+            check(verifiedModel.modelId == modelId && verifiedModel.version == modelVersion &&
+                verifiedModel.sha256.equals(modelSha256, ignoreCase = true)) {
+                "Trusted model inventory returned a different model version or checksum."
+            }
             runtime.loadModel(modelId, modelVersion, verifiedModel)
             loadedModel = modelId to modelVersion
             state.modelId = modelId
