@@ -48,6 +48,7 @@
           !Number.isInteger(visual.sampleWidth) || visual.sampleWidth !== 160 ||
           !Number.isInteger(visual.sampleHeight) || visual.sampleHeight !== 90 ||
           !Array.isArray(visual.frames) || visual.frames.length !== visual.frameCount ||
+          !["available", "unsupported", "error"].includes(visual.faceDetectionStatus) ||
           !Array.isArray(visual.strongestSceneChanges) || visual.strongestSceneChanges.length > 8 ||
           typeof visual.generatedAt !== "string" || Number.isNaN(Date.parse(visual.generatedAt))) {
         errors.push("Local video frame analysis metadata is invalid.");
@@ -56,7 +57,10 @@
           if (!Number.isSafeInteger(frame.timestampMs) || frame.timestampMs < 0 || frame.timestampMs > visual.durationMs ||
               !["brightness", "contrast", "colorfulness", "sceneChangeScore"].every(key => Number.isFinite(frame[key]) && frame[key] >= 0) ||
               !Array.isArray(frame.lumaGrid) || frame.lumaGrid.length !== 64 ||
-              frame.lumaGrid.some(value => !Number.isInteger(value) || value < 0 || value > 255)) {
+              frame.lumaGrid.some(value => !Number.isInteger(value) || value < 0 || value > 255) ||
+              !Array.isArray(frame.faces) || frame.faces.some(face => ![face.x, face.y, face.width, face.height].every(Number.isFinite) || face.x < 0 || face.y < 0 || face.width <= 0 || face.height <= 0 || face.x + face.width > 1.001 || face.y + face.height > 1.001) ||
+              !["available", "unsupported", "error"].includes(frame.faceDetectionStatus) ||
+              !Array.isArray(frame.salientRegions) || frame.salientRegions.length > 5 || frame.salientRegions.some(region => ![region.x, region.y, region.width, region.height, region.score].every(Number.isFinite) || region.x < 0 || region.y < 0 || region.width <= 0 || region.height <= 0 || region.score < 0 || region.score > 100)) {
             errors.push("Local video frame sample is invalid.");
             break;
           }
