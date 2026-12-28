@@ -15,7 +15,7 @@ The workspace can:
 
 ## Scope and limitations
 
-**The current pipeline extracts and validates compressed MP4 audio samples. It does not decode them into PCM, WAV, or a transcription-ready stream.** The output is a concatenation of MP4 audio access units, not a standalone playable audio file. Codec configuration extraction and decoding are separate next steps.
+**The current pipeline extracts and validates compressed MP4 audio samples, decodes supported AAC streams through WebCodecs, and stores decoded Float32 PCM locally.** The compressed output remains a concatenation of MP4 audio access units, not a standalone playable audio file. The PCM output is raw interleaved Float32 samples with sample rate and channel metadata; WAV packaging is a separate next step.
 
 The initial extraction path supports MP4/MOV-family sources with readable sample tables. It caps movie metadata at 32 MiB, sample indexing at one million samples, each validated sample at 64 MiB, and extracted compressed payload at 256 MiB. Validation reads the payload in 1 MiB slices to avoid loading the full audio payload into a second in-memory buffer. WebM/AVI/transport-stream audio extraction is not implemented. Unsupported or malformed layouts fail with an explicit message.
 
@@ -36,4 +36,9 @@ The MP4 audio index now inspects the first `mp4a` sample entry's version-0 `esds
 
 ## Local AAC decoding
 
-The worker configures WebCodecs `AudioDecoder` from the parsed AudioSpecificConfig and feeds each extracted MP4 AAC access unit as an `EncodedAudioChunk`, using per-sample MP4 decode durations to assign monotonically increasing microsecond timestamps. It checks decoder availability and configuration, bounds the payload and sample index, reports progress, closes each output AudioData promptly, and records decoded frame count, sample rate, channels, and duration. This step verifies actual decode output but deliberately closes decoded AudioData rather than retaining PCM; PCM/WAV conversion is the next implementation step. Browser and AAC profile support varies.
+The worker configures WebCodecs `AudioDecoder` from the parsed AudioSpecificConfig and feeds each extracted MP4 AAC access unit as an `EncodedAudioChunk`, using per-sample MP4 decode durations to assign monotonically increasing microsecond timestamps. It checks decoder availability and configuration, bounds the payload and sample index, reports progress, closes each output AudioData promptly, and records decoded frame count, sample rate, channels, and duration. The worker copies each decoded AudioData block into interleaved Float32 PCM, closes the AudioData promptly, and stores the resulting raw PCM Blob with sample rate, channel count, frame count, byte length, and duration metadata. It rejects streams that change sample rate/channel count mid-decode and caps accumulated PCM at 256 MiB to prevent unbounded memory use. This is raw PCM, not WAV; the current whole-result accumulation is not suitable for long recordings that exceed the cap. PCM chunk streaming and WAV packaging remain separate work. Browser and AAC profile support varies.
+
+
+## Float32 PCM conversion
+
+The AAC decode action now copies each WebCodecs output block using the explicit `f32` interleaved sample format. It accumulates the blocks into a local Blob with MIME type `application/x-viralcut-pcm;format=float32;interleaved`, and persists it in the same IndexedDB media record as the source and compressed audio. Metadata records sample rate, channels, frame count, byte length, duration, and conversion time. The current implementation enforces a 256 MiB PCM cap and reports a clear error rather than allowing unbounded accumulation. The output is raw PCM and cannot be played as a WAV file without a container/header; WAV output is a later step. Browser WebCodecs support and actual AAC profile behavior still require device verification.
