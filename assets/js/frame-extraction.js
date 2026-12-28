@@ -1,4 +1,5 @@
 // ViralCut on-demand video frame extraction contract, Phase 4 Step 30.
+import { createVideoDecodePolicy } from "./video-decoding-optimization.js";
 // Defines bounded timestamp-based frame requests. It does not decode or write image files.
 export const FRAME_EXTRACTION_VERSION = 1;
 export const FRAME_OUTPUT_FORMATS = Object.freeze(["jpeg", "png", "webp"]);
@@ -23,6 +24,7 @@ export function createFrameExtractionRequest({ jobId, requestId, sourceReference
     return { frameRequestId: "frame-" + index, timestampMs };
   }).sort((a, b) => a.timestampMs - b.timestampMs);
   if (new Set(normalized.map(item => item.timestampMs)).size !== normalized.length) throw new RangeError("Frame timestamps must be unique within a batch.");
+  const decodePolicy = createVideoDecodePolicy({ sourceWidth: videoIndexReport.width, sourceHeight: videoIndexReport.height, outputWidth: maxWidth, outputHeight: maxHeight });
   return Object.freeze({
     contractVersion: FRAME_EXTRACTION_VERSION,
     jobId,
@@ -33,6 +35,7 @@ export function createFrameExtractionRequest({ jobId, requestId, sourceReference
     frames: Object.freeze(normalized.map(item => Object.freeze(item))),
     output: Object.freeze({ format: outputFormat, maxWidth, maxHeight, quality, preserveAspectRatio: true, applyDisplayRotation: true, preserveColorMetadata: true }),
     seek: Object.freeze({ startAtPrecedingRandomAccessPoint: true, decodeForwardToTarget: true, chooseClosestPresentationTimestamp: true, toleranceMs: timestampToleranceMs }),
+    decodePolicy,
     execution: Object.freeze({ localOnly: true, networkRequired: false, realtimePlaybackRequired: false, decodeEntireVideo: false, maxFramesPerBatch: 500 })
   });
 }
