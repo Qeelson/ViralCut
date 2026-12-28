@@ -2,18 +2,19 @@
 
 ViralCut is planned as a local-first, cross-platform AI video clipping application. Its goal is to turn long videos into useful short clips on the user's own device, with shared job semantics across Android, Windows, macOS, and Linux.
 
-**Current status: development and architecture stage. The current GitHub Pages entry is a Device Lab, not the finished AI clipping application. Native Android and desktop packages are not yet built or available.**
+**Current status: early application development. The repository root remains the Device Lab. A first browser workspace is now available under [`/app/`](app/), with local video storage and project setup. The AI processing engine and native Android/desktop packages are not yet built.**
 
 ## What exists today
 
-- A GitHub Pages Device Lab at the repository's configured Pages URL.
+- The existing GitHub Pages Device Lab at the repository root, retained for diagnostics.
+- An initial browser workspace at [`app/`](app/) with a responsive application shell, local video library, and saved clipping-project settings.
 - Browser capability checks for WebGPU, WebGL 2, WebCodecs, MediaRecorder, and device hints.
 - Local video selection, preview, and basic browser decode/seek checks.
 - A browser-based local speech benchmark that uses Whisper Tiny after a model download. Its current audio capture path requires the video to play through in the foreground.
 - Architecture specifications for the shared processing job, cross-platform adapters, local storage, resource policy, background lifecycle, and release distribution.
 - Test fixtures, contract tests, compatibility matrices, repository validators, and release workflow configuration.
 
-These diagnostics are not proof that a device can process long videos reliably. They do not provide the complete AI highlight-to-export workflow.
+The first workspace stores source videos and project settings in browser IndexedDB. It does not yet analyze, edit, render, or export clips. These diagnostics and the initial workspace are not proof that a device can process long videos reliably.
 
 ## Product principles
 
@@ -49,6 +50,7 @@ The Pixel 6 Pro is one intended Android test device, not the minimum supported d
 
 ## Repository guide
 
+- app/: first browser workspace entry point, styles, and local library/project persistence.
 - docs/architecture/: application structure, job format, build environments, and platform contracts.
 - docs/testing/: cross-platform test plans and evidence requirements.
 - docs/release/: distribution architecture, installation guidance, integrity, provenance, and release readiness.
@@ -61,7 +63,7 @@ The Pixel 6 Pro is one intended Android test device, not the minimum supported d
 
 ## Development and checks
 
-The repository is being migrated incrementally. The native Tauri/Rust and frontend workspace scaffolds are not yet present, so there is no complete native application build command at this stage.
+The repository is being migrated incrementally. The browser workspace is an initial UI and local-persistence slice, not a complete processing application. Native Tauri/Rust hosts and local media workers are not yet present, so there is no complete native application build command at this stage.
 
 Useful checks when working from a local clone:
 
@@ -75,7 +77,7 @@ Media fixture commands and FFmpeg-dependent tests are documented in [cross-platf
 
 ## Browser edition
 
-Open the GitHub Pages URL configured in the repository's Pages settings. The current root page is the Device Lab. Keep the browser foregrounded and the device awake while running browser tests. A browser tab may be suspended when backgrounded or when the screen locks.
+Open the GitHub Pages URL configured in the repository's Pages settings. The root page remains the Device Lab; open the [`ViralCut workspace`](app/) for the initial application interface. Keep the browser foregrounded and the device awake while using browser diagnostics. A browser tab may be suspended when backgrounded or when the screen locks. The workspace saves files in browser storage, but it does not yet run AI processing or background jobs.
 
 See the [installation guide](docs/release/installation-guide.md) and [first-run troubleshooting](docs/release/first-run-troubleshooting.md).
 
