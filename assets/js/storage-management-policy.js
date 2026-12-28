@@ -86,3 +86,18 @@ export function classifyStorageCleanupCandidate(candidate = {}) {
       "Protected or unverified data; do not automatically delete it."
   });
 }
+
+export function validateStorageManagementPolicy(policy) {
+  const reasons = [];
+  if (!record(policy) || policy.policyVersion !== STORAGE_MANAGEMENT_POLICY_VERSION) reasons.push("Unsupported storage management policy.");
+  if (!["preflight_required", "ready", "insufficient"].includes(policy?.status)) reasons.push("Storage admission status is invalid.");
+  if (typeof policy?.allowNewRender !== "boolean" ||
+      policy?.allowNewRender !== (policy?.status === "ready")) reasons.push("Storage admission does not match the measured budget.");
+  if (policy?.preserveSourceMedia !== true || policy?.preserveCompletedExports !== true ||
+      policy?.preserveJobHistoryAndCheckpoints !== true || policy?.preserveDownloadedModelsInUse !== true ||
+      policy?.cleanupRequiresExplicitUserAction !== true) reasons.push("Storage protection guarantees are missing.");
+  if (policy?.requireIncrementalWrites !== true || policy?.deleteTemporaryArtifactsOnlyAfterVerifiedCommit !== true ||
+      policy?.maxTemporaryArtifacts !== 2) reasons.push("Storage write and temporary-artifact limits are invalid.");
+  if (![policy?.estimatedRequiredBytes, policy?.safetyReserveBytes].every(nonNegative)) reasons.push("Storage budget values are invalid.");
+  return Object.freeze({ valid: reasons.length === 0, reasons: Object.freeze(reasons) });
+}
