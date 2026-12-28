@@ -39,3 +39,13 @@ assert.equal(completed.result.audioExtraction.available, false);
 assert.match(completed.result.audioExtraction.reason, /demuxer/);
 assert.equal(messages.filter(message => message.type === "progress").length, 3);
 console.log("PASS: local MP4 signature, audio track handler, and extraction limitation inspection");
+
+
+// Guardrails for compressed MP4 sample payload extraction.
+assert.match(source, /async function extractMp4AudioPayload/);
+assert.match(source, /inspectMp4AudioIndex\(moov, true\)/);
+assert.match(source, /sample\.offset \+ sample\.size > blob\.size/);
+assert.match(source, /268435456/);
+assert.match(source, /new Blob\(parts, \{ type: "application\/octet-stream" \}\)/);
+assert.match(source, /audio-sample-extract/);
+console.log("PASS: local compressed-audio extraction safeguards are present");
