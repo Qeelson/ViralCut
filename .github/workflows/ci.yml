@@ -69,6 +69,9 @@ jobs:
       - name: Validate final release readiness gates
         run: python scripts/ci/validate_release_readiness.py
 
+      - name: Audit final repository and release entry points
+        run: python scripts/ci/validate_final_repository_audit.py
+
       - name: Validate shared media fixtures
         run: python scripts/ci/validate_media_fixtures.py
 
