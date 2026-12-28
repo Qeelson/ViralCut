@@ -1,7 +1,7 @@
 // ViralCut quantized local model loader, Phase 5 Step 36.
 // Runtime-agnostic loader: model bytes are read from a local artifact store and
 // passed to an explicitly compatible on-device inference adapter.
-export const QUANTIZED_MODEL_LOADER_VERSION = 1;
+export const QUANTIZED_MODEL_LOADER_VERSION = 2;\nimport { planModelMemory } from "./model-memory-policy.js";
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const isText = value => typeof value === "string" && value.trim().length > 0;
 const positiveInt = value => Number.isSafeInteger(value) && value > 0;
@@ -36,7 +36,7 @@ export function validateQuantizedModelCompatibility(model, runtimeCapabilities, 
     reasons.push("Estimated model peak memory exceeds the available loading budget.");
   }
   if (resourceBudget.allowModelLoading === false) reasons.push("Current device policy has disabled model loading.");
-  return Object.freeze({ compatible: reasons.length === 0, reasons: [...new Set(reasons)] });
+  return Object.freeze({ compatible: reasons.length === 0, reasons: [...new Set(reasons)], memoryPlan });
 }
 
 export async function loadQuantizedModel({
@@ -89,7 +89,7 @@ export async function loadQuantizedModel({
       modelId: model.id,
       modelVersion: model.version,
       quantization: model.quantization,
-      estimatedPeakMemoryBytes: model.estimatedPeakMemoryBytes,
+      estimatedPeakMemoryBytes: model.estimatedPeakMemoryBytes,\n      memoryPlan: compatibility.memoryPlan,
       loaded: true,
       localOnly: true,
       runtimeHandle,
