@@ -105,3 +105,20 @@ export function validateTranscriptionResult(result, request) {
   }
   return Object.freeze({ valid: reasons.length === 0, reasons: [...new Set(reasons)], warnings: [...new Set(warnings)] });
 }
+
+
+// Optional model-bound helper. Keeps the existing request API stable while binding it
+// to a checksum-verified registry entry before native inference.
+import { validateModelManifest } from "./transcription-models.js";
+
+export function createModelBoundTranscriptionRequest({ modelManifest, ...requestOptions } = {}) {
+  const validation = validateModelManifest(modelManifest);
+  if (!validation.valid) throw new TypeError("A verified model manifest is required: " + validation.reasons.join(" "));
+  if (!modelManifest.tasks.includes(requestOptions.task || "transcribe")) throw new RangeError("The selected model does not support this transcription task.");
+  if (requestOptions.language && requestOptions.language !== "auto" && !modelManifest.languages.includes(requestOptions.language)) throw new RangeError("The selected model does not declare support for the requested language.");
+  const request = createTranscriptionRequest({ ...requestOptions, modelId: modelManifest.modelId, modelVersion: modelManifest.version });
+  return Object.freeze({
+    ...request,
+    model: Object.freeze({ ...request.model, backend: modelManifest.backend, format: modelManifest.format, quantization: modelManifest.quantization, sha256: modelManifest.sha256, sampleRateHz: modelManifest.sampleRateHz, weightsLicense: modelManifest.weightsLicense, runtimeLicense: modelManifest.runtimeLicense })
+  });
+}
