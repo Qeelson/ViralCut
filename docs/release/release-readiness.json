@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "product": "ViralCut",
+  "phase": 14,
+  "step": 145,
+  "policy": {
+    "productionReleaseRequiresAllApplicableGates": true,
+    "neverInferSupportFromStaticChecks": true,
+    "sourceMediaRemainsLocal": true,
+    "cloudVideoProcessing": false,
+    "paidProcessingApis": false,
+    "pagesDeploymentIndependent": true
+  },
+  "gateGroups": [
+    {
+      "id": "source-and-version",
+      "requiredFor": [
+        "source-snapshot"
+      ],
+      "checks": [
+        "tag-points-to-reviewed-main-commit",
+        "semantic-version-tag-valid",
+        "matching-dated-changelog-entry-is-nonempty",
+        "source-commit-and-toolchain-metadata-recorded"
+      ]
+    },
+    {
+      "id": "build-and-platform",
+      "requiredFor": [
+        "android-native",
+        "windows-native",
+        "macos-native",
+        "linux-native"
+      ],
+      "checks": [
+        "native-host-and-pinned-toolchain-build-cleanly",
+        "install-launch-upgrade-and-uninstall-tested",
+        "supported-os-and-cpu-matrix-evidenced",
+        "platform-specific-background-lifecycle-tested"
+      ]
+    },
+    {
+      "id": "media-pipeline",
+      "requiredFor": [
+        "android-native",
+        "windows-native",
+        "macos-native",
+        "linux-native"
+      ],
+      "checks": [
+        "local-import-and-video-decode-tested",
+        "audio-extraction-and-transcription-tested",
+        "highlight-selection-and-reframing-tested",
+        "rendered-clip-reopens-and-decodes",
+        "pause-cancel-and-checkpoint-recovery-tested",
+        "low-memory-storage-and-thermal-behavior-reviewed"
+      ]
+    },
+    {
+      "id": "security-and-integrity",
+      "requiredFor": [
+        "source-snapshot",
+        "android-native",
+        "windows-native",
+        "macos-native",
+        "linux-native"
+      ],
+      "checks": [
+        "dependency-and-secret-review-complete",
+        "artifact-checksum-verified",
+        "build-provenance-verified",
+        "platform-signing-or-notarization-complete-where-required",
+        "permissions-and-local-privacy-disclosures-reviewed"
+      ]
+    },
+    {
+      "id": "release-operations",
+      "requiredFor": [
+        "source-snapshot",
+        "android-native",
+        "windows-native",
+        "macos-native",
+        "linux-native"
+      ],
+      "checks": [
+        "release-notes-and-known-limitations-reviewed",
+        "rollback-and-recovery-guidance-published",
+        "artifact-installation-instructions-verified",
+        "human-maintainer-approval-recorded"
+      ]
+    }
+  ],
+  "channels": [
+    {
+      "id": "source-snapshot",
+      "status": "conditional-draft-only",
+      "releaseArtifact": "git-source-archive",
+      "blockers": [
+        "matching-dated-changelog-entry",
+        "tagged-commit-review",
+        "human-draft-release-review"
+      ],
+      "notes": [
+        "Not an installable application.",
+        "Draft GitHub Release only until a maintainer publishes it."
+      ]
+    },
+    {
+      "id": "android-browser",
+      "status": "existing-limited-channel",
+      "releaseArtifact": "github-pages",
+      "blockers": [
+        "real-device-performance-certification",
+        "browser-lifecycle-limitations-remain"
+      ],
+      "notes": [
+        "Foreground best effort only.",
+        "No guaranteed screen-off processing."
+      ]
+    },
+    {
+      "id": "desktop-browser",
+      "status": "existing-limited-channel",
+      "releaseArtifact": "github-pages",
+      "blockers": [
+        "browser-and-os-matrix-certification",
+        "browser-lifecycle-limitations-remain"
+      ],
+      "notes": [
+        "Foreground best effort only.",
+        "No native desktop background worker."
+      ]
+    },
+    {
+      "id": "android-native",
+      "status": "blocked-not-built",
+      "releaseArtifact": null,
+      "blockers": [
+        "native-app-scaffold",
+        "foreground-service-integration",
+        "signed-apk-build",
+        "physical-device-certification"
+      ]
+    },
+    {
+      "id": "windows-native",
+      "status": "blocked-not-built",
+      "releaseArtifact": null,
+      "blockers": [
+        "native-host",
+        "signed-installer-build",
+        "windows-end-to-end-certification"
+      ]
+    },
+    {
+      "id": "macos-native",
+      "status": "blocked-not-built",
+      "releaseArtifact": null,
+      "blockers": [
+        "native-host",
+        "signed-notarized-app-build",
+        "macos-end-to-end-certification"
+      ]
+    },
+    {
+      "id": "linux-native",
+      "status": "blocked-not-built",
+      "releaseArtifact": null,
+      "blockers": [
+        "native-host",
+        "linux-package-build",
+        "linux-end-to-end-certification"
+      ]
+    }
+  ],
+  "overallStatus": "no-native-platform-production-release-ready",
+  "lastReviewed": "2026-12-28"
+}
