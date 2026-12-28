@@ -412,6 +412,7 @@
       download.disabled = true;
       download.textContent = "Downloading…";
       removeButton.hidden = true;
+      $("cancel-speech-model").hidden = false;
     } else if (saved?.blob) {
       status.textContent = "Ready on this device · " + bytes(saved.size) + " · SHA-256 verified";
       progress.value = 100;
@@ -419,12 +420,14 @@
       download.disabled = true;
       download.textContent = "Model downloaded";
       removeButton.hidden = false;
+      $("cancel-speech-model").hidden = true;
     } else {
       status.textContent = "Not downloaded · " + bytes(model.sizeBytes) + " required";
       progress.hidden = true;
       download.disabled = false;
       download.textContent = "Download model";
       removeButton.hidden = true;
+      $("cancel-speech-model").hidden = true;
     }
   }
   async function downloadSpeechModel() {
