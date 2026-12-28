@@ -76,11 +76,11 @@ Sources:
 
 The dedicated Whisper worker now accepts a locally stored Float32 PCM Blob, validates its byte count and audio metadata, mixes multi-channel audio to mono, and resamples it to Whisper's 16 kHz input rate. It calls the pinned WebAssembly binding's full_default inference function, waits for its background inference thread to finish, then reads actual transcript text and segment timestamps through ViralCut's small Emscripten binding extension. Transcript results are returned to the workspace and persisted alongside the source media in IndexedDB.
 
-The initial browser transcription path is deliberately limited to audio up to 120 seconds per request, matching the upstream browser example's documented limit. Longer recordings are rejected with an explicit message until segmented transcription is implemented. The language selector offers English, Hausa, Yoruba, Igbo, French, Arabic, Spanish, Portuguese, and Swahili. The browser runtime uses the greedy decoding strategy provided by the upstream example. It reports stage-level progress; the current upstream binding does not expose fine-grained inference progress or cooperative cancellation while its native worker thread is running.
+The upstream browser example uses a bounded audio buffer. ViralCut now applies that constraint per chunk and handles longer recordings through sequential local chunking. The language selector offers English, Hausa, Yoruba, Igbo, French, Arabic, Spanish, Portuguese, and Swahili. The browser runtime uses the greedy decoding strategy provided by the upstream example. It reports stage-level progress; the current upstream binding does not expose fine-grained inference progress or cooperative cancellation while its native worker thread is running.
 
 The Pages and manual runtime workflows apply scripts/build/patch-whisper-wasm.py to the pinned upstream v1.9.6 Emscripten binding before compiling. This adds result accessors for segment count, text, and 10 ms timestamp units. It does not upload audio or transcript data to a server. Tests and device checks have not been run.
 
-Upstream browser documentation describes the WASM SIMD requirement and a 120-second maximum audio duration for its example. These are browser constraints, not a guarantee that every device can process a full two-minute recording within available memory or thermal limits.
+Upstream browser documentation describes the WASM SIMD requirement and a 120-second maximum audio buffer for its example. ViralCut's smaller 110-second chunks remain subject to device memory, processing-time, and thermal limits.
 
 Sources:
 - https://github.com/ggml-org/whisper.cpp/tree/master/examples/whisper.wasm
@@ -89,7 +89,7 @@ Sources:
 
 ## Timestamped transcript contract
 
-Step 13 standardizes transcript results as schema version 1 in `docs/architecture/transcript-v1.schema.json`. Whisper's segment offsets are expressed in 10 ms ticks by the upstream API and are normalized to integer milliseconds. Each segment stores local-audio `startMs`/`endMs` and source-video `sourceStartMs`/`sourceEndMs`; the transcript declares a millisecond timebase and source-video timeline origin. The current one-shot audio path starts at source offset zero. The source offset is explicit so later segmented transcription can place each chunk on the original video timeline without rewriting the transcript format.
+Step 13 standardizes transcript results as schema version 1 in `docs/architecture/transcript-v1.schema.json`. Whisper's segment offsets are expressed in 10 ms ticks by the upstream API and are normalized to integer milliseconds. Each segment stores local-audio `startMs`/`endMs` and source-video `sourceStartMs`/`sourceEndMs`; the transcript declares a millisecond timebase and source-video timeline origin. The current audio path starts at source offset zero. Chunk-relative times are shifted onto the full recording timeline, and the source offset keeps those times aligned with the original video.
 
 The worker rejects negative, malformed, out-of-order, or out-of-range timestamps. The app validates the returned transcript structure again before saving it to IndexedDB. The project view displays each segment with a millisecond-resolution source timestamp, rather than presenting only one untimed paragraph. Existing earlier transcript records remain readable through the plain-text fallback. These timestamps are Whisper segment boundaries, not word-level alignment. Tests and device checks have not been run.
 
