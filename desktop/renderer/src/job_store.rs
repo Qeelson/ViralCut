@@ -248,6 +248,20 @@ impl DesktopRenderJobStore {
         })
     }
 
+    /// Cancel a job that has not started, or one already paused at a safe boundary.
+    /// Running jobs must use the coordinator's checkpointed cancellation path.
+    pub fn cancel_queued_or_paused(&self, job_id: &str, now_ms: u64) -> Result<(), StoreError> {
+        validate_job_id(job_id)?;
+        let _guard = self.lock.lock().map_err(|_| StoreError::InvalidState("Job store lock poisoned."))?;
+        let mut record = self.read_record(&self.record_path(job_id))?;
+        if !matches!(record.status, DesktopJobStatus::Queued | DesktopJobStatus::Paused) {
+            return Err(StoreError::InvalidState("Only a queued or paused job can be cancelled directly."));
+        }
+        record.status = DesktopJobStatus::Cancelled;
+        record.updated_at_ms = now_ms.max(record.updated_at_ms);
+        self.write_record(&record)
+    }
+
     /// Mark a claimed job failed after resume validation or rendering fails.
     pub fn mark_failed(&self, job_id: &str, now_ms: u64) -> Result<(), StoreError> {
         validate_job_id(job_id)?;
@@ -540,4 +554,19 @@ mod tests {
         assert_eq!(store.get("render-job-03").unwrap().status, DesktopJobStatus::Paused);
         let _ = fs::remove_dir_all(root);
     }
+    #[test]
+    fn cancels_queued_and_paused_jobs_but_not_running_jobs() {
+        let root = temp_root();
+        let store = DesktopRenderJobStore::open(&root).unwrap();
+        store.enqueue("cancel-job-01", "source-v1", "plan-v1", 1).unwrap();
+        store.cancel_queued_or_paused("cancel-job-01", 2).unwrap();
+        assert_eq!(store.get("cancel-job-01").unwrap().status, DesktopJobStatus::Cancelled);
+
+        store.enqueue("cancel-job-02", "source-v1", "plan-v1", 3).unwrap();
+        store.claim("cancel-job-02", 4).unwrap();
+        assert!(store.cancel_queued_or_paused("cancel-job-02", 5).is_err());
+        assert_eq!(store.get("cancel-job-02").unwrap().status, DesktopJobStatus::Running);
+        let _ = fs::remove_dir_all(root);
+    }
+
 }
