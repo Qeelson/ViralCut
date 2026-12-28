@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const DB_NAME = "viralc ut-workspace".replace(" ", "");
+  const DB_NAME = "viralcut-workspace";
   const DB_VERSION = 1;
   const STORE_MEDIA = "media";
   const STORE_JOBS = "jobs";
