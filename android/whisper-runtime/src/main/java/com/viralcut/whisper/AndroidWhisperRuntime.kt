@@ -53,6 +53,8 @@ class AndroidWhisperRuntime(
         val handle = handles[key] ?: error("The requested model version is not loaded.")
         val cancelFlag = cancelled[key] ?: error("Runtime cancellation state is unavailable.")
         check(!cancelFlag.get()) { "Transcription was cancelled." }
+        // A completed cancellation applies to one chunk/job only. Allow the next job to reuse this loaded model.
+        cancelFlag.set(false)
 
         val raw = WhisperNative.nativeTranscribe(
             handle, pcm16kMonoFloat, language, translateToEnglish, maxThreads
@@ -74,7 +76,7 @@ class AndroidWhisperRuntime(
     fun requestAbort(modelId: String, version: String) {
         val key = key(modelId, version)
         cancelled[key]?.set(true)
-        handles[key]?.let(WhisperNative::nativeAbort)
+        handles[key]?.let { handle -> WhisperNative.nativeAbort(handle) }
     }
 
     @Synchronized
