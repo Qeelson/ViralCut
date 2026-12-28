@@ -397,29 +397,31 @@ fn decode_record(contents: &str) -> Result<DesktopJobRecord, StoreError> {
             return Err(StoreError::CorruptRecord("Duplicate job record field."));
         }
     }
-    let get = |key: &'static str| fields.get(key).copied().ok_or(StoreError::CorruptRecord("Missing job record field."));
-    let parse_u64 = |key: &'static str| -> Result<u64, StoreError> {
-        get(key)?.parse().map_err(|_| StoreError::CorruptRecord("Invalid numeric job field."))
-    };
-    let job_id = hex_decode(get("job_id")?)?;
-    let source_fingerprint = hex_decode(get("source_fingerprint")?)?;
-    let render_plan_fingerprint = hex_decode(get("plan_fingerprint")?)?;
+    fn required<'a>(fields: &'a BTreeMap<&'a str, &'a str>, key: &str) -> Result<&'a str, StoreError> {
+        fields.get(key).copied().ok_or(StoreError::CorruptRecord("Missing job record field."))
+    }
+    fn number(fields: &BTreeMap<&str, &str>, key: &str) -> Result<u64, StoreError> {
+        required(fields, key)?.parse().map_err(|_| StoreError::CorruptRecord("Invalid numeric job field."))
+    }
+    let job_id = hex_decode(required(&fields, "job_id")?)?;
+    let source_fingerprint = hex_decode(required(&fields, "source_fingerprint")?)?;
+    let render_plan_fingerprint = hex_decode(required(&fields, "plan_fingerprint")?)?;
     validate_job_id(&job_id)?;
     validate_fingerprint(&source_fingerprint)?;
     validate_fingerprint(&render_plan_fingerprint)?;
     let checkpoint = if fields.contains_key("checkpoint_stage") {
-        let stage = hex_decode(get("checkpoint_stage")?)?;
+        let stage = hex_decode(required(&fields, "checkpoint_stage")?)?;
         let cp = DesktopJobCheckpoint {
             stage,
-            completed_units: parse_u64("checkpoint_completed")?,
-            total_units: parse_u64("checkpoint_total")?,
-            updated_at_ms: parse_u64("checkpoint_updated")?,
-            committed_output_references: decode_refs(get("checkpoint_refs")?)?,
+            completed_units: number(&fields, "checkpoint_completed")?,
+            total_units: number(&fields, "checkpoint_total")?,
+            updated_at_ms: number(&fields, "checkpoint_updated")?,
+            committed_output_references: decode_refs(required(&fields, "checkpoint_refs")?)?,
         };
         validate_checkpoint(&cp)?;
         Some(cp)
     } else { None };
-    let output_artifact_references = decode_refs(get("output_refs")?)?;
+    let output_artifact_references = decode_refs(required(&fields, "output_refs")?)?;
     if output_artifact_references.iter().any(|v| !valid_artifact_reference(v)) {
         return Err(StoreError::CorruptRecord("Unsafe output reference."));
     }
@@ -427,10 +429,10 @@ fn decode_record(contents: &str) -> Result<DesktopJobRecord, StoreError> {
         job_id,
         source_fingerprint,
         render_plan_fingerprint,
-        status: DesktopJobStatus::parse(get("status")?)?,
-        attempt: parse_u64("attempt")?,
-        created_at_ms: parse_u64("created_at_ms")?,
-        updated_at_ms: parse_u64("updated_at_ms")?,
+        status: DesktopJobStatus::parse(required(&fields, "status")?)?,
+        attempt: number(&fields, "attempt")?,
+        created_at_ms: number(&fields, "created_at_ms")?,
+        updated_at_ms: number(&fields, "updated_at_ms")?,
         checkpoint,
         output_artifact_references,
     })
