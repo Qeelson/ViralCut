@@ -61,7 +61,11 @@
     if (job.analysis?.highlights != null) {
       const h = job.analysis.highlights;
       if (h.schemaVersion !== 1 || h.method !== "transcript-heuristics-v1" || !Array.isArray(h.candidates) || h.selectedCount !== h.candidates.length || !Number.isInteger(h.candidateCount) || h.candidateCount < h.selectedCount) errors.push("Highlight analysis metadata is invalid.");
-      else for (const c of h.candidates) {
+      else if (!Array.isArray(h.hooks) || h.hookCount !== h.hooks.length || h.hooks.length > 10) errors.push("Opening hook analysis metadata is invalid.");
+      else for (const hook of h.hooks) {
+        if (!Number.isSafeInteger(hook.startMs) || !Number.isSafeInteger(hook.endMs) || hook.endMs <= hook.startMs || !Number.isSafeInteger(hook.sourceStartMs) || !Number.isSafeInteger(hook.sourceEndMs) || hook.sourceEndMs <= hook.sourceStartMs || hook.sourceEndMs - hook.sourceStartMs !== hook.endMs - hook.startMs || typeof hook.text !== "string" || !hook.text.trim() || !Number.isInteger(hook.score) || hook.score < 0 || hook.score > 100 || !Array.isArray(hook.reasons)) { errors.push("Opening hook contains invalid timing or score metadata."); break; }
+      }
+      if (Array.isArray(h.candidates)) for (const c of h.candidates) {
         if (!Number.isSafeInteger(c.startMs) || !Number.isSafeInteger(c.endMs) || c.endMs <= c.startMs || !Number.isSafeInteger(c.sourceStartMs) || !Number.isSafeInteger(c.sourceEndMs) || c.sourceStartMs !== (job.analysis.transcription?.sourceStartMs || 0) + c.startMs || c.sourceEndMs !== (job.analysis.transcription?.sourceStartMs || 0) + c.endMs || typeof c.text !== "string" || !c.text.trim() || typeof c.title !== "string" || !Number.isFinite(c.score) || c.score < 0 || c.score > 100 || !Array.isArray(c.reasons)) { errors.push("Highlight analysis contains an invalid candidate."); break; }
       }
     }
