@@ -167,16 +167,19 @@
     if (expectedBytes !== blob.size) throw new Error("The sum of indexed audio sample sizes does not equal the saved payload length.");
     if (metadata.durationSeconds != null && (!Number.isFinite(metadata.durationSeconds) || metadata.durationSeconds <= 0)) throw new Error("Audio duration metadata is invalid.");
     if (metadata.timescale != null && (!Number.isSafeInteger(metadata.timescale) || metadata.timescale <= 0)) throw new Error("Audio timescale metadata is invalid.");
+    const crcTable = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let value = n;
+      for (let bit = 0; bit < 8; bit++) value = (value >>> 1) ^ (0xedb88320 & -(value & 1));
+      crcTable[n] = value >>> 0;
+    }
     let crc = 0xffffffff, bytesRead = 0;
     const chunkBytes = 1024 * 1024;
     while (bytesRead < blob.size) {
       const end = Math.min(blob.size, bytesRead + chunkBytes);
       const data = new Uint8Array(await blob.slice(bytesRead, end).arrayBuffer());
       if (data.byteLength !== end - bytesRead) throw new Error("Audio payload validation encountered an incomplete read.");
-      for (let i = 0; i < data.length; i++) {
-        crc ^= data[i];
-        for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
-      }
+      for (let i = 0; i < data.length; i++) crc = (crc >>> 8) ^ crcTable[(crc ^ data[i]) & 255];
       bytesRead = end;
       send({ type: "progress", requestId, percent: Math.min(95, Math.round(bytesRead / blob.size * 95)), stage: "Checking extracted audio bytes " + bytesRead + " of " + blob.size });
     }
