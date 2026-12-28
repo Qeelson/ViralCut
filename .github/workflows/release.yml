@@ -38,6 +38,7 @@ jobs:
               raise SystemExit(f"Invalid release tag: {tag}")
           subprocess.run(["python", "scripts/ci/validate_repository.py"], check=True)
           subprocess.run(["python", "scripts/ci/validate_release_architecture.py"], check=True)
+          subprocess.run(["python", "scripts/ci/validate_release_security.py"], check=True)
           PY
 
       - name: Create source archive and provenance
