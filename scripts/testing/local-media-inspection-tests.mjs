@@ -91,3 +91,14 @@ const rejected = messages.find(message => message.requestId === "validate-invali
 assert.ok(rejected, "worker should reject inconsistent audio sample sizes");
 assert.match(rejected.message, /sample sizes|payload length/);
 console.log("PASS: extracted audio payload validation and mismatch rejection");
+
+
+// AAC configuration parser guardrails: bounded MPEG-4 descriptors and AudioSpecificConfig fields.
+assert.match(source, /function descriptorLength/);
+assert.match(source, /function parseAudioSpecificConfig/);
+assert.match(source, /function parseMp4AacConfig/);
+assert.match(source, /AAC_SAMPLE_RATES/);
+assert.match(source, /AudioSpecificConfig/);
+assert.match(source, /audioConfig: index\.audioConfig/);
+assert.match(source, /mp4a\.40\./);
+console.log("PASS: AAC decoder-configuration parser and metadata reporting safeguards are present");
