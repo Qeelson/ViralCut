@@ -26,8 +26,12 @@ class AndroidWhisperRuntime(
 
     /** Load a verified model file from the app-private managed model store. */
     @Synchronized
-    fun loadModel(modelId: String, version: String, verifiedModelFile: File): Boolean {
+    fun loadModel(modelId: String, version: String, verifiedModel: VerifiedModelFile): Boolean {
         require(modelId.isNotBlank() && version.isNotBlank())
+        require(verifiedModel.modelId == modelId && verifiedModel.version == version) {
+            "Verified model identity does not match the requested model version."
+        }
+        val verifiedModelFile = verifiedModel.file
         require(verifiedModelFile.isFile && verifiedModelFile.canRead()) {
             "Verified local model file is unavailable."
         }
