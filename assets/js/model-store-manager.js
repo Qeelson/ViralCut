@@ -18,8 +18,10 @@ export function validateStoredModelRecord(record) {
   if (!sha256(record.sha256)) reasons.push("Installed checksum is invalid.");
   if (!isText(record.storageReference)) reasons.push("Managed local storage reference is missing.");
   if (!["available", "in_use", "removal_pending", "missing", "corrupt", "unsupported"].includes(record.state)) reasons.push("Stored model state is invalid.");
-  if (record.availableLocally !== true) reasons.push("Model is not confirmed locally available.");
-  if (record.checksumVerified !== true) reasons.push("Model checksum has not been verified.");
+  if (["available", "in_use", "removal_pending", "unsupported"].includes(record.state) && record.availableLocally !== true) reasons.push("This model state requires a locally available file.");
+  if (record.state === "missing" && record.availableLocally !== false) reasons.push("A missing model must not be marked locally available.");
+  if (["available", "in_use", "removal_pending", "unsupported"].includes(record.state) && record.checksumVerified !== true) reasons.push("This model state requires a verified checksum.");
+  if (record.state === "corrupt" && record.checksumVerified !== false) reasons.push("A corrupt model must not be marked checksum-verified.");
   if (!isText(record.weightsLicense) || !isText(record.runtimeLicense)) reasons.push("Model and runtime licences must both be recorded.");
   if (record.installedAt != null && !Number.isFinite(Date.parse(record.installedAt))) reasons.push("Installation timestamp is invalid.");
   if (record.lastUsedAt != null && !Number.isFinite(Date.parse(record.lastUsedAt))) reasons.push("Last-used timestamp is invalid.");
@@ -104,10 +106,6 @@ export function planModelRemoval({ inventory, modelId, version, activeLeases = [
   if (leases.count > 0 || record.state === "in_use") {
     return Object.freeze({ allowed: false, deferred: true, reason: "Model is currently in use by one or more processing jobs.", activeJobs: leases.count });
   }
-  const activeVersions = checked.models.filter(item => item.modelId === modelId && (item.state === "available" || item.state === "in_use"));
-  if (activeVersions.length === 1 && checked.models.some(item => item.modelId === modelId && item.version !== version && item.state === "unsupported")) {
-    return Object.freeze({ allowed: false, deferred: false, reason: "Removing this version would leave no supported active version.", activeJobs: 0 });
-  }
   return Object.freeze({
     allowed: true,
     deferred: false,
@@ -166,13 +164,16 @@ export async function removeManagedModel({ adapter, inventory, modelId, version,
   const plan = planModelRemoval({ inventory, modelId, version, activeLeases });
   if (!plan.allowed) return Object.freeze({ state: plan.deferred ? "in_use" : "blocked", plan });
   if (userConfirmed !== true) throw new Error("Explicit confirmation is required to remove an installed model.");
-  if (!isRecord(adapter) || typeof adapter.removeExactVersion !== "function" || typeof adapter.refreshInventory !== "function") {
+  if (!isRecord(adapter) || typeof adapter.removeExactVersion !== "function" || typeof adapter.listInventory !== "function") {
     throw new TypeError("A native model-store removal adapter is required.");
   }
   const result = await adapter.removeExactVersion({ plan });
   const check = validateModelRemovalResult(result, plan);
   if (!check.valid) throw new Error("Model removal could not be verified: " + check.reasons.join(" "));
-  const refreshed = await listManagedModels(adapter);
+  const refreshedInventory = await adapter.listInventory();
+  const refreshedCheck = validateModelStoreInventory(refreshedInventory);
+  if (!refreshedCheck.valid) throw new Error("Updated model-store inventory is invalid: " + refreshedCheck.reasons.join(" "));
+  const refreshed = { inventory: refreshedInventory, summary: summarizeModelStore(refreshedInventory) };
   if (refreshed.inventory.models.some(item => item.modelId === modelId && item.version === version && item.availableLocally === true)) {
     throw new Error("The model store still reports the removed version as installed.");
   }
