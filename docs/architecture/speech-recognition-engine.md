@@ -70,3 +70,18 @@ Sources:
 - [whisper.cpp v1.9.6 release](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.9.6)
 - [upstream WebAssembly build instructions](https://github.com/ggml-org/whisper.cpp/tree/master/examples/whisper.wasm)
 - [upstream model initialization and cleanup bindings](https://github.com/ggml-org/whisper.cpp/blob/master/examples/whisper.wasm/emscripten.cpp)
+
+
+## Local speech-to-text processing
+
+The dedicated Whisper worker now accepts a locally stored Float32 PCM Blob, validates its byte count and audio metadata, mixes multi-channel audio to mono, and resamples it to Whisper's 16 kHz input rate. It calls the pinned WebAssembly binding's full_default inference function, waits for its background inference thread to finish, then reads actual transcript text and segment timestamps through ViralCut's small Emscripten binding extension. Transcript results are returned to the workspace and persisted alongside the source media in IndexedDB.
+
+The initial browser transcription path is deliberately limited to audio up to 120 seconds per request, matching the upstream browser example's documented limit. Longer recordings are rejected with an explicit message until segmented transcription is implemented. The language selector offers English, Hausa, Yoruba, Igbo, French, Arabic, Spanish, Portuguese, and Swahili. The browser runtime uses the greedy decoding strategy provided by the upstream example. It reports stage-level progress; the current upstream binding does not expose fine-grained inference progress or cooperative cancellation while its native worker thread is running.
+
+The Pages and manual runtime workflows apply scripts/build/patch-whisper-wasm.py to the pinned upstream v1.9.6 Emscripten binding before compiling. This adds result accessors for segment count, text, and 10 ms timestamp units. It does not upload audio or transcript data to a server. Tests and device checks have not been run.
+
+Upstream browser documentation describes the WASM SIMD requirement and a 120-second maximum audio duration for its example. These are browser constraints, not a guarantee that every device can process a full two-minute recording within available memory or thermal limits.
+
+Sources:
+- https://github.com/ggml-org/whisper.cpp/tree/master/examples/whisper.wasm
+- https://github.com/ggml-org/whisper.cpp/blob/master/examples/whisper.wasm/emscripten.cpp
