@@ -337,8 +337,10 @@
     state.videoFrameAnalyses.set(id, { running: true, message: "Opening source video locally…" });
     await renderJobs();
     try {
+      const metadataReady = waitForVideoEvent(video, "loadedmetadata", 30000);
       video.src = url;
-      await waitForVideoEvent(video, "loadedmetadata", 30000);
+      await metadataReady;
+      await waitForVideoEvent(video, "loadeddata", 30000);
       const duration = Number(video.duration);
       if (!Number.isFinite(duration) || duration <= 0 || !video.videoWidth || !video.videoHeight) {
         throw new Error("The browser did not provide usable video dimensions and duration.");
