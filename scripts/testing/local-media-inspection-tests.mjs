@@ -184,3 +184,23 @@ assert.match(speechApp, /cancel-speech-model/);
 assert.match(speechApp, /downloadSpeechModel/);
 assert.match(speechApp, /removeSpeechModel/);
 console.log("PASS: pinned Whisper model download, SHA-256 verification, cancellation, and IndexedDB storage guardrails are present");
+
+
+// Local Whisper transcription integration guardrails (source assertions only).
+const whisperWorker = await readFile(new URL("../../app/speech/whisper-runtime-worker.js", import.meta.url), "utf8");
+assert.match(whisperWorker, /function resampleToWhisperInput/);
+assert.match(whisperWorker, /Module\\.full_default/);
+assert.match(whisperWorker, /Module\\.wait_for_completion/);
+assert.match(whisperWorker, /Module\\.get_segment_text/);
+assert.match(whisperWorker, /startSeconds/);
+assert.match(whisperWorker, /durationSeconds > 120/);
+const whisperPatch = await readFile(new URL("../../scripts/build/patch-whisper-wasm.py", import.meta.url), "utf8");
+assert.match(whisperPatch, /viralcut_transcript_results/);
+assert.match(whisperPatch, /whisper_full_get_segment_text/);
+assert.match(whisperPatch, /whisper_full_get_segment_t0/);
+assert.match(whisperPatch, /whisper_full_get_segment_t1/);
+const speechAppSource = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(speechAppSource, /transcribeJobAudio/);
+assert.match(speechAppSource, /transcribe-audio/);
+assert.match(speechAppSource, /speech-language/);
+console.log("PASS: local Whisper transcription, 16 kHz preparation, timestamped segments, and 120-second guardrails are wired");
