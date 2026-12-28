@@ -15,19 +15,20 @@ The initial browser workspace is available under `/app/`. The repository root `i
 
 ## Versioned project record
 
-Each prepared project currently stores:
+Each prepared project now uses the shared version 1 contract in [`processing-job-v1.schema.json`](processing-job-v1.schema.json), implemented in [`app/job-contract.js`](../../app/job-contract.js). It stores:
 
-- `schemaVersion`: project record version.
-- `product`: `ViralCut`.
-- `mediaId`: local IndexedDB media record identifier.
-- `source`: original filename, size, MIME type, and available duration.
+- `schemaVersion`: version `1`.
+- `id`: stable job identifier.
+- `source.localMediaId`: local IndexedDB media record identifier, never a remote URL.
+- `source`: filename, byte size, MIME type, and available media metadata.
 - `goals`: clip count, duration range in seconds, aspect ratio, and caption preference.
-- `status`: `prepared`.
-- `progress`: zero until a real processing worker exists.
-- `engine`: explicit `not-connected` status and explanation.
+- `status`: `draft` until a worker accepts it.
+- `progress`: percentage and current stage.
+- `execution`: worker state, platform, worker identifier, and safe error field.
+- `outputs`: initially empty, populated only by a future rendering worker.
 - `createdAt` and `updatedAt`: ISO timestamps.
 
-This is the first UI persistence contract, not yet the final cross-platform processing-job contract. The shared job schema and platform adapters must be reconciled before native workers consume these records.
+The shared schema defines platform-neutral fields and an explicit lifecycle. `app/job-contract.js` validates new records and restricts status transitions. Existing first-slice project records are migrated forward without deleting records whose source video is missing. The native platform adapters still need to implement this same contract.
 
 ## Storage and privacy
 
