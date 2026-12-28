@@ -5,7 +5,7 @@
   const STORE_MEDIA = "media";
   const STORE_JOBS = "jobs";
   const $ = (id) => document.getElementById(id);
-  const state = { db: null, selectedMediaId: null, previewUrls: new Map(), toastTimer: null, workerChecks: new Map(), mediaInspections: new Map(), audioSampleExtractions: new Map(), audioSampleValidations: new Map(), audioDecodings: new Map() };
+  const state = { db: null, selectedMediaId: null, previewUrls: new Map(), toastTimer: null, workerChecks: new Map(), mediaInspections: new Map(), audioSampleExtractions: new Map(), audioSampleValidations: new Map(), audioDecodings: new Map(), wavExports: new Map() };
 
   function makeId() {
     return globalThis.crypto?.randomUUID?.() || "vc-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
@@ -181,13 +181,16 @@
       const extraction = state.audioSampleExtractions.get(job.id);
       const validation = state.audioSampleValidations.get(job.id) || mediaByJob.get(job.id)?.audioSamples?.validation;
       const decoding = state.audioDecodings.get(job.id) || mediaByJob.get(job.id)?.audioSamples?.decodeResult;
+      const audioSamples = mediaByJob.get(job.id)?.audioSamples;
+      const wavExport = state.wavExports.get(job.id);
+      const wavStatus = wavExport?.running ? wavExport.message : wavExport?.error || (audioSamples?.wavMetadata ? ('WAV ready · ' + bytes(audioSamples.wavMetadata.wavBytes) + ' · IEEE Float32') : audioSamples?.pcmMetadata ? ('Float32 PCM ready · ' + bytes(audioSamples.pcmMetadata.bytes) + ' · ' + audioSamples.pcmMetadata.sampleRate + ' Hz') : '');
       const status = check ? (check.ok ? "SOURCE READY IN LOCAL WORKER" : "WORKER CHECK FAILED") : "WORKER CHECK NOT RUN";
       const audioIndex = inspection?.tracks?.audioIndex;
       const config = audioIndex?.audioConfig;
       const configText = config?.available ? (" · " + config.objectTypeName + " · " + config.sampleRate.toLocaleString() + " Hz" + (config.channels ? " · " + config.channels + " ch" : "") + (config.codec ? " · " + config.codec : "")) : (config?.reason ? " · AAC config unavailable: " + config.reason : "");
       const indexText = audioIndex?.available ? (" · " + audioIndex.codec + " · " + audioIndex.sampleCount.toLocaleString() + " compressed samples indexed" + configText) : "";
       const inspectionText = inspection ? (inspection.running ? inspection.message : inspection.error || (inspection.container.toUpperCase() + " · Audio track: " + (inspection.tracks.audio === null ? "unknown" : inspection.tracks.audio ? "detected" : "not detected") + indexText)) : "";
-      return '<article class="job-row"><div class="job-meta"><strong>' + safeText(job.source.name) + '</strong><small>' + job.goals.clipCount + ' clips · ' + range + ' · ' + safeText(job.goals.aspectRatio) + ' · Created ' + new Date(job.createdAt).toLocaleString() + '</small><span class="job-status' + (check?.ok ? ' saved' : '') + '">' + safeText(job.status.toUpperCase()) + ' · ' + status + '</span>' + (check?.message ? '<small>' + safeText(check.message) + '</small>' : '') + (inspectionText ? '<small>' + safeText(inspectionText) + '</small>' : '') + (inspection && !inspection.running && !inspection.error ? '<small>' + safeText(inspection.audioExtraction.reason) + '</small>' : '') + (extraction ? '<small>' + safeText(extraction.running ? extraction.message : extraction.error || (extraction.codec + ' · ' + extraction.sampleCount.toLocaleString() + ' samples read · ' + bytes(extraction.encodedBytes) + ' stored locally')) + '</small>' : '') + (validation ? '<small>' + safeText(validation.running ? validation.message : validation.error || ('Audio data validated · CRC-32 ' + validation.checksum)) + '</small>' : '') + (decoding ? '<small>' + safeText(decoding.running ? decoding.message : decoding.error || ('AAC decoded · ' + decoding.outputFrames.toLocaleString() + ' frames · ' + decoding.sampleRate + ' Hz · ' + decoding.channels + ' channels; Float32 PCM saved locally')) + '</small>' : '') + '</div><div class="row-actions"><button class="small-action" data-action="decode-audio" data-id="' + job.id + '"' + (decoding?.running ? ' disabled' : '') + '>' + (decoding?.running ? 'Decoding…' : decoding?.decoded ? 'Decode again' : 'Decode AAC to PCM') + '</button><button class="small-action" data-action="validate-audio" data-id="' + job.id + '"' + (validation?.running ? ' disabled' : '') + '>' + (validation?.running ? 'Validating…' : validation?.valid ? 'Validate again' : 'Validate extracted audio') + '</button><button class="small-action" data-action="extract-audio" data-id="' + job.id + '"' + (extraction?.running ? ' disabled' : '') + '>' + (extraction?.running ? 'Extracting…' : 'Extract audio samples') + '</button><button class="small-action" data-action="inspect-media" data-id="' + job.id + '"' + (inspection?.running ? ' disabled' : '') + '>' + (inspection?.running ? 'Inspecting…' : 'Inspect media') + '</button><button class="small-action" data-action="worker-check" data-id="' + job.id + '"' + (check?.running ? ' disabled' : '') + '>' + (check?.running ? 'Checking…' : 'Check local worker') + '</button><button class="small-action danger" data-action="delete-job" data-id="' + job.id + '">Delete project</button></div></article>';
+      return '<article class="job-row"><div class="job-meta"><strong>' + safeText(job.source.name) + '</strong><small>' + job.goals.clipCount + ' clips · ' + range + ' · ' + safeText(job.goals.aspectRatio) + ' · Created ' + new Date(job.createdAt).toLocaleString() + '</small><span class="job-status' + (check?.ok ? ' saved' : '') + '">' + safeText(job.status.toUpperCase()) + ' · ' + status + '</span>' + (check?.message ? '<small>' + safeText(check.message) + '</small>' : '') + (inspectionText ? '<small>' + safeText(inspectionText) + '</small>' : '') + (inspection && !inspection.running && !inspection.error ? '<small>' + safeText(inspection.audioExtraction.reason) + '</small>' : '') + (extraction ? '<small>' + safeText(extraction.running ? extraction.message : extraction.error || (extraction.codec + ' · ' + extraction.sampleCount.toLocaleString() + ' samples read · ' + bytes(extraction.encodedBytes) + ' stored locally')) + '</small>' : '') + (validation ? '<small>' + safeText(validation.running ? validation.message : validation.error || ('Audio data validated · CRC-32 ' + validation.checksum)) + '</small>' : '') + (decoding ? '<small>' + safeText(decoding.running ? decoding.message : decoding.error || ('AAC decoded · ' + decoding.outputFrames.toLocaleString() + ' frames · ' + decoding.sampleRate + ' Hz · ' + decoding.channels + ' channels; Float32 PCM saved locally')) + '</small>' : '') + (wavStatus ? '<small>' + safeText(wavStatus) + '</small>' : '') + '</div><div class="row-actions">(audioSamples?.pcmBlob instanceof Blob ? '<button class="small-action" data-action="create-wav" data-id="' + job.id + '"' + (wavExport?.running ? ' disabled' : '') + '>' + (wavExport?.running ? 'Creating WAV…' : audioSamples?.wavBlob ? 'Rebuild WAV' : 'Create WAV') + '</button>' : '') + (audioSamples?.wavBlob instanceof Blob ? '<button class="small-action" data-action="download-wav" data-id="' + job.id + '">Download WAV</button>' : '') + '<button class="small-action" data-action="decode-audio" data-id="' + job.id + '"' + (decoding?.running ? ' disabled' : '') + '>' + (decoding?.running ? 'Decoding…' : decoding?.decoded ? 'Decode again' : 'Decode AAC to PCM') + '</button><button class="small-action" data-action="validate-audio" data-id="' + job.id + '"' + (validation?.running ? ' disabled' : '') + '>' + (validation?.running ? 'Validating…' : validation?.valid ? 'Validate again' : 'Validate extracted audio') + '</button><button class="small-action" data-action="extract-audio" data-id="' + job.id + '"' + (extraction?.running ? ' disabled' : '') + '>' + (extraction?.running ? 'Extracting…' : 'Extract audio samples') + '</button><button class="small-action" data-action="inspect-media" data-id="' + job.id + '"' + (inspection?.running ? ' disabled' : '') + '>' + (inspection?.running ? 'Inspecting…' : 'Inspect media') + '</button><button class="small-action" data-action="worker-check" data-id="' + job.id + '"' + (check?.running ? ' disabled' : '') + '>' + (check?.running ? 'Checking…' : 'Check local worker') + '</button><button class="small-action danger" data-action="delete-job" data-id="' + job.id + '">Delete project</button></div></article>';
     }).join("");
   }
   async function inspectJobMedia(id) {
@@ -270,6 +273,51 @@
     await renderJobs();
   }
 
+  async function createJobWav(id) {
+    const job = await get(STORE_JOBS, id);
+    if (!job) return toast("That project is no longer available.");
+    const media = await get(STORE_MEDIA, job.source.localMediaId);
+    const saved = media?.audioSamples;
+    if (!(saved?.pcmBlob instanceof Blob) || !saved.pcmMetadata) return toast("Convert AAC audio to PCM before creating a WAV file.");
+    if (!window.ViralCutWorkerClient) return toast("Local worker client did not load. Reload the workspace.");
+    state.wavExports.set(id, { running: true, message: "Preparing local WAV output…" });
+    await renderJobs();
+    try {
+      const wavJob = Object.assign({}, job, { source: Object.assign({}, job.source, { sizeBytes: saved.pcmBlob.size, mimeType: saved.pcmBlob.type || "application/octet-stream" }) });
+      const result = await window.ViralCutWorkerClient.packagePcmAsWav(wavJob, saved.pcmBlob, saved.pcmMetadata, progress => {
+        state.wavExports.set(id, { running: true, message: progress.stage + " · " + progress.percent + "%" });
+        renderJobs().catch(() => {});
+      });
+      if (!(result.wavBlob instanceof Blob) || result.wavBlob.type !== "audio/wav" || result.wavBlob.size !== result.wavBytes) throw new Error("The WAV package returned an incomplete audio file.");
+      saved.wavBlob = result.wavBlob;
+      saved.wavMetadata = { format: result.format, sampleRate: result.sampleRate, channels: result.channels, frames: result.frames, pcmBytes: result.pcmBytes, wavBytes: result.wavBytes, durationSeconds: result.durationSeconds, headerBytes: result.headerBytes, createdAt: new Date().toISOString() };
+      await put(STORE_MEDIA, media);
+      state.wavExports.set(id, { ready: true, message: "WAV file created and saved locally." });
+      toast("WAV audio created and saved locally.");
+    } catch (error) {
+      state.wavExports.set(id, { error: error.message || "WAV creation failed." });
+      toast(error.message || "WAV creation failed.");
+    }
+    await renderJobs();
+  }
+
+  async function downloadJobWav(id) {
+    const job = await get(STORE_JOBS, id);
+    if (!job) return toast("That project is no longer available.");
+    const media = await get(STORE_MEDIA, job.source.localMediaId);
+    const wav = media?.audioSamples?.wavBlob;
+    if (!(wav instanceof Blob)) return toast("Create the WAV file before downloading it.");
+    const url = URL.createObjectURL(wav);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = (job.source.name || "viralcut-audio").replace(/\\.[^.]*$/, "") + ".wav";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    toast("WAV download started.");
+  }
+
   async function validateJobAudioSamples(id) {
     const job = await get(STORE_JOBS, id);
     if (!job) return toast("That project is no longer available.");
@@ -341,6 +389,8 @@
       if (action === "extract-audio") await extractJobAudioSamples(id);
       if (action === "validate-audio") await validateJobAudioSamples(id);
       if (action === "decode-audio") await decodeJobAudio(id);
+      if (action === "create-wav") await createJobWav(id);
+      if (action === "download-wav") await downloadJobWav(id);
       if (action === "delete-media") {
         const jobs = await all(STORE_JOBS);
         if (jobs.some(job => job.mediaId === id)) return toast("Delete its projects before removing this source video.");
