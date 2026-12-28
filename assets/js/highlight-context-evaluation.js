@@ -114,7 +114,6 @@ export function evaluateHighlightStoryContext({ request, highlightResult, contex
   const initial = validateHighlightDetectionResult(highlightResult, request);
   if (!initial.valid) throw new Error("Candidate result rejected: " + initial.reasons.join(" "));
   if (contextResult.jobId !== request.jobId ||
-      contextResult.requestId !== request.requestId ||
       contextResult.sourceFingerprint !== request.sourceFingerprint ||
       contextResult.transcriptArtifactReference !== request.transcriptArtifactReference ||
       contextResult.networkUsed !== false || !isRecord(contextResult.model) ||
