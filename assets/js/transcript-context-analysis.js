@@ -62,7 +62,10 @@ export function createTranscriptContextRequest({
       segmentIndexes: Object.freeze(selected.map(item => item.index)),
       text: selected.map(item => item.text).join(" ")
     }));
-    if (endIndex >= checked.length) break;
+    if (endIndex >= checked.length) {
+      startIndex = checked.length;
+      break;
+    }
     const nextStartMs = selected[selected.length - 1].endMs - overlapMs;
     let nextIndex = selected.findIndex(item => item.startMs >= nextStartMs);
     if (nextIndex < 1) nextIndex = Math.max(1, selected.length - 1);
