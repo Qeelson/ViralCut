@@ -2,7 +2,7 @@
 
 ViralCut is planned as a local-first, cross-platform AI video clipping application. Its goal is to turn long videos into useful short clips on the user's own device, with shared job semantics across Android, Windows, macOS, and Linux.
 
-**Current status: early application development. The repository root remains the Device Lab. A first browser workspace is now available under [`/app/`](app/), with local video storage, project setup, and a browser worker source-preflight operation. The AI processing engine and native Android/desktop packages are not yet built.**
+**Current status: early application development. The repository root remains the Device Lab. A first browser workspace is now available under [`/app/`](app/), with local video storage, project setup, and a browser worker source-preflight operation. The video highlight detection, clip rendering, and native Android/desktop packages are not yet built. A local speech-to-text path is now implemented in source but has not been built or device-verified.**
 
 ## What exists today
 
@@ -11,11 +11,13 @@ ViralCut is planned as a local-first, cross-platform AI video clipping applicati
 - A browser worker client/runtime for request-scoped progress, source preflight, bounded container inspection, completion, timeout, and error handling.
 - Browser capability checks for WebGPU, WebGL 2, WebCodecs, MediaRecorder, and device hints.
 - Local video selection, preview, and basic browser decode/seek checks.
-- A browser-based local speech benchmark that uses Whisper Tiny after a model download. Its current audio capture path requires the video to play through in the foreground.
+- Local MP4 compressed-audio extraction, AAC decoding through WebCodecs, Float32 PCM storage, and WAV packaging.
+- A pinned Whisper Tiny model manager and a GitHub Actions build pipeline for the local whisper.cpp WebAssembly runtime.
+- A dedicated local transcription worker that prepares 16 kHz mono audio and retrieves timestamped transcript segments for requests up to 120 seconds. The runtime build and inference have not yet been verified on a device.
 - Architecture specifications for the shared processing job, cross-platform adapters, local storage, resource policy, background lifecycle, and release distribution.
 - Test fixtures, contract tests, compatibility matrices, repository validators, and release workflow configuration.
 
-The first workspace stores source videos and project settings in browser IndexedDB. A dedicated browser worker can receive a saved job and its local source Blob for source preflight and bounded local container inspection. MP4 track handler inspection and bounded audio sample-table indexing are supported; compressed sample payload extraction and PCM decoding are not implemented yet. It does not yet analyze, edit, render, or export clips. These diagnostics and the initial workspace are not proof that a device can process long videos reliably.
+The first workspace stores source videos and project settings in browser IndexedDB. A dedicated browser worker can receive a saved job and its local source Blob for source preflight and bounded local container inspection. MP4 audio sample extraction, bounded payload validation, AAC decoding where WebCodecs supports it, Float32 PCM storage, and WAV packaging are implemented in source. It does not yet analyze, edit, render, or export clips. These diagnostics and the initial workspace are not proof that a device can process long videos reliably.
 
 ## Product principles
 
@@ -78,7 +80,7 @@ Media fixture commands and FFmpeg-dependent tests are documented in [cross-platf
 
 ## Browser edition
 
-Open the GitHub Pages URL configured in the repository's Pages settings. The root page remains the Device Lab; open the [`ViralCut workspace`](app/) for the initial application interface. Keep the browser foregrounded and the device awake while using browser diagnostics. A browser tab may be suspended when backgrounded or when the screen locks. The workspace saves files in browser storage, but it does not yet run AI processing or background jobs.
+Open the GitHub Pages URL configured in the repository's Pages settings. The root page remains the Device Lab; open the [`ViralCut workspace`](app/) for the initial application interface. Keep the browser foregrounded and the device awake while using browser diagnostics. A browser tab may be suspended when backgrounded or when the screen locks. The workspace saves files in browser storage. Local speech transcription is implemented for short audio, but requires a successful Pages runtime build and device verification. Video highlight detection, clip rendering, and reliable background jobs are not yet implemented.
 
 See the [installation guide](docs/release/installation-guide.md) and [first-run troubleshooting](docs/release/first-run-troubleshooting.md).
 
@@ -95,7 +97,7 @@ Read the [release readiness status](docs/release/release-readiness.md) before tr
 
 ## Local speech recognition
 
-ViralCut has selected [whisper.cpp](https://github.com/ggml-org/whisper.cpp) as its first offline speech-recognition engine, with the multilingual Whisper Tiny model as the initial baseline. The shared adapter boundary is in [app/speech/speech-engine.js](app/speech/speech-engine.js), and the decision and resource estimates are documented in [local speech recognition](docs/architecture/speech-recognition-engine.md). The model download/cache is implemented. The pinned whisper.cpp WebAssembly runtime is built during the GitHub Pages deployment from upstream v1.9.6 with Emscripten 7.0.5, then served from the same origin. The app initializes the verified model in a dedicated worker when cross-origin isolation is available. The worker does not yet perform transcription. No model weights or generated runtime binaries are stored in Git.
+ViralCut has selected [whisper.cpp](https://github.com/ggml-org/whisper.cpp) as its first offline speech-recognition engine, with the multilingual Whisper Tiny model as the initial baseline. The shared adapter boundary is in [app/speech/speech-engine.js](app/speech/speech-engine.js), and the decision and resource estimates are documented in [local speech recognition](docs/architecture/speech-recognition-engine.md). The model download/cache and source-level transcription pipeline are implemented. The Pages workflow builds the pinned whisper.cpp v1.9.6 WebAssembly runtime with Emscripten 7.0.5 and serves it locally. The app initializes the verified model in a dedicated worker, converts local PCM to 16 kHz mono, runs inference, and stores timestamped transcript segments locally. The current browser request limit is 120 seconds. The build and inference have not been run or verified on a device. No model weights or generated runtime binaries are stored in Git.
 
 
-The workspace also includes a local Whisper Tiny model manager. Users can download the pinned multilingual model, verify its SHA-256 checksum, and store it in a dedicated IndexedDB model cache. This downloads model weights into IndexedDB. The Pages workflow builds and deploys the local WebAssembly runtime separately; model initialization is available when that runtime has been deployed and the browser supports cross-origin isolation. Transcription remains a later step.
+The workspace also includes a local Whisper Tiny model manager. Users can download the pinned multilingual model, verify its SHA-256 checksum, and store it in a dedicated IndexedDB model cache. This downloads model weights into IndexedDB. The Pages workflow builds and deploys the local WebAssembly runtime separately. The browser must support WASM SIMD and cross-origin isolation. Transcription currently accepts PCM audio up to 120 seconds; longer recordings require the upcoming segmented transcription work.
