@@ -26,6 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           git clone --depth 1 --branch v1.9.6 https://github.com/ggml-org/whisper.cpp.git upstream-whisper
+          python3 scripts/build/patch-whisper-wasm.py
           emcmake cmake -S upstream-whisper -B upstream-whisper/build-em \
             -DCMAKE_BUILD_TYPE=Release \
             -DWHISPER_BUILD_TESTS=OFF \
