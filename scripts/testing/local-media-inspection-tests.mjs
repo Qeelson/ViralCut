@@ -469,3 +469,29 @@ assert.match(frameContractSource, /salientRegions/);
 assert.ok(frameSchema.properties.analysis.properties.videoFrameAnalysis.oneOf[1].properties.frames.items.properties.faces);
 assert.ok(frameSchema.properties.analysis.properties.videoFrameAnalysis.oneOf[1].properties.frames.items.properties.salientRegions);
 console.log("PASS: face detector capability handling and local visual saliency metadata are present");
+
+
+// Local face detection and visual saliency guardrails. These verify implementation wiring, not detection accuracy.
+const frameAnalysisSource = await readFile(new URL("../../app/video-frame-analysis.js", import.meta.url), "utf8");
+assert.match(frameAnalysisSource, /function detectSalientRegions/);
+assert.match(frameAnalysisSource, /function detectFaces/);
+assert.match(frameAnalysisSource, /root\.FaceDetector/);
+assert.match(frameAnalysisSource, /maxDetectedFaces: 10/);
+assert.match(frameAnalysisSource, /status: "unsupported"/);
+assert.match(frameAnalysisSource, /faceDetectionStatus/);
+const frameAnalysisAppSource = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(frameAnalysisAppSource, /detectSalientRegions\(imageData/);
+assert.match(frameAnalysisAppSource, /await window\.ViralCutVideoFrameAnalysis\.detectFaces\(canvas\)/);
+assert.match(frameAnalysisAppSource, /frame\.faces = faceResult\.faces/);
+assert.match(frameAnalysisAppSource, /frame\.salientRegions/);
+assert.match(frameAnalysisAppSource, /Review faces and visual subjects/);
+const frameAnalysisContract = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
+assert.match(frameAnalysisContract, /frame\.faces/);
+assert.match(frameAnalysisContract, /frame\.faceDetectionStatus/);
+assert.match(frameAnalysisContract, /frame\.salientRegions/);
+const frameAnalysisSchema = JSON.parse(await readFile(new URL("../../docs/architecture/processing-job-v1.schema.json", import.meta.url), "utf8"));
+const visualSchema = frameAnalysisSchema.properties.analysis.properties.videoFrameAnalysis.oneOf[1];
+assert.ok(visualSchema.properties.faceDetectionStatus);
+assert.ok(visualSchema.properties.frames.items.properties.faces);
+assert.ok(visualSchema.properties.frames.items.properties.salientRegions);
+console.log("PASS: local face-detection capability handling, normalized face boxes, visual saliency regions, and job persistence guardrails are present");
