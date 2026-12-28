@@ -28,6 +28,16 @@
     if (!job.execution || !["not-started", "waiting", "running", "interrupted", "succeeded", "failed", "cancelled"].includes(job.execution.state)) errors.push("Execution state is invalid.");
     if (!Array.isArray(job.outputs)) errors.push("Outputs must be an array.");
     if (job.analysis !== undefined && (!job.analysis || typeof job.analysis !== "object" || Array.isArray(job.analysis))) errors.push("Analysis metadata must be an object when present.");
+    if (job.analysis?.highlightSettings != null) {
+      const settings = job.analysis.highlightSettings;
+      if (!Number.isInteger(settings.clipCount) || settings.clipCount < 1 || settings.clipCount > 30 ||
+          !Number.isInteger(settings.minDurationSeconds) || settings.minDurationSeconds < 5 ||
+          !Number.isInteger(settings.maxDurationSeconds) || settings.maxDurationSeconds > 600 ||
+          settings.minDurationSeconds > settings.maxDurationSeconds ||
+          typeof settings.updatedAt !== "string" || Number.isNaN(Date.parse(settings.updatedAt))) {
+        errors.push("Highlight clip settings are invalid.");
+      }
+    }
     if (job.analysis?.transcription != null) {
       const transcript = job.analysis.transcription;
       if (typeof transcript !== "object" || transcript.schemaVersion !== 1 ||
@@ -92,7 +102,7 @@
       progress: { percent: 0, stage: "Not started" },
       execution: { state: "not-started", platform: null, workerId: null, lastError: null },
       outputs: [],
-      analysis: { transcription: null }
+      analysis: { transcription: null, highlightSettings: null }
     };
     const errors = validate(job);
     if (errors.length) throw new Error(errors.join(" "));
