@@ -1,16 +1,39 @@
 (function (root) {
   "use strict";
   const CUES = [
-    ["story", /\\b(when i|i remember|the day|one time|years ago|my story|we started|the first time)\\b/i, 12],
-    ["contrast", /\\b(but|however|instead|although|the truth is|the problem is|on the other hand)\\b/i, 10],
-    ["insight", /\\b(the reason|because|what matters|the key|the lesson|here is why|the point is|in other words)\\b/i, 12],
-    ["strong claim", /\\b(always|never|everyone|nobody|biggest mistake|changed everything|the most important)\\b/i, 8],
+    ["story", /\b(when i|i remember|the day|one time|years ago|my story|we started|the first time)\b/i, 12],
+    ["contrast", /\b(but|however|instead|although|the truth is|the problem is|on the other hand)\b/i, 10],
+    ["insight", /\b(the reason|because|what matters|the key|the lesson|here is why|the point is|in other words)\b/i, 12],
+    ["strong claim", /\b(always|never|everyone|nobody|biggest mistake|changed everything|the most important)\b/i, 8],
     ["question", /[?]/, 7],
-    ["specific detail", /\\b\\d+(?:[.,]\\d+)?%?\\b/i, 5],
-    ["emotion", /\\b(excited|afraid|terrible|amazing|surprised|shocked|love|hate|frustrat|incredible|worried)\\w*\\b/i, 7],
-    ["takeaway", /\\b(remember|you should|you need to|my advice|the takeaway|here is what)\\b/i, 8],
-    ["actionable", /\\b(step one|first,|next,|try this|how to|you can start)\\b/i, 8]
+    ["specific detail", /\b\d+(?:[.,]\d+)?%?\b/i, 5],
+    ["emotion", /\b(excited|afraid|terrible|amazing|surprised|shocked|love|hate|frustrat|incredible|worried)\w*\b/i, 7],
+    ["takeaway", /\b(remember|you should|you need to|my advice|the takeaway|here is what)\b/i, 8],
+    ["actionable", /\b(step one|first,|next,|try this|how to|you can start)\b/i, 8]
   ];
+  const HOOK_CUES = [
+    ["direct question", /^(?:why|how|what if|what would you do|have you ever|did you know|are you|do you)\\b/i, 18],
+    ["counterintuitive opening", /\\b(the opposite|not what you think|everyone thinks|most people get this wrong|the truth is|here is the catch)\\b/i, 20],
+    ["curiosity gap", /\\b(the secret|what happened next|the one thing|here is what nobody|you will not believe|the reason might surprise)\\b/i, 18],
+    ["strong claim", /\\b(the biggest|the worst|the best|never do|stop doing|this changed|this is why)\\b/i, 15],
+    ["specific stakes", /\\b\\d+(?:[.,]\\d+)?%?\\b/i, 10],
+    ["audience relevance", /\\b(if you|for anyone|you need to|you are probably|every creator|most people)\\b/i, 10],
+    ["conflict or tension", /\\b(failed|lost|risk|mistake|problem|danger|wrong|struggle|almost)\\b/i, 10]
+  ];
+  function scoreOpeningHook(text, startMs, endMs) {
+    const opening = String(text || "").trim().replace(/\\s+/g, " ").slice(0, 320);
+    const reasons = [];
+    let score = 18;
+    for (const [label, pattern, points] of HOOK_CUES) {
+      if (pattern.test(opening)) { score += points; reasons.push(label); }
+    }
+    const filler = /^(?:so yeah|okay so|um[, ]|hello everyone|welcome back|today we are going to talk about|today i want to talk about)\\b/i;
+    if (filler.test(opening)) { score -= 18; reasons.push("slow or generic introduction"); }
+    if (opening.split(/\\s+/).length < 5) { score -= 8; reasons.push("too little opening context"); }
+    if (/[?!]/.test(opening)) { score += 5; reasons.push("attention-grabbing punctuation"); }
+    if (endMs - startMs > 15000) score -= 5;
+    return { score: Math.max(0, Math.min(100, Math.round(score))), reasons, text: opening };
+  }
   function analyze(transcript, goals) {
     if (!transcript || transcript.schemaVersion !== 1 || !Array.isArray(transcript.segments) || !transcript.segments.length) {
       throw new Error("A valid timestamped transcript is required.");
@@ -33,29 +56,31 @@
       while (endIndex + 1 < segments.length && segments[endIndex + 1].endMs - first.startMs <= maxMs) endIndex++;
       if (segments[endIndex].endMs - first.startMs < minMs) continue;
       const group = segments.slice(startIndex, endIndex + 1);
-      const text = group.map(segment => segment.text.trim()).join(" ").replace(/\\s+/g, " ").trim();
+      const text = group.map(segment => segment.text.trim()).join(" ").replace(/\s+/g, " ").trim();
       const durationMs = group[group.length - 1].endMs - first.startMs;
-      const wordCount = text.split(/\\s+/).filter(Boolean).length;
+      const wordCount = text.split(/\s+/).filter(Boolean).length;
       if (text.length < 45 || wordCount < 12) continue;
       let score = 25;
       const reasons = [];
       for (const [label, pattern, points] of CUES) {
         if (pattern.test(text)) { score += points; reasons.push(label); }
       }
-      if (/[.!?][”’"'\\]]?$/.test(text)) { score += 7; reasons.push("complete thought"); }
+      if (/[.!?][”’"'\]]?$/.test(text)) { score += 7; reasons.push("complete thought"); }
       const wordsPerSecond = wordCount / (durationMs / 1000);
       if (wordsPerSecond >= 1.5 && wordsPerSecond <= 4.5) { score += 8; reasons.push("natural speech density"); }
       else if (wordsPerSecond < 0.5) score -= 8;
       if (group.length >= 3) score += 5;
       if (wordCount > 150) score -= 8;
       score = Math.max(0, Math.min(100, Math.round(score)));
-      const title = text.split(/[.!?]/)[0].trim().split(/\\s+/).slice(0, 9).join(" ").replace(/[,:;]+$/, "");
+      const title = text.split(/[.!?]/)[0].trim().split(/\s+/).slice(0, 9).join(" ").replace(/[,:;]+$/, "");
       candidates.push({
         startMs: first.startMs,
         endMs: group[group.length - 1].endMs,
         sourceStartMs: Number.isSafeInteger(first.sourceStartMs) ? first.sourceStartMs : (transcript.sourceStartMs || 0) + first.startMs,
         sourceEndMs: Number.isSafeInteger(group[group.length - 1].sourceEndMs) ? group[group.length - 1].sourceEndMs : (transcript.sourceStartMs || 0) + group[group.length - 1].endMs,
-        text, title: title || "Transcript highlight", score, reasons
+        text, title: title || "Transcript highlight", score, reasons,
+        hookScore: hook.score, hookReasons: hook.reasons, hookText: hook.text,
+        hookStartMs: first.startMs, hookEndMs: Math.min(group[group.length - 1].endMs, first.startMs + 12000)
       });
       lastStart = first.startMs;
     }
@@ -72,6 +97,12 @@
       if (chosen.length >= requestedCount) break;
     }
     chosen.sort((a, b) => a.startMs - b.startMs);
+    const hooks = chosen.filter(item => item.hookScore >= 40)
+      .sort((a, b) => b.hookScore - a.hookScore || a.startMs - b.startMs)
+      .slice(0, 10)
+      .map(item => ({ startMs: item.hookStartMs, endMs: item.hookEndMs,
+        sourceStartMs: item.sourceStartMs, sourceEndMs: item.sourceStartMs + (item.hookEndMs - item.startMs),
+        text: item.hookText, score: item.hookScore, reasons: item.hookReasons }));
     return {
       schemaVersion: 1,
       method: "transcript-heuristics-v1",
@@ -80,6 +111,8 @@
       candidateCount: candidates.length,
       selectedCount: chosen.length,
       candidates: chosen,
+      hooks,
+      hookCount: hooks.length,
       notice: "Suggestions are ranked from transcript wording and timing only. They are not semantic judgments; review the original video and audio before selecting clips."
     };
   }
