@@ -349,3 +349,19 @@ assert.match(narrativeAppSource, /Review stories and explanations/);
 const narrativeContractSource = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
 assert.match(narrativeContractSource, /c\.narrative\.completeness/);
 console.log("PASS: story and explanation structure scoring, hook scoring, and narrative review UI are present");
+
+
+// Emotional and engaging moment detection guardrails.
+const emotionSource = await readFile(new URL("../../app/highlight-analysis.js", import.meta.url), "utf8");
+assert.match(emotionSource, /function analyzeEmotion/);
+assert.match(emotionSource, /joy or excitement/);
+assert.match(emotionSource, /fear or anxiety/);
+assert.match(emotionSource, /surprise or disbelief/);
+assert.match(emotionSource, /tension or conflict/);
+assert.match(emotionSource, /emotionalMoments/);
+assert.match(emotionSource, /emotion\.score \* 0\.1/);
+const emotionAppSource = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(emotionAppSource, /Review emotional and engaging moments/);
+const emotionContractSource = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
+assert.match(emotionContractSource, /Emotional moment analysis metadata is invalid/);
+console.log("PASS: emotional moment scoring, candidate metadata, schema, and review UI are present");
