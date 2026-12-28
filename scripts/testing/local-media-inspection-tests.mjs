@@ -282,3 +282,12 @@ assert.match(linkedTranscriptApp, /job\.analysis\.transcription = result/);
 assert.match(linkedTranscriptApp, /await put\(STORE_JOBS, job\)/);
 assert.match(linkedTranscriptApp, /job\.analysis\?\.transcription/);
 console.log("PASS: validated transcript is attached to the shared processing job for downstream analysis");
+
+
+// Processing-job transcript attachment contract guardrails.
+const jobContractSource = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
+assert.match(jobContractSource, /Attached transcript metadata is invalid or incomplete/);
+assert.match(jobContractSource, /Attached transcript contains an invalid or out-of-order segment/);
+assert.match(jobContractSource, /transcript\.sourceStartMs \+ segment\.startMs/);
+assert.match(jobContractSource, /transcript\.languageMode/);
+console.log("PASS: processing-job transcript attachment validates language, source timeline, and ordered segments");
