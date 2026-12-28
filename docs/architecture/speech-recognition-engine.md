@@ -125,3 +125,10 @@ The shared job contract validates the attached transcript before a job can be tr
 The workspace exposes an explicit **Analyze transcript for highlights** action after transcription. It runs locally against the timestamped transcript and creates bounded windows using the project's requested clip-duration range. Candidate scores are explainable: the detector records matching cues such as story openings, contrast, explanations, strong claims, questions, specific details, emotional language, takeaways, actionable phrasing, complete thoughts, and natural speech density. It ranks candidates, suppresses heavily overlapping windows, keeps the requested number of top suggestions, and preserves each candidate's source-video start and end times.
 
 This is a lightweight deterministic text heuristic, not a trained semantic model and not an audio/video quality judgment. It can miss subtle moments, misunderstand context, or rank a phrase highly despite weak delivery. The UI shows the transcript excerpt, score, timing, and matched reasons so the user can review the original recording. Results are stored under `job.analysis.highlights` and validated by the shared job contract. No external service is called.
+
+
+## Strong opening-hook detection
+
+The transcript heuristic now scores the opening portion of each suggested moment separately. It looks for direct questions, counterintuitive claims, curiosity gaps, strong claims, specific stakes, audience relevance, and conflict or tension. Generic introductions and filler openings are penalized. Hook candidates preserve source-video timestamps, include a 0–100 heuristic score and explainable reasons, and are displayed separately from the broader meaningful-moment list. Only candidates meeting the minimum hook score are shown, with up to ten suggestions.
+
+This detects wording patterns, not actual audience retention. It cannot yet judge voice energy, facial expression, visual action, or whether a claim is genuinely surprising. Review the original footage before using a hook.
