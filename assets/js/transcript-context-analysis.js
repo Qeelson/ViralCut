@@ -49,6 +49,9 @@ export function createTranscriptContextRequest({
   let startIndex = 0;
   while (startIndex < checked.length && windows.length < maxWindows) {
     const startMs = checked[startIndex].startMs;
+    if (checked[startIndex].endMs - startMs > maxWindowDurationMs) {
+      throw new RangeError("A single transcript segment exceeds the maximum context-window duration.");
+    }
     let endIndex = startIndex;
     while (endIndex < checked.length && checked[endIndex].endMs - startMs <= maxWindowDurationMs) endIndex++;
     if (endIndex === startIndex) endIndex++;
@@ -100,7 +103,7 @@ export function validateTranscriptContextAdapter(adapter, request) {
   const descriptor = adapter.descriptor;
   if (!isRecord(descriptor) || descriptor.local !== true ||
       descriptor.networkRequired !== false || !isText(descriptor.modelId) ||
-      !isText(descriptor.modelVersion) || !isText(descriptor.modelSha256)) {
+      !isText(descriptor.modelVersion) || !/^[a-f0-9]{64}$/i.test(descriptor.modelSha256)) {
     reasons.push("A checksum-pinned, installed local semantic model descriptor is required.");
   }
   return Object.freeze({ supported: reasons.length === 0, reasons });
