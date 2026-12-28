@@ -75,7 +75,6 @@ Java_com_viralcut_whisper_WhisperNative_nativeTranscribe(
     if (runtime == nullptr || runtime->whisper == nullptr || pcm == nullptr || language == nullptr) return nullptr;
 
     std::lock_guard<std::mutex> lock(runtime->executionMutex);
-    runtime->abortRequested.store(false, std::memory_order_relaxed);
 
     const jsize sampleCount = env->GetArrayLength(pcm);
     if (sampleCount <= 0) return nullptr;
@@ -128,6 +127,14 @@ Java_com_viralcut_whisper_WhisperNative_nativeTranscribe(
     }
     json << "]}";
     return env->NewStringUTF(json.str().c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_viralcut_whisper_WhisperNative_nativeResetAbort(JNIEnv *, jobject, jlong handle) {
+    RuntimeContext * runtime = fromHandle(handle);
+    if (runtime == nullptr) return;
+    std::lock_guard<std::mutex> lock(runtime->executionMutex);
+    runtime->abortRequested.store(false, std::memory_order_relaxed);
 }
 
 extern "C" JNIEXPORT void JNICALL
