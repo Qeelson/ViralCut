@@ -44,6 +44,17 @@ class AndroidWhisperRuntime(
         return true
     }
 
+    /** Begin one logical job. Reset cancellation only here, never between its chunks. */
+    fun beginJob(modelId: String, version: String) {
+        val key = key(modelId, version)
+        check(handles.containsKey(key)) { "The requested model version is not loaded." }
+        val flag = cancelled[key] ?: error("Runtime cancellation state is unavailable.")
+        flag.set(false)
+    }
+
+    fun isCancellationRequested(modelId: String, version: String): Boolean =
+        cancelled[key(modelId, version)]?.get() ?: true
+
     /** Accepts already-resampled 16 kHz mono float32 PCM from the extraction pipeline. */
     fun transcribeChunk(
         modelId: String,
@@ -57,9 +68,6 @@ class AndroidWhisperRuntime(
         val handle = handles[key] ?: error("The requested model version is not loaded.")
         val cancelFlag = cancelled[key] ?: error("Runtime cancellation state is unavailable.")
         check(!cancelFlag.get()) { "Transcription was cancelled." }
-        // A completed cancellation applies to one chunk/job only. Allow the next job to reuse this loaded model.
-        cancelFlag.set(false)
-
         val raw = WhisperNative.nativeTranscribe(
             handle, pcm16kMonoFloat, language, translateToEnglish, maxThreads
         ) ?: error("whisper.cpp returned no result.")
