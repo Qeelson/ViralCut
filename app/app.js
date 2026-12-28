@@ -110,13 +110,12 @@
     if (!media) return toast("Select a video before creating a project.");
     const count = Number($("clip-count").value);
     if (!Number.isInteger(count) || count < 1 || count > 30) return toast("Choose between 1 and 30 clips.");
-    const job = {
-      id: makeId(), schemaVersion: 1, product: "ViralCut", mediaId: media.id,
-      source: { name: media.name, size: media.size, type: media.type, durationSeconds: media.durationSeconds },
-      goals: { clipCount: count, durationRangeSeconds: $("clip-duration").value.split("-").map(Number), aspectRatio: $("clip-format").value, captions: $("clip-captions").value },
-      status: "prepared", progress: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-      engine: { status: "not-connected", message: "The local AI analysis and rendering engine has not been implemented yet." }
-    };
+    if (!window.ViralCutJobs) return toast("The shared project contract did not load. Reload ViralCut and try again.");
+    const job = window.ViralCutJobs.create({
+      id: makeId(),
+      source: media,
+      goals: { clipCount: count, durationRangeSeconds: $("clip-duration").value.split("-").map(Number), aspectRatio: $("clip-format").value, captions: $("clip-captions").value }
+    });
     await put(STORE_JOBS, job);
     $("project-dialog").close(); $("project-form").reset();
     await render(); toast("Project settings saved on this device.");
@@ -135,6 +134,28 @@
     }).join("");
     root.querySelectorAll("video").forEach(v => { v.addEventListener("loadedmetadata", () => { try { v.currentTime = Math.min(1, v.duration / 3); } catch {} }, { once: true }); });
   }
+  async function migrateLegacyJobs() {
+    const records = await all(STORE_JOBS);
+    for (const old of records) {
+      if (old.schemaVersion === 1 && old.source?.localMediaId && old.progress && typeof old.progress === "object") continue;
+      const mediaId = old.mediaId || old.source?.id;
+      const media = mediaId ? await get(STORE_MEDIA, mediaId) : null;
+      if (!media) { await remove(STORE_JOBS, old.id); continue; }
+      const migrated = window.ViralCutJobs.create({
+        id: old.id,
+        source: media,
+        goals: {
+          clipCount: old.goals?.clipCount || 5,
+          durationRangeSeconds: old.goals?.durationRangeSeconds || [30, 60],
+          aspectRatio: old.goals?.aspectRatio || "9:16",
+          captions: old.goals?.captions || "auto"
+        }
+      });
+      migrated.createdAt = old.createdAt || migrated.createdAt;
+      migrated.updatedAt = new Date().toISOString();
+      await put(STORE_JOBS, migrated);
+    }
+  }
   async function renderJobs() {
     const jobs = (await all(STORE_JOBS)).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
     $("job-count").textContent = String(jobs.length);
@@ -145,7 +166,7 @@
     }
     root.innerHTML = jobs.map(job => {
       const range = job.goals.durationRangeSeconds.join("–") + " sec";
-      return '<article class="job-row"><div class="job-meta"><strong>' + safeText(job.source.name) + '</strong><small>' + job.goals.clipCount + ' clips · ' + range + ' · ' + safeText(job.goals.aspectRatio) + ' · Created ' + new Date(job.createdAt).toLocaleString() + '</small><span class="job-status">' + safeText(job.status.toUpperCase()) + ' · ENGINE NOT CONNECTED</span></div><div class="row-actions"><button class="small-action danger" data-action="delete-job" data-id="' + job.id + '">Delete project</button></div></article>';
+      return '<article class="job-row"><div class="job-meta"><strong>' + safeText(job.source.name) + '</strong><small>' + job.goals.clipCount + ' clips · ' + range + ' · ' + safeText(job.goals.aspectRatio) + ' · Created ' + new Date(job.createdAt).toLocaleString() + '</small><span class="job-status">' + safeText(job.status.toUpperCase()) + ' · WORKER NOT CONNECTED</span></div><div class="row-actions"><button class="small-action danger" data-action="delete-job" data-id="' + job.id + '">Delete project</button></div></article>';
     }).join("");
   }
   async function renderStorage() {
@@ -190,6 +211,7 @@
       $("cancel-project").addEventListener("click", () => $("project-dialog").close());
       $("library-list").addEventListener("click", handleAction);
       $("job-list").addEventListener("click", handleAction);
+      await migrateLegacyJobs();
       await render();
     } catch (error) {
       document.querySelector(".welcome").insertAdjacentHTML("beforeend", '<p class="storage-error">Local workspace could not start: ' + safeText(error.message) + '</p>');
