@@ -16,6 +16,7 @@ pub enum DesktopWorkerState {
     Starting,
     Running,
     PauseRequested,
+    CancelRequested,
     Completed,
     Failed(String),
     Cancelled,
@@ -66,6 +67,14 @@ impl DesktopWorkerHandle {
     pub fn request_pause(&self) {
         self.cancellation.request_cancellation();
         let _ = self.event_sender.send(DesktopWorkerEvent::StateChanged(DesktopWorkerState::PauseRequested));
+    }
+
+    /// Request explicit cancellation. The worker must observe its token,
+    /// finish or discard the current uncommitted unit, persist its checkpoint,
+    /// and then exit cooperatively. This does not force-kill the worker thread.
+    pub fn request_cancel(&self) {
+        self.cancellation.request_cancellation();
+        let _ = self.event_sender.send(DesktopWorkerEvent::StateChanged(DesktopWorkerState::CancelRequested));
     }
 
     /// Wait for the worker to exit. Do not call from the UI thread.
@@ -186,4 +195,25 @@ mod tests {
         handle.request_pause();
         handle.join().unwrap();
     }
+    #[test]
+    fn explicit_cancel_emits_request_and_finishes_cancelled() {
+        let handle = DesktopBackgroundWorker::start("render-job-03", |token, _| {
+            while !token.is_cancellation_requested() { std::thread::yield_now(); }
+            Ok(())
+        }).unwrap();
+        handle.request_cancel();
+        let mut saw_request = false;
+        let mut saw_cancelled = false;
+        while let Ok(event) = handle.events().recv() {
+            match event {
+                DesktopWorkerEvent::StateChanged(DesktopWorkerState::CancelRequested) => saw_request = true,
+                DesktopWorkerEvent::StateChanged(DesktopWorkerState::Cancelled) => { saw_cancelled = true; break; },
+                _ => {}
+            }
+        }
+        assert!(saw_request);
+        assert!(saw_cancelled);
+        handle.join().unwrap();
+    }
+
 }
