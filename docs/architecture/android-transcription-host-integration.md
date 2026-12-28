@@ -28,7 +28,8 @@ class ViralCutApplication : Application(), AndroidTranscriptionJobHost {
         localHost = AndroidLocalTranscriptionHost(
             context = this,
             audioSource = appAudioArtifactStore,
-            transcriptStore = appTranscriptArtifactStore
+            transcriptStore = appTranscriptArtifactStore,
+            modelResolver = appInstalledModelResolver
         )
     }
 
@@ -42,7 +43,7 @@ class ViralCutApplication : Application(), AndroidTranscriptionJobHost {
 }
 ```
 
-The two artifact-store adapters above are interfaces and must be implemented by the host app using the real local extraction and transcript storage systems. They must never fetch media or transcript data from a server.
+The audio and transcript adapters must be implemented by the host app using the real local extraction and transcript storage systems. The model resolver must read the trusted installed-model inventory and return a `VerifiedModelFile` only after the private model store verifies the file. They must never fetch media or transcript data from a server. The audio adapter must validate the source fingerprint and ordered audio references before resume.
 
 ## Durable job payload contract
 
@@ -55,8 +56,6 @@ The job is enqueued with a stable ID and JSON payload equivalent to:
   "model": {
     "modelId": "whisper-base",
     "version": "pinned-version",
-    "storageReference": "opaque-managed-model-filename",
-    "fileSizeBytes": 123456789,
     "sha256": "64-character-model-file-sha256"
   },
   "language": "auto",
@@ -79,7 +78,7 @@ The example is a schema illustration, not a verified installable model manifest.
 - Audio artifacts must already be extracted and resampled to 16 kHz mono float32 PCM before this transcription host runs.
 - The transcript artifact store must durably write and validate each chunk result before returning its opaque reference.
 - The source fingerprint must represent the exact source media and relevant extraction/timeline plan. Reuse is rejected if it changes.
-- The model SHA-256 must match the private managed model inventory. The runtime re-verifies the model file before loading it.
+- The model resolver must obtain expected size and storage reference from the trusted installed-model inventory, not the job payload. The runtime re-verifies the model file before loading it.
 - Chunk order and source-time bounds must match the plan used when checkpointing.
 - The host serializes jobs through the foreground service's single worker. Do not share one runtime instance across concurrent inference jobs.
 - A cancellation during native inference discards that in-flight chunk result. The last committed chunk remains resumable.
