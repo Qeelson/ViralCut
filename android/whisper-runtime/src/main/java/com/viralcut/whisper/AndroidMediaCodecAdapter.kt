@@ -116,7 +116,7 @@ object AndroidMediaCodecAdapter {
             "Requested bitrate is outside the selected encoder's declared range."
         }
 
-        val exportDirectory = File(context.applicationContext.filesDir, "viralc ut-exports".replace(" ", ""))
+        val exportDirectory = File(context.applicationContext.filesDir, "exports")
         if (!exportDirectory.exists() && !exportDirectory.mkdirs()) {
             throw IllegalStateException("Could not create the app-private export directory.")
         }
@@ -141,7 +141,9 @@ object AndroidMediaCodecAdapter {
                 setInteger(MediaFormat.KEY_BIT_RATE, request.videoBitrate)
                 setInteger(MediaFormat.KEY_FRAME_RATE, request.frameRate)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, request.iFrameIntervalSeconds)
-                setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileHigh)
+                if (capability.profile == "high") {
+                    setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileHigh)
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
                 }
