@@ -18,6 +18,7 @@ internal object WhisperNative {
         threads: Int
     ): String?
 
+    external fun nativeResetAbort(handle: Long)
     external fun nativeAbort(handle: Long)
     external fun nativeFree(handle: Long)
 }
