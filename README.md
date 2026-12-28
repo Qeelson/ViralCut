@@ -104,3 +104,6 @@ The workspace also includes a local Whisper Tiny model manager. Users can downlo
 
 
 Timestamped speech results use the versioned [transcript v1 contract](docs/architecture/transcript-v1.schema.json). Each Whisper segment retains its local audio times and corresponding source-video timeline times, displayed in the workspace. The current single-pass audio source offset is zero; chunk offsets will be applied when long-audio segmentation is added.
+
+
+Long audio transcription is processed locally in sequential 110-second chunks with 4-second overlap. Chunk timestamps are stitched onto the original recording timeline. The PCM storage limit and device resource constraints still apply.
