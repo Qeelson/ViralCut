@@ -1,0 +1,30 @@
+name: Whisper WebAssembly runtime
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-runtime:
+    runs-on: ubuntu-latest
+    container:
+      image: emscripten/emsdk:7.0.5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build pinned whisper.cpp runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v1.9.6 https://github.com/ggml-org/whisper.cpp.git upstream-whisper
+          emcmake cmake -S upstream-whisper -B upstream-whisper/build-em -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_SERVER=OFF -DWHISPER_WASM_SINGLE_FILE=OFF -DWHISPER_ALL_WARNINGS=OFF
+          cmake --build upstream-whisper/build-em --target libmain --parallel 2
+          mkdir -p app/speech/runtime
+          test -s upstream-whisper/build-em/bin/libmain.js
+          test -s upstream-whisper/build-em/bin/libmain.wasm
+          cp upstream-whisper/build-em/bin/libmain.js app/speech/runtime/
+          cp upstream-whisper/build-em/bin/libmain.wasm app/speech/runtime/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: viralcut-whisper-wasm
+          path: app/speech/runtime/
+          if-no-files-found: error
+          retention-days: 7
