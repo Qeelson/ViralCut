@@ -364,6 +364,27 @@
     }
   }
 
+  async function packagePcmAsWav(blob, metadata, requestId) {
+    if (!metadata || metadata.format !== "float32-interleaved") throw new Error("Only saved interleaved Float32 PCM can be packaged as WAV.");
+    const sampleRate = metadata.sampleRate, channels = metadata.channels, frames = metadata.frames;
+    if (!Number.isSafeInteger(sampleRate) || sampleRate < 1 || sampleRate > 384000 || !Number.isSafeInteger(channels) || channels < 1 || channels > 8 || !Number.isSafeInteger(frames) || frames < 1) throw new Error("PCM sample rate, channel count, or frame count is invalid.");
+    const expectedBytes = frames * channels * 4;
+    if (!Number.isSafeInteger(expectedBytes) || expectedBytes !== blob.size || expectedBytes > 0xffffffff - 36) throw new Error("PCM byte length is inconsistent or too large for a standard RIFF/WAV file.");
+    const blockAlign = channels * 4, byteRate = sampleRate * blockAlign;
+    if (!Number.isSafeInteger(byteRate) || byteRate > 0xffffffff) throw new Error("PCM WAV byte rate exceeds the supported RIFF limit.");
+    const header = new ArrayBuffer(44), view = new DataView(header);
+    const write = (offset, value) => { for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i)); };
+    write(0, "RIFF"); view.setUint32(4, 36 + expectedBytes, true); write(8, "WAVE");
+    write(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 3, true);
+    view.setUint16(22, channels, true); view.setUint32(24, sampleRate, true); view.setUint32(28, byteRate, true);
+    view.setUint16(32, blockAlign, true); view.setUint16(34, 32, true);
+    write(36, "data"); view.setUint32(40, expectedBytes, true);
+    send({ type: "progress", requestId, percent: 90, stage: "Building WAV header and packaging local PCM" });
+    const wavBlob = new Blob([header, blob], { type: "audio/wav" });
+    if (wavBlob.size !== expectedBytes + 44) throw new Error("The generated WAV size does not match its PCM payload.");
+    return { wavBlob, format: "wav-ieee-float32", sampleRate, channels, frames, pcmBytes: expectedBytes, wavBytes: wavBlob.size, durationSeconds: frames / sampleRate, headerBytes: 44 };
+  }
+
   async function validateAudioPayload(blob, metadata, requestId) {
     if (!metadata || metadata.format !== "concatenated-mp4-samples") throw new Error("The saved audio payload format is missing or unsupported.");
     if (!Array.isArray(metadata.sampleSizes) || metadata.sampleSizes.length !== metadata.sampleCount || metadata.sampleSizes.length < 1 || metadata.sampleSizes.length > 1000000) throw new Error("Audio sample count does not match its saved sample-size index.");
@@ -476,6 +497,9 @@
       } else if (message.type === "audio-aac-decode") {
         const result = await decodeAacPayload(blob, message.audioMetadata, requestId);
         send({ type: "completed", requestId, result: Object.assign({ operation: "audio-aac-decode" }, result) });
+      } else if (message.type === "audio-pcm-wav") {
+        const result = await packagePcmAsWav(blob, message.audioMetadata, requestId);
+        send({ type: "completed", requestId, result: Object.assign({ operation: "audio-pcm-wav" }, result) });
       } else if (message.type === "audio-sample-validate") {
         const result = await validateAudioPayload(blob, message.audioMetadata, requestId);
         send({ type: "completed", requestId, result: Object.assign({ operation: "audio-sample-validate" }, result) });
