@@ -426,6 +426,113 @@ mod export_tests {
     }
 }
 
+/// A local MP4 file to include in a ZIP archive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClipArchiveInput { pub filename: String, pub source_file: PathBuf }
+
+#[derive(Debug)]
+pub enum ClipArchiveError {
+    Io(io::Error), EmptySelection, TooManyFiles, InvalidFilename,
+    DuplicateFilename, InvalidSource, EmptySource, FileTooLarge,
+    ArchiveTooLarge, DestinationExists,
+}
+
+/// Package explicitly selected local MP4 files into a ZIP archive.
+/// Entries use ZIP's store method to avoid mobile CPU and memory overhead.
+/// Classic ZIP limits are enforced; ZIP64 is intentionally not emitted.
+pub fn create_clip_archive(files: &[ClipArchiveInput], destination_file: &Path) -> Result<PathBuf, ClipArchiveError> {
+    use std::io::Seek;
+    if files.is_empty() { return Err(ClipArchiveError::EmptySelection); }
+    if files.len() > u16::MAX as usize { return Err(ClipArchiveError::TooManyFiles); }
+    let mut names = BTreeSet::new();
+    let mut prepared = Vec::with_capacity(files.len());
+    for file in files {
+        if !valid_filename(&file.filename) { return Err(ClipArchiveError::InvalidFilename); }
+        if !names.insert(file.filename.to_ascii_lowercase()) { return Err(ClipArchiveError::DuplicateFilename); }
+        let source = file.source_file.canonicalize().map_err(ClipArchiveError::Io)?;
+        if !source.is_file() { return Err(ClipArchiveError::InvalidSource); }
+        let size = fs::metadata(&source).map_err(ClipArchiveError::Io)?.len();
+        if size == 0 { return Err(ClipArchiveError::EmptySource); }
+        if size > u32::MAX as u64 { return Err(ClipArchiveError::FileTooLarge); }
+        prepared.push((file.filename.as_bytes().to_vec(), source, size));
+    }
+    let parent = destination_file.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let parent = parent.canonicalize().map_err(ClipArchiveError::Io)?;
+    if !parent.is_dir() { return Err(ClipArchiveError::InvalidSource); }
+    let name = destination_file.file_name().ok_or(ClipArchiveError::InvalidFilename)?;
+    let final_path = parent.join(name);
+    if final_path.exists() { return Err(ClipArchiveError::DestinationExists); }
+    let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| ClipArchiveError::InvalidSource)?.as_nanos();
+    let staging = parent.join(format!(".viralcut-archive-{}-{nonce}.partial", std::process::id()));
+    let result = (|| -> Result<(), ClipArchiveError> {
+        let mut output = OpenOptions::new().write(true).read(true).create_new(true).open(&staging).map_err(ClipArchiveError::Io)?;
+        let mut entries: Vec<(Vec<u8>, u32, u32, u32)> = Vec::with_capacity(prepared.len());
+        for (filename, source, size) in &prepared {
+            let offset = output.stream_position().map_err(ClipArchiveError::Io)?;
+            if offset > u32::MAX as u64 { return Err(ClipArchiveError::ArchiveTooLarge); }
+            let mut input = fs::File::open(source).map_err(ClipArchiveError::Io)?;
+            let mut crc = 0xffff_ffffu32; let mut counted = 0u64; let mut buffer = [0u8; 65536];
+            loop {
+                let count = input.read(&mut buffer).map_err(ClipArchiveError::Io)?;
+                if count == 0 { break; }
+                counted += count as u64;
+                for byte in &buffer[..count] {
+                    crc ^= *byte as u32;
+                    for _ in 0..8 { crc = if crc & 1 == 1 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 }; }
+                }
+            }
+            if counted != *size { return Err(ClipArchiveError::InvalidSource); }
+            crc = !crc;
+            write_zip_local_header(&mut output, filename, crc, *size as u32)?;
+            let mut input = fs::File::open(source).map_err(ClipArchiveError::Io)?;
+            let copied = io::copy(&mut input, &mut output).map_err(ClipArchiveError::Io)?;
+            if copied != *size { return Err(ClipArchiveError::InvalidSource); }
+            entries.push((filename.clone(), crc, *size as u32, offset as u32));
+        }
+        let central_offset = output.stream_position().map_err(ClipArchiveError::Io)?;
+        for (filename, crc, size, offset) in &entries {
+            write_zip_u32(&mut output, 0x02014b50)?;
+            write_zip_u16(&mut output, 20)?; write_zip_u16(&mut output, 20)?;
+            write_zip_u16(&mut output, 0)?; write_zip_u16(&mut output, 0)?;
+            write_zip_u16(&mut output, 0)?; write_zip_u16(&mut output, 0x21)?;
+            write_zip_u32(&mut output, *crc)?; write_zip_u32(&mut output, *size)?; write_zip_u32(&mut output, *size)?;
+            write_zip_u16(&mut output, filename.len() as u16)?;
+            write_zip_u16(&mut output, 0)?; write_zip_u16(&mut output, 0)?;
+            write_zip_u16(&mut output, 0)?; write_zip_u16(&mut output, 0)?;
+            write_zip_u32(&mut output, 0)?; write_zip_u32(&mut output, *offset)?;
+            output.write_all(filename).map_err(ClipArchiveError::Io)?;
+        }
+        let central_end = output.stream_position().map_err(ClipArchiveError::Io)?;
+        let central_size = central_end.checked_sub(central_offset).ok_or(ClipArchiveError::ArchiveTooLarge)?;
+        if central_offset > u32::MAX as u64 || central_size > u32::MAX as u64 { return Err(ClipArchiveError::ArchiveTooLarge); }
+        write_zip_u32(&mut output, 0x06054b50)?;
+        write_zip_u16(&mut output, 0)?; write_zip_u16(&mut output, 0)?;
+        write_zip_u16(&mut output, entries.len() as u16)?; write_zip_u16(&mut output, entries.len() as u16)?;
+        write_zip_u32(&mut output, central_size as u32)?; write_zip_u32(&mut output, central_offset as u32)?; write_zip_u16(&mut output, 0)?;
+        output.flush().map_err(ClipArchiveError::Io)?; output.sync_all().map_err(ClipArchiveError::Io)?;
+        drop(output); Ok(())
+    })();
+    if let Err(error) = result { let _ = fs::remove_file(&staging); return Err(error); }
+    if let Err(error) = fs::hard_link(&staging, &final_path) {
+        let _ = fs::remove_file(&staging);
+        return Err(if error.kind() == io::ErrorKind::AlreadyExists { ClipArchiveError::DestinationExists } else { ClipArchiveError::Io(error) });
+    }
+    if let Err(error) = fs::remove_file(&staging) { let _ = fs::remove_file(&final_path); return Err(ClipArchiveError::Io(error)); }
+    let metadata = fs::metadata(&final_path).map_err(ClipArchiveError::Io)?;
+    if !metadata.is_file() || metadata.len() == 0 { let _ = fs::remove_file(&final_path); return Err(ClipArchiveError::ArchiveTooLarge); }
+    Ok(final_path)
+}
+
+fn write_zip_local_header(out: &mut fs::File, name: &[u8], crc: u32, size: u32) -> Result<(), ClipArchiveError> {
+    write_zip_u32(out, 0x04034b50)?; write_zip_u16(out, 20)?; write_zip_u16(out, 0)?;
+    write_zip_u16(out, 0)?; write_zip_u16(out, 0)?; write_zip_u16(out, 0x21)?;
+    write_zip_u32(out, crc)?; write_zip_u32(out, size)?; write_zip_u32(out, size)?;
+    write_zip_u16(out, name.len() as u16)?; write_zip_u16(out, 0)?;
+    out.write_all(name).map_err(ClipArchiveError::Io)
+}
+fn write_zip_u16(out: &mut fs::File, value: u16) -> Result<(), ClipArchiveError> { out.write_all(&value.to_le_bytes()).map_err(ClipArchiveError::Io) }
+fn write_zip_u32(out: &mut fs::File, value: u32) -> Result<(), ClipArchiveError> { out.write_all(&value.to_le_bytes()).map_err(ClipArchiveError::Io) }
 #[cfg(test)]
 mod bulk_export_tests {
     use super::*;
@@ -478,6 +585,52 @@ mod bulk_export_tests {
         let dup = vec!["bulk-1".into(), "bulk-1".into()];
         assert_eq!(export_selected_clips(&mut m, &dup, &out, |_| unreachable!()).unwrap_err(), BulkExportError::DuplicateSelection);
         assert_eq!(m.ready_clips().count(), 3); assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
+        let _ = fs::remove_dir_all(r);
+    }
+}
+#[cfg(test)]
+mod archive_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+    fn root() -> PathBuf {
+        let n = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let p = std::env::temp_dir().join(format!("viralcut-zip-{}-{n}", std::process::id()));
+        fs::create_dir_all(&p).unwrap(); p
+    }
+    #[test]
+    fn creates_zip_with_selected_mp4_entries() {
+        let r = root(); let a = r.join("a.mp4"); let b = r.join("b.mp4");
+        fs::write(&a, b"alpha").unwrap(); fs::write(&b, b"beta").unwrap();
+        let result = create_clip_archive(&[
+            ClipArchiveInput { filename: "clip-a.mp4".into(), source_file: a },
+            ClipArchiveInput { filename: "clip-b.mp4".into(), source_file: b },
+        ], &r.join("selected.zip")).unwrap();
+        let bytes = fs::read(result).unwrap();
+        assert!(bytes.windows(4).any(|w| w == [0x50,0x4b,0x03,0x04]));
+        assert!(bytes.windows(4).any(|w| w == [0x50,0x4b,0x01,0x02]));
+        assert!(bytes.windows(4).any(|w| w == [0x50,0x4b,0x05,0x06]));
+        assert!(bytes.windows(10).any(|w| w == b"clip-a.mp4"));
+        assert!(bytes.windows(10).any(|w| w == b"clip-b.mp4"));
+        let _ = fs::remove_dir_all(r);
+    }
+    #[test]
+    fn refuses_existing_archive_and_invalid_or_duplicate_entries() {
+        let r = root(); let source = r.join("source.mp4"); fs::write(&source, b"data").unwrap();
+        let archive = r.join("clips.zip"); fs::write(&archive, b"keep").unwrap();
+        let item = ClipArchiveInput { filename: "clip.mp4".into(), source_file: source.clone() };
+        assert!(matches!(create_clip_archive(&[item.clone()], &archive), Err(ClipArchiveError::DestinationExists)));
+        assert_eq!(fs::read(&archive).unwrap(), b"keep");
+        assert!(matches!(create_clip_archive(&[ClipArchiveInput { filename: "../bad.mp4".into(), source_file: source.clone() }], &r.join("bad.zip")), Err(ClipArchiveError::InvalidFilename)));
+        assert!(matches!(create_clip_archive(&[item.clone(), item], &r.join("duplicate.zip")), Err(ClipArchiveError::DuplicateFilename)));
+        let _ = fs::remove_dir_all(r);
+    }
+    #[test]
+    fn rejects_empty_selection_and_empty_source() {
+        let r = root();
+        assert!(matches!(create_clip_archive(&[], &r.join("empty.zip")), Err(ClipArchiveError::EmptySelection)));
+        let source = r.join("empty.mp4"); fs::write(&source, b"").unwrap();
+        let item = ClipArchiveInput { filename: "empty.mp4".into(), source_file: source };
+        assert!(matches!(create_clip_archive(&[item], &r.join("empty-source.zip")), Err(ClipArchiveError::EmptySource)));
         let _ = fs::remove_dir_all(r);
     }
 }
