@@ -1,4 +1,5 @@
 // ViralCut audio extraction and normalization contract, Phase 4 Step 28.
+import { createAudioExtractionPolicy, validateAudioExtractionPolicy } from "./audio-extraction-optimization.js";
 // Defines a deterministic local audio pipeline plan. It does not decode or resample media.
 export const AUDIO_PIPELINE_VERSION = 1;
 export const AUDIO_SAMPLE_FORMATS = Object.freeze(["s16", "f32"]);
@@ -7,7 +8,7 @@ const isRecord = value => value !== null && typeof value === "object" && !Array.
 const isText = value => typeof value === "string" && value.trim().length > 0;
 const positiveInt = value => Number.isInteger(value) && value > 0;
 
-export function createAudioPipelinePlan({ jobId, requestId, sourceReference, inspectionReport, selectedAudioStreamIndex, target = "speech", speechSampleRateHz = 16000, speechChannels = 1, outputFormat = "wav_pcm_s16le" } = {}) {
+export function createAudioPipelinePlan({ jobId, requestId, sourceReference, inspectionReport, selectedAudioStreamIndex, target = "speech", speechSampleRateHz = 16000, speechChannels = 1, outputFormat = "wav_pcm_s16le", memoryBudgetBytes = 8 * 1024 * 1024 } = {}) {
   if (!isText(jobId) || !isText(requestId) || !isText(sourceReference)) throw new TypeError("jobId, requestId, and durable sourceReference are required.");
   if (!isRecord(inspectionReport) || inspectionReport.jobId !== jobId || !Array.isArray(inspectionReport.streams)) throw new TypeError("A matching source inspection report is required.");
   if (!AUDIO_PIPELINE_TARGETS.includes(target)) throw new RangeError("Unsupported audio pipeline target.");
@@ -17,6 +18,7 @@ export function createAudioPipelinePlan({ jobId, requestId, sourceReference, ins
   if (!stream) throw new RangeError("The selected audio stream does not exist in the inspection report.");
   if (stream.sampleRateHz != null && !positiveInt(stream.sampleRateHz)) throw new RangeError("The selected stream has invalid sample-rate metadata.");
   if (stream.channelCount != null && !positiveInt(stream.channelCount)) throw new RangeError("The selected stream has invalid channel metadata.");
+  const extractionPolicy = createAudioExtractionPolicy({ sampleRateHz: stream.sampleRateHz ?? speechSampleRateHz, channelCount: stream.channelCount ?? speechChannels, memoryBudgetBytes });
   return Object.freeze({
     contractVersion: AUDIO_PIPELINE_VERSION,
     jobId,
@@ -24,6 +26,7 @@ export function createAudioPipelinePlan({ jobId, requestId, sourceReference, ins
     sourceReference,
     sourceStream: Object.freeze({ index: stream.index, codec: stream.codec ?? null, sampleRateHz: stream.sampleRateHz ?? null, channelCount: stream.channelCount ?? null, channelLayout: stream.channelLayout ?? null, startTimeMs: stream.startTimeMs ?? null, durationMs: stream.durationMs ?? inspectionReport.durationMs ?? null }),
     target,
+    extractionPolicy,
     master: Object.freeze({ required: true, format: outputFormat, preserveSourceChannels: true, preserveTimelineTimestamps: true, gainChangeDb: 0 }),
     speech: target === "speech" ? Object.freeze({ required: true, format: "wav_pcm_s16le", sampleRateHz: speechSampleRateHz, channels: speechChannels, channelMix: speechChannels === 1 ? "downmix_to_mono" : "preserve_or_map", resampleOnlyIfDifferent: true, loudnessNormalization: "none", timestampsRelativeToSource: true }) : null,
     execution: Object.freeze({ localOnly: true, networkRequired: false, realtimePlaybackRequired: false, sourceMustRemainUnmodified: true })
@@ -33,6 +36,7 @@ export function createAudioPipelinePlan({ jobId, requestId, sourceReference, ins
 export function validateAudioPipelineCapabilities(capabilities, plan) {
   if (!isRecord(capabilities) || !isRecord(plan)) return { supported: false, reasons: ["Capability report or audio plan is invalid."] };
   const reasons = [];
+  reasons.push(...validateAudioExtractionPolicy(plan.extractionPolicy).reasons);
   if (capabilities.localProcessing !== true) reasons.push("Adapter does not confirm local processing.");
   if (capabilities.realtimePlaybackRequired === true) reasons.push("Audio extraction cannot depend on real-time playback.");
   const formats = Array.isArray(capabilities.audioOutputFormats) ? capabilities.audioOutputFormats : [];
