@@ -93,14 +93,33 @@ async function transcribe(message) {
   Module.wait_for_completion(whisperInstance);
   const count = Module.get_segment_count(whisperInstance);
   if (!Number.isInteger(count) || count < 0) throw new Error("Whisper returned an invalid transcript segment count.");
+  const audioDurationSeconds = pcm.length / 16000;
+  const sourceStartMs = Number.isSafeInteger(message.sourceStartMs) && message.sourceStartMs >= 0 ? message.sourceStartMs : 0;
   const segments = [];
+  let previousStartMs = -1;
   for (let i = 0; i < count; i++) {
     const text = String(Module.get_segment_text(whisperInstance, i) || "").trim();
     if (!text) continue;
+    const startTicks = Number(Module.get_segment_t0(whisperInstance, i));
+    const endTicks = Number(Module.get_segment_t1(whisperInstance, i));
+    if (!Number.isSafeInteger(startTicks) || !Number.isSafeInteger(endTicks) || startTicks < 0 || endTicks < startTicks) {
+      throw new Error("Whisper returned an invalid timestamp for transcript segment " + (i + 1) + ".");
+    }
+    const startMs = startTicks * 10;
+    const endMs = endTicks * 10;
+    if (!Number.isSafeInteger(startMs) || !Number.isSafeInteger(endMs) || startMs < previousStartMs || endMs > Math.ceil(audioDurationSeconds * 1000) + 500) {
+      throw new Error("Whisper returned transcript timestamps outside the source audio timeline.");
+    }
+    previousStartMs = startMs;
     segments.push({
+      index: segments.length,
       text,
-      startSeconds: Math.max(0, Number(Module.get_segment_t0(whisperInstance, i)) / 100),
-      endSeconds: Math.max(0, Number(Module.get_segment_t1(whisperInstance, i)) / 100)
+      startMs,
+      endMs,
+      sourceStartMs: sourceStartMs + startMs,
+      sourceEndMs: sourceStartMs + endMs,
+      startSeconds: startMs / 1000,
+      endSeconds: endMs / 1000
     });
   }
   const transcript = segments.map(segment => segment.text).join(" ").replace(/\s+/g, " ").trim();
@@ -109,12 +128,18 @@ async function transcribe(message) {
     type: "transcript",
     requestId: message.requestId,
     result: {
+      schemaVersion: 1,
+      timebase: "milliseconds",
+      timestampResolutionMs: 10,
+      timelineOrigin: "source-video",
+      sourceStartMs,
       engine: "whisper.cpp",
       modelId: "whisper-tiny",
       language,
       sampleRate: 16000,
       channels: 1,
-      durationSeconds: pcm.length / 16000,
+      durationSeconds: audioDurationSeconds,
+      durationMs: Math.round(audioDurationSeconds * 1000),
       segmentCount: segments.length,
       segments,
       text: transcript,
