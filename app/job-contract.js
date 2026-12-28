@@ -28,7 +28,36 @@
     if (!job.execution || !["not-started", "waiting", "running", "interrupted", "succeeded", "failed", "cancelled"].includes(job.execution.state)) errors.push("Execution state is invalid.");
     if (!Array.isArray(job.outputs)) errors.push("Outputs must be an array.");
     if (job.analysis !== undefined && (!job.analysis || typeof job.analysis !== "object" || Array.isArray(job.analysis))) errors.push("Analysis metadata must be an object when present.");
-    if (job.analysis?.transcription != null && (typeof job.analysis.transcription !== "object" || job.analysis.transcription.schemaVersion !== 1 || !Array.isArray(job.analysis.transcription.segments))) errors.push("Attached transcript metadata is invalid.");
+    if (job.analysis?.transcription != null) {
+      const transcript = job.analysis.transcription;
+      if (typeof transcript !== "object" || transcript.schemaVersion !== 1 ||
+          transcript.timebase !== "milliseconds" || transcript.timelineOrigin !== "source-video" ||
+          !Number.isSafeInteger(transcript.sourceStartMs) || transcript.sourceStartMs < 0 ||
+          !Number.isFinite(transcript.durationMs) || transcript.durationMs <= 0 ||
+          !/^[a-z]{2,3}$/.test(transcript.language || "") ||
+          !["auto", "manual"].includes(transcript.languageMode) ||
+          !Array.isArray(transcript.segments) || transcript.segmentCount !== transcript.segments.length ||
+          typeof transcript.text !== "string" || !transcript.text.trim()) {
+        errors.push("Attached transcript metadata is invalid or incomplete.");
+      } else {
+        let previousStartMs = -1;
+        for (let index = 0; index < transcript.segments.length; index++) {
+          const segment = transcript.segments[index];
+          if (!segment || segment.index !== index || !Number.isSafeInteger(segment.startMs) ||
+              !Number.isSafeInteger(segment.endMs) || !Number.isSafeInteger(segment.sourceStartMs) ||
+              !Number.isSafeInteger(segment.sourceEndMs) || segment.startMs < 0 ||
+              segment.endMs < segment.startMs || segment.endMs > transcript.durationMs + 500 ||
+              segment.startMs < previousStartMs ||
+              segment.sourceStartMs !== transcript.sourceStartMs + segment.startMs ||
+              segment.sourceEndMs !== transcript.sourceStartMs + segment.endMs ||
+              typeof segment.text !== "string" || !segment.text.trim()) {
+            errors.push("Attached transcript contains an invalid or out-of-order segment.");
+            break;
+          }
+          previousStartMs = segment.startMs;
+        }
+      }
+    }
     if (typeof job.createdAt !== "string" || Number.isNaN(Date.parse(job.createdAt))) errors.push("Created timestamp is invalid.");
     if (typeof job.updatedAt !== "string" || Number.isNaN(Date.parse(job.updatedAt))) errors.push("Updated timestamp is invalid.");
     return errors;
