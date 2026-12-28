@@ -200,7 +200,7 @@
         renderJobs().catch(() => {});
       });
       state.mediaInspections.set(id, result);
-      toast("Local media inspection completed. Audio extraction is not connected yet.");
+      toast("Media inspection completed. Supported MP4/MOV audio samples can be extracted; PCM decoding is next.");
     } catch (error) {
       state.mediaInspections.set(id, { error: error.message || "Media inspection failed." });
       toast(error.message || "Media inspection failed.");
