@@ -381,3 +381,22 @@ assert.match(rankingUiSource, /Score breakdown: transcript/);
 const rankingContractSource = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
 assert.match(rankingContractSource, /weighted-multisignal-v1/);
 console.log("PASS: weighted multi-signal clip ranking and score explanations are present");
+
+
+// Highlight candidate quality and redundancy filtering guardrails.
+const qualityAnalyzer = await readFile(new URL("../../app/highlight-analysis.js", import.meta.url), "utf8");
+assert.match(qualityAnalyzer, /function filterCandidateQuality/);
+assert.match(qualityAnalyzer, /tokenJaccard >= 0\.78/);
+assert.match(qualityAnalyzer, /bigramJaccard >= 0\.68/);
+assert.match(qualityAnalyzer, /fillerHeavy/);
+assert.match(qualityAnalyzer, /duplicateRemovedCount/);
+assert.match(qualityAnalyzer, /lowValueRemovedCount/);
+const qualityContract = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
+assert.match(qualityContract, /qualityFilter\.evaluatedCount/);
+assert.match(qualityContract, /c\.quality\.fillerRatio/);
+const qualitySchema = JSON.parse(await readFile(new URL("../../docs/architecture/processing-job-v1.schema.json", import.meta.url), "utf8"));
+assert.ok(qualitySchema.properties.analysis.properties.highlights.properties.qualityFilter);
+assert.ok(qualitySchema.properties.analysis.properties.highlights.properties.candidates.items.properties.quality);
+const qualityUi = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(qualityUi, /Quality filter/);
+console.log("PASS: highlight quality scoring, duplicate suppression, filter counts, job validation, and UI summary are present");
