@@ -45,6 +45,9 @@ jobs:
       - name: Test local worker runtime
         run: node scripts/testing/local-worker-runtime-tests.mjs
 
+      - name: Test local media inspection
+        run: node scripts/testing/local-media-inspection-tests.mjs
+
       - name: Validate repository and current Pages entry
         run: python scripts/ci/validate_repository.py
 
