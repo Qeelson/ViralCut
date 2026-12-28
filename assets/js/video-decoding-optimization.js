@@ -3,7 +3,7 @@
 export const VIDEO_DECODE_POLICY_VERSION = 1;
 const positiveInt = value => Number.isInteger(value) && value > 0;
 
-export function createVideoDecodePolicy({ sourceWidth, sourceHeight, outputWidth, outputHeight, memoryBudgetBytes = 32 * 1024 * 1024, maxFrameBufferBytes = 16 * 1024 * 1024 } = {}) {
+export function createVideoDecodePolicy({ sourceWidth, sourceHeight, outputWidth, outputHeight, memoryBudgetBytes = 32 * 1024 * 1024, maxFrameBufferBytes = 8 * 1024 * 1024 } = {}) {
   if (!positiveInt(sourceWidth) || !positiveInt(sourceHeight)) throw new RangeError("Source video dimensions must be positive integers.");
   if (outputWidth != null && !positiveInt(outputWidth)) throw new RangeError("Output width must be a positive integer.");
   if (outputHeight != null && !positiveInt(outputHeight)) throw new RangeError("Output height must be a positive integer.");
