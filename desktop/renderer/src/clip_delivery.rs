@@ -280,6 +280,43 @@ fn valid_filename(value: &str) -> bool {
         !value.contains("..")
 }
 
+/// Errors returned while creating safe, predictable delivery names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ClipNamingError {
+    InvalidSequence,
+    InvalidJobId,
+}
+
+/// Suggest a stable MP4 filename from a one-based clip position and title.
+/// The sequence keeps names unique and sortable; the slug is display-friendly
+/// but never contains path separators or platform-specific punctuation.
+pub fn suggest_clip_filename(title: &str, sequence_number: usize) -> Result<String, ClipNamingError> {
+    if sequence_number == 0 { return Err(ClipNamingError::InvalidSequence); }
+    let mut slug = String::new();
+    let mut pending_separator = false;
+    for character in title.chars() {
+        if character.is_ascii_alphanumeric() {
+            if pending_separator && !slug.is_empty() && slug.len() < 72 {
+                slug.push('-');
+            }
+            pending_separator = false;
+            if slug.len() < 72 { slug.push(character.to_ascii_lowercase()); }
+        } else {
+            pending_separator = true;
+        }
+        if slug.len() >= 72 { break; }
+    }
+    while slug.ends_with('-') { slug.pop(); }
+    if slug.is_empty() { slug.push_str("clip"); }
+    Ok(format!("viralcut-{sequence_number:03}-{slug}.mp4"))
+}
+
+/// Suggest one folder name for all exports belonging to a render job.
+pub fn suggest_job_folder_name(job_id: &str) -> Result<String, ClipNamingError> {
+    if !valid_identifier(job_id) { return Err(ClipNamingError::InvalidJobId); }
+    Ok(format!("ViralCut-{job_id}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -753,6 +790,40 @@ mod output_directory_tests {
         let _ = fs::remove_dir_all(r);
     }
 }
+#[cfg(test)]
+mod clip_naming_tests {
+    use super::*;
+
+    #[test]
+    fn creates_readable_sorted_names_from_titles() {
+        assert_eq!(suggest_clip_filename("Opening Highlight!", 1).unwrap(), "viralcut-001-opening-highlight.mp4");
+        assert_eq!(suggest_clip_filename("Final point: 2x impact", 12).unwrap(), "viralcut-012-final-point-2x-impact.mp4");
+    }
+
+    #[test]
+    fn strips_unsafe_characters_and_handles_titles_without_ascii_letters() {
+        let name = suggest_clip_filename("../../🔥", 3).unwrap();
+        assert_eq!(name, "viralcut-003-clip.mp4");
+        assert!(valid_filename(&name));
+        assert!(!name.contains('/'));
+        assert!(!name.contains('\\'));
+    }
+
+    #[test]
+    fn caps_slug_length_and_rejects_zero_sequence() {
+        let title = "A".repeat(200);
+        let name = suggest_clip_filename(&title, 1).unwrap();
+        assert!(name.len() <= 120);
+        assert_eq!(suggest_clip_filename("Clip", 0), Err(ClipNamingError::InvalidSequence));
+    }
+
+    #[test]
+    fn creates_one_safe_folder_name_per_job() {
+        assert_eq!(suggest_job_folder_name("job-2026-12").unwrap(), "ViralCut-job-2026-12");
+        assert_eq!(suggest_job_folder_name("../escape"), Err(ClipNamingError::InvalidJobId));
+    }
+}
+
 #[cfg(test)]
 mod clips_ready_notification_tests {
     use super::*;
