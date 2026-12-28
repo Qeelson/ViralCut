@@ -116,3 +116,6 @@ Completed speech transcripts are linked to each processing job under its version
 
 
 Completed speech transcripts are attached to each processing job under `analysis.transcription`, with source-video timestamps and language metadata. The shared job contract checks transcript structure before downstream analysis consumes it.
+
+
+ViralCut includes a first local transcript-highlight analysis pass. It ranks non-overlapping timestamped transcript windows using transparent text signals such as questions, contrast, story cues, explicit takeaways, emotional language, and complete thoughts. Suggestions retain source-video timecodes and supporting transcript text. This is a heuristic candidate finder, not a trained semantic-interest model; review suggestions before choosing clips.
