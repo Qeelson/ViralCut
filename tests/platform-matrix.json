@@ -119,8 +119,38 @@
         "pause-resume",
         "recovery",
         "low-storage",
-        "export-integrity"
-      ]
+        "export-integrity",
+        "unicode-paths",
+        "long-paths",
+        "ntfs-permissions",
+        "read-only-source",
+        "file-lock-retry",
+        "ffmpeg-resolution",
+        "no-shell-process-launch",
+        "codec-fallback",
+        "sleep-resume",
+        "disk-full-recovery",
+        "atomic-publication",
+        "display-scaling",
+        "keyboard-accessibility"
+      ],
+      "requiredEvidence": [
+        "windows-edition-build",
+        "device-model",
+        "cpu-ram-gpu-driver",
+        "filesystem",
+        "app-build",
+        "renderer-version",
+        "ffmpeg-version-build",
+        "media-fixture-id",
+        "test-case-id",
+        "gpu-or-cpu-path",
+        "free-storage-before-after",
+        "output-verification",
+        "test-results",
+        "known-limitations"
+      ],
+      "notes": "The desktop renderer adapter exists, but a complete desktop host and installer are not yet present. End-to-end Windows tests remain blocked until host integration is available."
     },
     {
       "id": "macos-desktop",
