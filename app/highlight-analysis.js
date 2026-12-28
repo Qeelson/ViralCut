@@ -34,6 +34,35 @@
     if (endMs - startMs > 15000) score -= 5;
     return { score: Math.max(0, Math.min(100, Math.round(score))), reasons, text: opening };
   }
+  const STORY_CUES = [
+    ["personal experience", /\b(i remember|when i was|my first|my experience|we were|i used to|my story)\b/i, 12],
+    ["sequence of events", /\b(first|then|after that|later|eventually|the next day|at that point|in the end)\b/i, 12],
+    ["turning point", /\b(until|suddenly|but then|that changed|the moment|realized|discovered)\b/i, 14],
+    ["stakes or conflict", /\b(failed|lost|risk|problem|struggle|afraid|mistake|challenge|almost)\b/i, 10],
+    ["outcome", /\b(so i|which meant|as a result|because of that|in the end|turned out|learned that)\b/i, 14]
+  ];
+  const EXPLANATION_CUES = [
+    ["problem or question", /\b(why|how|problem|question|issue|people ask|wonder)\b/i, 10],
+    ["reasoning", /\b(because|the reason|this is why|since|the cause|comes down to)\b/i, 15],
+    ["clarification", /\b(which means|in other words|that means|to put it simply|what this means)\b/i, 12],
+    ["example", /\b(for example|for instance|imagine|such as|let me explain)\b/i, 10],
+    ["conclusion", /\b(therefore|so the point|that is why|the takeaway|which is why|as a result)\b/i, 13]
+  ];
+  function classifyNarrative(text) {
+    const storySignals = [], explanationSignals = [];
+    let storyScore = 0, explanationScore = 0;
+    for (const [label, pattern, points] of STORY_CUES) if (pattern.test(text)) { storySignals.push(label); storyScore += points; }
+    for (const [label, pattern, points] of EXPLANATION_CUES) if (pattern.test(text)) { explanationSignals.push(label); explanationScore += points; }
+    const storyCompleteness = Math.min(100, storyScore + (storySignals.length >= 3 ? 12 : 0));
+    const explanationCompleteness = Math.min(100, explanationScore + (explanationSignals.length >= 3 ? 12 : 0));
+    const type = storyCompleteness >= 25 && storyCompleteness >= explanationCompleteness + 8 ? "story"
+      : explanationCompleteness >= 25 && explanationCompleteness >= storyCompleteness + 8 ? "explanation"
+      : storyCompleteness >= 25 && explanationCompleteness >= 25 ? "story and explanation" : "unclear";
+    const signals = type === "story" ? storySignals : type === "explanation" ? explanationSignals
+      : type === "story and explanation" ? [...storySignals, ...explanationSignals] : [];
+    return { type, completeness: Math.max(storyCompleteness, explanationCompleteness),
+      storyScore: storyCompleteness, explanationScore: explanationCompleteness, signals };
+  }
   function analyze(transcript, goals) {
     if (!transcript || transcript.schemaVersion !== 1 || !Array.isArray(transcript.segments) || !transcript.segments.length) {
       throw new Error("A valid timestamped transcript is required.");
@@ -73,6 +102,11 @@
       if (wordCount > 150) score -= 8;
       score = Math.max(0, Math.min(100, Math.round(score)));
       const title = text.split(/[.!?]/)[0].trim().split(/\s+/).slice(0, 9).join(" ").replace(/[,:;]+$/, "");
+      const narrative = classifyNarrative(text);
+      const openingSegments = group.filter(segment => segment.startMs < first.startMs + 12000);
+      const openingText = openingSegments.map(segment => segment.text.trim()).join(" ");
+      const hook = scoreOpeningHook(openingText, first.startMs, Math.min(group[group.length - 1].endMs, first.startMs + 12000));
+      if (narrative.type !== "unclear") { score = Math.min(100, score + Math.round(narrative.completeness * 0.12)); reasons.push(narrative.type + " structure"); }
       candidates.push({
         startMs: first.startMs,
         endMs: group[group.length - 1].endMs,
@@ -80,7 +114,7 @@
         sourceEndMs: Number.isSafeInteger(group[group.length - 1].sourceEndMs) ? group[group.length - 1].sourceEndMs : (transcript.sourceStartMs || 0) + group[group.length - 1].endMs,
         text, title: title || "Transcript highlight", score, reasons,
         hookScore: hook.score, hookReasons: hook.reasons, hookText: hook.text,
-        hookStartMs: first.startMs, hookEndMs: Math.min(group[group.length - 1].endMs, first.startMs + 12000)
+        hookStartMs: first.startMs, hookEndMs: Math.min(group[group.length - 1].endMs, first.startMs + 12000), narrative
       });
       lastStart = first.startMs;
     }
