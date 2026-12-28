@@ -357,6 +357,43 @@
 
 
 
+  async function transcribeJobAudio(id) {
+    const job = await get(STORE_JOBS, id);
+    if (!job) throw new Error("That project is no longer available.");
+    const media = await get(STORE_MEDIA, job.source.localMediaId);
+    const saved = media?.audioSamples;
+    if (!(saved?.pcmBlob instanceof Blob) || !saved.pcmMetadata) throw new Error("Decode the video's audio to Float32 PCM before transcription.");
+    if (!Number.isFinite(saved.pcmMetadata.durationSeconds) || saved.pcmMetadata.durationSeconds <= 0) throw new Error("The PCM duration is missing or invalid.");
+    if (saved.pcmMetadata.durationSeconds > 120) throw new Error("This first transcription pass supports up to 120 seconds. Longer audio will be segmented in the next roadmap step.");
+    const model = window.ViralCutSpeechEngine.getModel();
+    const cached = await get(STORE_MODELS, model.id);
+    if (!cached?.blob) throw new Error("Download Whisper Tiny before transcribing.");
+    if (!window.ViralCutSpeechEngine.getStatus().modelLoaded) await initializeSpeechModel();
+    const session = await window.ViralCutSpeechEngine.createSession({ modelId: model.id, modelData: cached.blob });
+    state.speechTranscriptions.set(id, { running: true, message: "Preparing local speech recognition…" });
+    await renderJobs();
+    try {
+      const result = await session.transcribe({
+        pcmBlob: saved.pcmBlob,
+        pcmMetadata: saved.pcmMetadata,
+        language: $("speech-language")?.value || "en",
+        onProgress: progress => {
+          state.speechTranscriptions.set(id, { running: true, message: progress.message || "Transcribing locally…" });
+          renderJobs().catch(() => {});
+        }
+      });
+      media.audioSamples.transcription = result;
+      await put(STORE_MEDIA, media);
+      state.speechTranscriptions.set(id, result);
+      toast("Local transcription completed and saved on this device.");
+    } catch (error) {
+      state.speechTranscriptions.set(id, { error: error.message || "Local transcription failed." });
+      throw error;
+    } finally {
+      await renderJobs();
+    }
+  }
+
   async function decodeJobAudio(id) {
     const job = await get(STORE_JOBS, id);
     if (!job) return toast("That project is no longer available.");
@@ -625,6 +662,7 @@
       if (action === "cancel-audio-extract") cancelJobAudioExtraction(id);
       if (action === "validate-audio") await validateJobAudioSamples(id);
       if (action === "decode-audio") await decodeJobAudio(id);
+      if (action === "transcribe-audio") await transcribeJobAudio(id);
       if (action === "create-wav") await createJobWav(id);
       if (action === "download-wav") await downloadJobWav(id);
       if (action === "download-speech-model") await downloadSpeechModel();
