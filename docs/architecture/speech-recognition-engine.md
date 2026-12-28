@@ -139,3 +139,10 @@ This detects wording patterns, not actual audience retention. It cannot yet judg
 Each transcript candidate is checked for narrative structure. Story cues include personal experience, a sequence of events, a turning point, conflict or stakes, and an outcome. Explanation cues include a question or problem, reasoning, clarification, examples, and a conclusion. The analyzer reports a structure type, separate story and explanation scores, a completeness estimate, and matching signals. Structured passages receive a modest ranking adjustment and appear in a dedicated review section with source timestamps.
 
 These are pattern-based estimates from transcript text, not a language model's understanding of the full context. The analyzer cannot guarantee that a story has all necessary context or that an explanation is factually correct. The opening-hook scorer is also evaluated for every candidate before hook suggestions are returned.
+
+
+## Emotional and engaging moment analysis
+
+The local transcript analyzer now looks for wording associated with joy, fear, frustration, sadness, surprise, tension, relief, humor, empathy and emphatic delivery. It assigns a score and a subtle, moderate or strong label, stores matching signals on each candidate, and surfaces the strongest identified passages in a separate review list. Emotional signals contribute only a small adjustment to the general highlight ranking.
+
+This is transcript-text analysis only. It does not analyze vocal prosody, volume, facial expression, music, or visual emotion, and it can miss sarcasm or context-dependent meaning. Treat the score as a review aid, not a reliable measurement of a person's emotional state.
