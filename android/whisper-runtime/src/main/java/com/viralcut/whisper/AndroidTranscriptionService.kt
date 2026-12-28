@@ -20,6 +20,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Implement this interface on the Android Application class. The host must load the
  * durable job/checkpoint, resolve local media and verified model references, and
  * invoke AndroidWhisperRuntime from this service's worker thread.
+ *
+ * cancelTranscriptionJob must be non-blocking: signal the native abort immediately.
+ * The running job must persist its safe checkpoint as it unwinds from the cancelled chunk.
  */
 interface AndroidTranscriptionJobHost {
     fun runTranscriptionJob(jobId: String, reportProgress: (String) -> Unit)
@@ -66,7 +69,7 @@ class AndroidTranscriptionService : Service() {
                         host.runTranscriptionJob(jobId) { message ->
                             if (!stopping.get()) updateNotification(message)
                         }
-                    } catch (error: Throwable) {
+                    } catch (error: Exception) {
                         updateNotification("Processing paused or failed. Your saved checkpoint can be recovered.")
                     } finally {
                         activeJobId = null
