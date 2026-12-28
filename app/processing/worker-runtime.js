@@ -284,9 +284,67 @@
       if (i % 256 === 0 || i + 1 === index.sampleRanges.length) send({ type: "progress", requestId, percent: 10 + Math.round((i + 1) / Math.max(1, index.sampleRanges.length) * 80), stage: "Reading compressed audio samples " + (i + 1) + " of " + index.sampleRanges.length });
     }
     if (extracted !== index.encodedBytes) throw new Error("Extracted audio byte count does not match the MP4 sample index.");
-    return { audioPayload: new Blob(parts, { type: "application/octet-stream" }), codec: index.codec, audioConfig: index.audioConfig, sampleCount: index.sampleCount, sampleSizes: index.sampleRanges.map(sample => sample.size), encodedBytes: extracted, durationSeconds: index.durationSeconds, timescale: index.timescale, format: "concatenated-mp4-samples" };
+    return { audioPayload: new Blob(parts, { type: "application/octet-stream" }), codec: index.codec, audioConfig: index.audioConfig, sampleCount: index.sampleCount, sampleSizes: index.sampleRanges.map(sample => sample.size), sampleDurations: index.sampleRanges.map(sample => sample.duration), encodedBytes: extracted, durationSeconds: index.durationSeconds, timescale: index.timescale, format: "concatenated-mp4-samples" };
   }
 
+
+
+  async function decodeAacPayload(blob, metadata, requestId) {
+    if (typeof AudioDecoder === "undefined" || typeof EncodedAudioChunk === "undefined") throw new Error("This browser does not provide WebCodecs AAC audio decoding.");
+    if (!metadata || metadata.format !== "concatenated-mp4-samples") throw new Error("The saved compressed audio format is unsupported.");
+    const config = metadata.audioConfig;
+    if (!config?.available || !config.codec || !config.configHex) throw new Error("A supported AAC AudioSpecificConfig is required before decoding.");
+    if (!Number.isSafeInteger(metadata.sampleCount) || metadata.sampleCount < 1 || metadata.sampleCount > 1000000 || !Array.isArray(metadata.sampleSizes) || metadata.sampleSizes.length !== metadata.sampleCount || !Array.isArray(metadata.sampleDurations) || metadata.sampleDurations.length !== metadata.sampleCount) throw new Error("The saved audio sample index or timing table is incomplete. Extract the audio again.");
+    if (!Number.isSafeInteger(metadata.timescale) || metadata.timescale <= 0) throw new Error("A valid MP4 audio timescale is required for timestamped decoding.");
+    if (metadata.encodedBytes !== blob.size || blob.size > 268435456) throw new Error("The compressed audio payload size is invalid or exceeds the 256 MiB decoding limit.");
+    if (!config.sampleRate || !config.channels) throw new Error("This AAC channel configuration cannot yet be represented safely for WebCodecs.");
+    const description = new Uint8Array(config.configHex.match(/.{2}/g).map(value => parseInt(value, 16)));
+    if (!description.length || description.length > 64 || description.some(value => !Number.isFinite(value))) throw new Error("The AAC decoder configuration bytes are invalid.");
+    const decoderConfig = { codec: config.codec, sampleRate: config.extensionSampleRate || config.sampleRate, numberOfChannels: config.channels, description };
+    if (typeof AudioDecoder.isConfigSupported === "function") {
+      const support = await AudioDecoder.isConfigSupported(decoderConfig);
+      if (!support.supported) throw new Error("This browser does not support the extracted AAC profile or channel configuration.");
+    }
+    let decoderError = null, outputFrames = 0, outputChunks = 0, outputDurationUs = 0, outputSampleRate = null, outputChannels = null;
+    const decoder = new AudioDecoder({
+      output(audioData) {
+        outputFrames += audioData.numberOfFrames; outputChunks++;
+        outputSampleRate = audioData.sampleRate; outputChannels = audioData.numberOfChannels;
+        outputDurationUs += audioData.duration || 0;
+        audioData.close();
+      },
+      error(error) { decoderError = error || new Error("AAC decoder reported an error."); }
+    });
+    try {
+      decoder.configure(decoderConfig);
+      let offset = 0, timestamp = 0;
+      for (let i = 0; i < metadata.sampleCount; i++) {
+        const size = metadata.sampleSizes[i], durationTicks = metadata.sampleDurations[i];
+        if (!Number.isSafeInteger(size) || size <= 0 || !Number.isSafeInteger(durationTicks) || durationTicks <= 0 || offset + size > blob.size) throw new Error("AAC sample " + (i + 1) + " has invalid size or timing metadata.");
+        const data = new Uint8Array(await blob.slice(offset, offset + size).arrayBuffer());
+        if (data.byteLength !== size) throw new Error("AAC sample " + (i + 1) + " could not be read completely.");
+        const duration = Math.max(1, Math.round(durationTicks * 1000000 / metadata.timescale));
+        decoder.decode(new EncodedAudioChunk({ type: "key", timestamp, duration, data }));
+        offset += size; timestamp += duration;
+        if (decoderError) throw decoderError;
+        if (i % 128 === 0 || i + 1 === metadata.sampleCount) send({ type: "progress", requestId, percent: 5 + Math.round((i + 1) / metadata.sampleCount * 90), stage: "Decoding AAC access units " + (i + 1) + " of " + metadata.sampleCount });
+        if (decoder.decodeQueueSize > 32) await new Promise(resolve => {
+          const poll = () => decoder.decodeQueueSize <= 16 ? resolve() : setTimeout(poll, 10);
+          poll();
+        });
+      }
+      if (offset !== blob.size) throw new Error("AAC sample sizes do not cover the complete compressed payload.");
+      await decoder.flush();
+      if (decoderError) throw decoderError;
+      if (!outputChunks || !outputFrames) throw new Error("The AAC decoder produced no audio frames.");
+      return { decoded: true, inputSamples: metadata.sampleCount, outputChunks, outputFrames, sampleRate: outputSampleRate, channels: outputChannels, durationSeconds: outputSampleRate ? outputFrames / outputSampleRate : outputDurationUs / 1000000, codec: config.codec, profile: config.objectTypeName, pcmAvailable: false };
+    } catch (error) {
+      try { decoder.reset(); } catch {}
+      throw new Error(error?.message || "AAC decoding failed.");
+    } finally {
+      if (decoder.state !== "closed") decoder.close();
+    }
+  }
 
   async function validateAudioPayload(blob, metadata, requestId) {
     if (!metadata || metadata.format !== "concatenated-mp4-samples") throw new Error("The saved audio payload format is missing or unsupported.");
@@ -397,6 +455,9 @@
         if (!/\.mp4$|\.m4v$|\.mov$/i.test(job.source.name || "") && !/(mp4|quicktime)/i.test(blob.type || "")) throw new Error("Initial local audio sample extraction supports MP4 and MOV files only.");
         const result = await extractMp4AudioPayload(blob, requestId);
         send({ type: "completed", requestId, result: Object.assign({ operation: "audio-sample-extract" }, result) });
+      } else if (message.type === "audio-aac-decode") {
+        const result = await decodeAacPayload(blob, message.audioMetadata, requestId);
+        send({ type: "completed", requestId, result: Object.assign({ operation: "audio-aac-decode" }, result) });
       } else if (message.type === "audio-sample-validate") {
         const result = await validateAudioPayload(blob, message.audioMetadata, requestId);
         send({ type: "completed", requestId, result: Object.assign({ operation: "audio-sample-validate" }, result) });
