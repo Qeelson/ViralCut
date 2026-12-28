@@ -81,7 +81,7 @@ pub fn build_command_plan(
     if !output_dir.is_dir() {
         return Err(AdapterError::InvalidRequest("Output directory is not a directory."));
     }
-    if source.starts_with(&output_dir) && source.file_name().and_then(|s| s.to_str()) == Some(&request.output_name) {
+    if source.starts_with(&output_dir) && source.file_name().and_then(|s| s.to_str()) == Some(request.output_name.as_str()) {
         return Err(AdapterError::InvalidRequest("Output must not replace the source."));
     }
 
