@@ -52,7 +52,7 @@ function resampleToWhisperInput(source, sampleRate, channels) {
   const inputFrames = source.length / channels;
   const durationSeconds = inputFrames / sampleRate;
   if (!Number.isFinite(durationSeconds) || durationSeconds <= 0 || durationSeconds > 120) {
-    throw new Error("This browser Whisper task is limited to 120 seconds per request. Longer audio will be handled by segmented transcription in a later step.");
+    throw new Error("A single Whisper chunk cannot exceed 120 seconds. The caller must split longer recordings into smaller local chunks.");
   }
   const outputFrames = Math.max(1, Math.floor(inputFrames * 16000 / sampleRate));
   const mono = new Float32Array(inputFrames);
