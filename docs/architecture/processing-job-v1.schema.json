@@ -341,9 +341,88 @@
               "additionalProperties": true
             }
           ]
+        },
+        "highlights": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "schemaVersion": {
+              "const": 1
+            },
+            "method": {
+              "const": "transcript-heuristics-v1"
+            },
+            "generatedAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "transcriptLanguage": {
+              "type": "string"
+            },
+            "candidateCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "selectedCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "candidates": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "startMs",
+                  "endMs",
+                  "sourceStartMs",
+                  "sourceEndMs",
+                  "text",
+                  "title",
+                  "score",
+                  "reasons"
+                ],
+                "properties": {
+                  "startMs": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "endMs": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "sourceStartMs": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "sourceEndMs": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "score": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "reasons": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }
   }
 }
-
