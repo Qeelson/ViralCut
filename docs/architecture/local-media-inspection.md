@@ -8,16 +8,18 @@ The workspace can:
 - Inspect common MP4, WebM/Matroska, AVI, and MPEG-TS file signatures.
 - Index MP4 audio codec entry, sample count, chunk count, encoded byte total, and duration.
 - Read each indexed compressed audio sample directly from the local source Blob.
-- Concatenate the compressed sample payloads in MP4 sample order and save the resulting binary payload in the local media record.
-- Report progress and reject truncated, out-of-range, incomplete, or oversized sample data.
+- Concatenate compressed sample payloads in MP4 sample order and save them locally with the per-sample byte-size index.
+- Validate the saved payload's codec metadata, sample count, every sample-size entry, aggregate byte length, and optional timing metadata.
+- Read the saved payload in bounded 1 MiB chunks and calculate a CRC-32 integrity checksum.
+- Report progress and reject truncated, out-of-range, incomplete, inconsistent, or oversized sample data.
 
 ## Scope and limitations
 
-**This step extracts compressed MP4 audio sample payloads. It does not decode them into PCM, WAV, or a transcription-ready stream.** The output is a concatenation of MP4 audio access units, not a standalone playable audio file. Codec configuration extraction and decoding are separate next steps.
+**The current pipeline extracts and validates compressed MP4 audio samples. It does not decode them into PCM, WAV, or a transcription-ready stream.** The output is a concatenation of MP4 audio access units, not a standalone playable audio file. Codec configuration extraction and decoding are separate next steps.
 
-The initial extraction path supports MP4/MOV-family sources with readable sample tables. It caps movie metadata at 32 MiB, sample indexing at one million samples, and extracted compressed payload at 256 MiB. WebM/AVI/transport-stream audio extraction is not implemented. Unsupported or malformed layouts fail with an explicit message.
+The initial extraction path supports MP4/MOV-family sources with readable sample tables. It caps movie metadata at 32 MiB, sample indexing at one million samples, each validated sample at 64 MiB, and extracted compressed payload at 256 MiB. Validation reads the payload in 1 MiB slices to avoid loading the full audio payload into a second in-memory buffer. WebM/AVI/transport-stream audio extraction is not implemented. Unsupported or malformed layouts fail with an explicit message.
 
-A browser WebCodecs decoder does not demultiplex container audio by itself. No remote script, CDN, paid API, upload, or cloud processing is used.
+CRC-32 detects accidental data corruption or truncation; it is not a cryptographic authenticity guarantee and does not prove that the codec bitstream is semantically decodable. A browser WebCodecs decoder does not demultiplex container audio by itself. No remote script, CDN, paid API, upload, or cloud processing is used.
 
 ## Resource and privacy behavior
 
