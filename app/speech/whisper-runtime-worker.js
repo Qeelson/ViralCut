@@ -9,7 +9,7 @@ const runtimeReadyPromise = new Promise((resolve, reject) => {
   readyResolve = resolve;
   readyReject = reject;
 });
-const Module = {
+var Module = {
   print: message => self.postMessage({ type: "log", message: String(message) }),
   printErr: message => self.postMessage({ type: "log", message: String(message), level: "warning" }),
   onRuntimeInitialized() {
