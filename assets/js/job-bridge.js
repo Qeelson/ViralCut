@@ -56,6 +56,35 @@ export async function getLatestJob() {
   });
 }
 
+export async function cancelQueuedJob(jobId) {
+  if (typeof jobId !== "string" || !jobId.trim()) throw new Error("A valid job ID is required.");
+  const db = await openJobsDb();
+  const job = await new Promise((resolve, reject) => {
+    const request = db.transaction(STORE, "readonly").objectStore(STORE).get(jobId);
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(request.error);
+  });
+  if (!job) throw new Error("This job could not be found in the local queue.");
+  if (job.status !== "queued") throw new Error("Only a job still waiting in the local queue can be cancelled from this browser. Active native jobs must be cancelled by their connected worker.");
+  const now = new Date().toISOString();
+  job.status = "cancelled";
+  job.updatedAt = now;
+  job.execution = { ...(job.execution || {}), finishedAt: now };
+  job.progress = { ...(job.progress || {}), message: "Job cancelled before processing started.", updatedAt: now };
+  job.history = [...(Array.isArray(job.history) ? job.history : []), {
+    eventId: makeId(), type: "job.cancelled", occurredAt: now,
+    message: "Job request cancelled before a local worker started it."
+  }];
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).put(job);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error("Cancellation transaction aborted."));
+  });
+  return job;
+}
+
 export async function createQueuedJob(project) {
   validateProject(project);
   const now = new Date().toISOString();
