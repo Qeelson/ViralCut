@@ -29,3 +29,17 @@ A future backend session will accept locally stored decoded audio and metadata t
 - Backend adapters must support cancellation, progress, bounded memory, and explicit unsupported-device errors.
 - Tiny is only the initial model option. Device profiling may require a smaller quantized variant or disable transcription on low-memory devices.
 - Browser WebAssembly is a development/compatibility backend, not a guarantee of screen-off processing. Native background processing remains a separate platform requirement.
+
+
+## Local model download and storage
+
+The workspace includes a local model manager for the multilingual Whisper Tiny GGML artifact. The download is pinned to upstream repository revision `5359861c739e955e79d9a303bcbc70fb988958b1`, with expected size 77,691,713 bytes and SHA-256 `be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21`. The checksum and size are recorded in the speech model manifest. The artifact is fetched from the Hugging Face model repository over HTTPS; no model file is hosted in the ViralCut repository.
+
+The workspace upgrades its existing IndexedDB database from version 1 to version 2 by adding a dedicated `models` object store. Existing media and job stores are preserved. A user-triggered download streams response chunks, reports progress, supports cancellation, rejects unexpected or incomplete file sizes, computes SHA-256 with Web Crypto, and writes the model record only after successful verification. A cancelled, truncated, oversized, or checksum-mismatched download is not stored. Users can remove the cached model to reclaim local storage.
+
+Before downloading, ViralCut checks the browser's estimated remaining quota when the Storage API exposes it. Browsers may still enforce lower quotas or evict non-persistent storage. The checksum step currently materializes the completed Blob as an ArrayBuffer, temporarily increasing memory use by approximately one model-file size. Downloading requires an internet connection; once stored, the model artifact itself is local. This step does not yet load the model into an inference runtime or perform transcription.
+
+Artifact provenance:
+- [Pinned upstream model artifact](https://huggingface.co/ggerganov/whisper.cpp/blob/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.bin)
+- [Upstream model card and model variants](https://huggingface.co/ggerganov/whisper.cpp)
+- [SHA-256 and exact file-size reference](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny.bin)
