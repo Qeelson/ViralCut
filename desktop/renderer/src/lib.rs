@@ -1,9 +1,9 @@
-//! ViralCut desktop FFmpeg adapter groundwork, Phase 8 Step 77.
+//! ViralCut desktop FFmpeg adapter and background-worker groundwork.
 //!
-pub mod background_worker;
-
 //! Uses an already-installed, separately licence-reviewed FFmpeg executable.
 //! No shell is involved and this crate never downloads or bundles FFmpeg.
+
+pub mod background_worker;
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
