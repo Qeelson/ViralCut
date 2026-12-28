@@ -365,3 +365,19 @@ assert.match(emotionAppSource, /Review emotional and engaging moments/);
 const emotionContractSource = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
 assert.match(emotionContractSource, /Emotional moment analysis metadata is invalid/);
 console.log("PASS: emotional moment scoring, candidate metadata, schema, and review UI are present");
+
+
+// Combined multi-signal clip ranking guardrails.
+const rankingSource = await readFile(new URL("../../app/highlight-analysis.js", import.meta.url), "utf8");
+assert.match(rankingSource, /weighted-multisignal-v1/);
+assert.match(rankingSource, /transcriptSignals: 45/);
+assert.match(rankingSource, /openingHook: 20/);
+assert.match(rankingSource, /storyOrExplanation: 15/);
+assert.match(rankingSource, /emotionalEngagement: 10/);
+assert.match(rankingSource, /pacingAndCompleteness: 10/);
+assert.match(rankingSource, /scoreBreakdown\.finalScore = score/);
+const rankingUiSource = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(rankingUiSource, /Score breakdown: transcript/);
+const rankingContractSource = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
+assert.match(rankingContractSource, /weighted-multisignal-v1/);
+console.log("PASS: weighted multi-signal clip ranking and score explanations are present");
