@@ -59,18 +59,17 @@ export function calculateCropGeometry(request, presetName, anchor = request?.pre
   const preset = request.aspectPresets.find(item => item.name === presetName);
   const targetRatio = preset.ratioWidth / preset.ratioHeight;
   const sourceRatio = sourceWidth / sourceHeight;
-  let cropWidth = sourceWidth;
-  let cropHeight = sourceHeight;
-  if (sourceRatio > targetRatio) cropWidth = sourceHeight * targetRatio;
-  else cropHeight = sourceWidth / targetRatio;
-
   const margin = request.safeMargins;
   const minX = margin.left * sourceWidth;
-  const maxX = (1 - margin.right) * sourceWidth - cropWidth;
   const minY = margin.top * sourceHeight;
-  const maxY = (1 - margin.bottom) * sourceHeight - cropHeight;
-  const maxSafeX = Math.max(minX, maxX);
-  const maxSafeY = Math.max(minY, maxY);
+  const safeWidth = sourceWidth * (1 - margin.left - margin.right);
+  const safeHeight = sourceHeight * (1 - margin.top - margin.bottom);
+  let cropWidth = safeWidth;
+  let cropHeight = safeHeight;
+  if (safeWidth / safeHeight > targetRatio) cropWidth = safeHeight * targetRatio;
+  else cropHeight = safeWidth / targetRatio;
+  const maxSafeX = (1 - margin.right) * sourceWidth - cropWidth;
+  const maxSafeY = (1 - margin.bottom) * sourceHeight - cropHeight;
   const centerX = clamp(anchor.x, 0, 1) * sourceWidth;
   const centerY = clamp(anchor.y, 0, 1) * sourceHeight;
   const x = clamp(centerX - cropWidth / 2, minX, maxSafeX);
