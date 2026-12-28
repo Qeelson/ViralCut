@@ -87,9 +87,9 @@
     return { score: intensity, level, signals };
   }
   const SIMILARITY_STOPWORDS = new Set(["the","and","that","this","with","from","have","has","had","was","were","are","you","your","for","but","not","they","them","their","then","than","when","what","where","which","who","how","why","because","into","about","there","here","just","like","some","would","could","should","will","can","our","out","all","one","two","its","it's","im","ive","we","i","a","an","to","of","in","on","at","is","it","be","as","or","if"]);
-  const FILLER_PATTERNS = [/\\buh+\\b/gi, /\\bum+\\b/gi, /\\byou know\\b/gi, /\\bi mean\\b/gi, /\\bsort of\\b/gi, /\\bkind of\\b/gi, /\\bbasically\\b/gi, /\\blike\\b/gi];
+  const FILLER_PATTERNS = [/\buh+\b/gi, /\bum+\b/gi, /\byou know\b/gi, /\bi mean\b/gi, /\bsort of\b/gi, /\bkind of\b/gi, /\bbasically\b/gi, /\blike\b/gi];
   function similarityTokens(text) {
-    return String(text || "").toLowerCase().replace(/[^a-z0-9' ]/g, " ").split(/\\s+/)
+    return String(text || "").toLowerCase().replace(/[^a-z0-9' ]/g, " ").split(/\s+/)
       .map(token => token.replace(/^'+|'+$/g, "")).filter(token => token.length > 2 && !SIMILARITY_STOPWORDS.has(token));
   }
   function tokenSimilarity(left, right) {
@@ -113,7 +113,7 @@
     const words = String(candidate.text || "").toLowerCase().match(/[a-z0-9']+/g) || [];
     const fillers = FILLER_PATTERNS.reduce((sum, pattern) => sum + (String(candidate.text || "").match(pattern) || []).length, 0);
     const uniqueWordRatio = words.length ? new Set(words).size / words.length : 0;
-    const fillerRatio = words.length ? fillers / words.length : 0;
+    const fillerRatio = words.length ? Math.min(1, fillers / words.length) : 0;
     return { wordCount: words.length, fillerRatio: Number(fillerRatio.toFixed(3)), uniqueWordRatio: Number(uniqueWordRatio.toFixed(3)) };
   }
   function filterCandidateQuality(items) {
