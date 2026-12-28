@@ -85,3 +85,10 @@ Upstream browser documentation describes the WASM SIMD requirement and a 120-sec
 Sources:
 - https://github.com/ggml-org/whisper.cpp/tree/master/examples/whisper.wasm
 - https://github.com/ggml-org/whisper.cpp/blob/master/examples/whisper.wasm/emscripten.cpp
+
+
+## Timestamped transcript contract
+
+Step 13 standardizes transcript results as schema version 1 in `docs/architecture/transcript-v1.schema.json`. Whisper's segment offsets are expressed in 10 ms ticks by the upstream API and are normalized to integer milliseconds. Each segment stores local-audio `startMs`/`endMs` and source-video `sourceStartMs`/`sourceEndMs`; the transcript declares a millisecond timebase and source-video timeline origin. The current one-shot audio path starts at source offset zero. The source offset is explicit so later segmented transcription can place each chunk on the original video timeline without rewriting the transcript format.
+
+The worker rejects negative, malformed, out-of-order, or out-of-range timestamps. The app validates the returned transcript structure again before saving it to IndexedDB. The project view displays each segment with a millisecond-resolution source timestamp, rather than presenting only one untimed paragraph. Existing earlier transcript records remain readable through the plain-text fallback. These timestamps are Whisper segment boundaries, not word-level alignment. Tests and device checks have not been run.
