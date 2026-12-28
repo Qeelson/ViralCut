@@ -286,7 +286,7 @@
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["schemaVersion", "method", "frameCount", "durationMs", "sourceWidth", "sourceHeight", "sampleWidth", "sampleHeight", "averageBrightness", "averageContrast", "averageColorfulness", "strongestSceneChanges", "frames", "generatedAt"],
+              "required": ["schemaVersion", "method", "frameCount", "durationMs", "sourceWidth", "sourceHeight", "sampleWidth", "sampleHeight", "averageBrightness", "averageContrast", "averageColorfulness", "strongestSceneChanges", "faceDetectionStatus", "frames", "generatedAt"],
               "properties": {
                 "schemaVersion": { "const": 1 },
                 "method": { "const": "local-frame-sampling-v1" },
@@ -299,6 +299,7 @@
                 "averageBrightness": { "type": "number", "minimum": 0, "maximum": 255 },
                 "averageContrast": { "type": "number", "minimum": 0 },
                 "averageColorfulness": { "type": "number", "minimum": 0, "maximum": 255 },
+                "faceDetectionStatus": { "enum": ["available", "unsupported", "error"] },
                 "strongestSceneChanges": {
                   "type": "array", "maxItems": 8,
                   "items": { "type": "object", "required": ["timestampMs", "score"], "properties": {
@@ -307,13 +308,16 @@
                 },
                 "frames": {
                   "type": "array", "minItems": 2, "maxItems": 24,
-                  "items": { "type": "object", "required": ["timestampMs", "brightness", "contrast", "colorfulness", "sceneChangeScore", "lumaGrid"], "properties": {
+                  "items": { "type": "object", "required": ["timestampMs", "brightness", "contrast", "colorfulness", "sceneChangeScore", "lumaGrid", "faces", "faceDetectionStatus", "salientRegions"], "properties": {
                     "timestampMs": { "type": "integer", "minimum": 0 },
                     "brightness": { "type": "number", "minimum": 0, "maximum": 255 },
                     "contrast": { "type": "number", "minimum": 0 },
                     "colorfulness": { "type": "number", "minimum": 0, "maximum": 255 },
                     "sceneChangeScore": { "type": "number", "minimum": 0, "maximum": 255 },
-                    "lumaGrid": { "type": "array", "minItems": 64, "maxItems": 64, "items": { "type": "integer", "minimum": 0, "maximum": 255 } }
+                    "lumaGrid": { "type": "array", "minItems": 64, "maxItems": 64, "items": { "type": "integer", "minimum": 0, "maximum": 255 } },
+                    "faceDetectionStatus": { "enum": ["available", "unsupported", "error"] },
+                    "faces": { "type": "array", "maxItems": 10, "items": { "type": "object", "required": ["x", "y", "width", "height", "confidence"], "properties": { "x": { "type": "number", "minimum": 0, "maximum": 1 }, "y": { "type": "number", "minimum": 0, "maximum": 1 }, "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, "height": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 } }, "additionalProperties": false } },
+                    "salientRegions": { "type": "array", "maxItems": 5, "items": { "type": "object", "required": ["x", "y", "width", "height", "score"], "properties": { "x": { "type": "number", "minimum": 0, "maximum": 1 }, "y": { "type": "number", "minimum": 0, "maximum": 1 }, "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, "height": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, "score": { "type": "number", "minimum": 0, "maximum": 100 } }, "additionalProperties": false } }
                   }, "additionalProperties": false }
                 },
                 "generatedAt": { "type": "string", "format": "date-time" }
