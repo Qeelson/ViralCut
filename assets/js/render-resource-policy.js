@@ -4,6 +4,7 @@
 
 import { PROCESSING_MODES } from "./processing-modes.js";
 import { createThermalWorkloadPolicy } from "./thermal-workload-policy.js";
+import { createStorageManagementPolicy } from "./storage-management-policy.js";
 export const RENDER_RESOURCE_POLICY_VERSION = 1;
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const finite = value => Number.isFinite(value);
@@ -50,6 +51,7 @@ export function createRenderResourcePolicy({
   const thermal = oneOf(telemetry.thermalState, ["nominal", "fair", "serious", "critical", "unknown"])
     ? telemetry.thermalState : "unknown";
   const thermalPolicy = createThermalWorkloadPolicy({ thermalState: thermal, supported: telemetry.thermalTelemetrySupported === true, processingMode, workload: "video_render" });
+  const storagePolicy = createStorageManagementPolicy({ availableBytes: positive(telemetry.availableStorageBytes) ? telemetry.availableStorageBytes : null, estimatedOutputBytes: positive(workload.estimatedOutputBytes) ? workload.estimatedOutputBytes : null, estimatedTemporaryBytes: positive(workload.estimatedTemporaryBytes) ? workload.estimatedTemporaryBytes : null, estimatedModelBytes: positive(workload.estimatedModelBytes) ? workload.estimatedModelBytes : null, processingMode, platform });
   const battery = oneOf(telemetry.batteryState, ["charging", "discharging", "low", "critical", "unknown"])
     ? telemetry.batteryState : "unknown";
   const memoryAvailableBytes = positive(telemetry.availableMemoryBytes) ? telemetry.availableMemoryBytes : null;
@@ -89,7 +91,7 @@ export function createRenderResourcePolicy({
 
   if (storageKnown) {
     const reserve = Math.max(256 * 1024 * 1024, estimatedOutputBytes * 0.15);
-    if (storageAvailableBytes < estimatedOutputBytes + reserve) {
+    if (!storagePolicy.allowNewRender) {
       shouldPause = true;
       reasons.push("Insufficient verified free storage for output plus safety reserve.");
     }
@@ -157,7 +159,7 @@ export function createRenderResourcePolicy({
     requireMemoryPreflight: true,
     requireStoragePreflight: true,
     requireThermalRecheck: true,
-    thermalPolicy,
+    thermalPolicy,\n    storagePolicy,
     requireBatteryRecheck: true,
     requireAdapterCapabilityCheck: true,
     allowAutomaticResolutionReduction: false,
