@@ -231,3 +231,6 @@ assert.match(timestampApp, /timelineOrigin !== "source-video"/);
 assert.match(timestampApp, /!Number\.isSafeInteger\(result\.sourceStartMs\)/);
 assert.match(timestampApp, /segment\.endMs > result\.durationMs \+ 500/);
 assert.match(timestampWorker, /source-video audio offset is invalid/);
+
+assert.match(timestampApp, /segment\.endMs > result\.durationMs \+ 500/);
+assert.match(timestampApp, /segment\.index !== segmentIndex/);
