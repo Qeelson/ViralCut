@@ -1,30 +1,83 @@
-name: Deploy ViralCut to GitHub Pages
+name: Build Whisper WebAssembly runtime
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
-  workflow_dispatch:
+    paths:
+      - ".github/workflows/pages.yml"
+      - ".github/workflows/whisper-wasm.yml"
+      - "app/speech/**"
+      - "docs/architecture/speech-recognition-engine.md"
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
 
 jobs:
-  deploy:
+  build-runtime:
+    runs-on: ubuntu-latest
+    container:
+      image: emscripten/emsdk:7.0.5
+    steps:
+      - name: Checkout ViralCut
+        uses: actions/checkout@v4
+      - name: Build pinned whisper.cpp WebAssembly runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v1.9.6 https://github.com/ggml-org/whisper.cpp.git upstream-whisper
+          emcmake cmake -S upstream-whisper -B upstream-whisper/build-em \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DWHISPER_BUILD_TESTS=OFF \
+            -DWHISPER_BUILD_EXAMPLES=ON \
+            -DWHISPER_BUILD_SERVER=OFF \
+            -DWHISPER_WASM_SINGLE_FILE=OFF \
+            -DWHISPER_ALL_WARNINGS=OFF
+          cmake --build upstream-whisper/build-em --target libmain --parallel 2
+          mkdir -p app/speech/runtime
+          test -s upstream-whisper/build-em/bin/libmain.js
+          test -s upstream-whisper/build-em/bin/libmain.wasm
+          cp upstream-whisper/build-em/bin/libmain.js app/speech/runtime/
+          cp upstream-whisper/build-em/bin/libmain.wasm app/speech/runtime/
+          cat > app/speech/runtime/runtime-manifest.json <<'EOF'
+          {
+            "engine": "whisper.cpp",
+            "upstreamVersion": "v1.9.6",
+            "emscriptenSdk": "7.0.5",
+            "target": "libmain",
+            "wasmSingleFile": false,
+            "modelFormat": "ggml",
+            "license": "MIT"
+          }
+          EOF
+      - name: Upload local runtime artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: viralcut-whisper-wasm
+          path: app/speech/runtime/
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy-pages:
+    needs: build-runtime
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout ViralCut
         uses: actions/checkout@v4
       - name: Configure Pages
         uses: actions/configure-pages@v5
+      - name: Download built speech runtime
+        uses: actions/download-artifact@v4
+        with:
+          name: viralcut-whisper-wasm
+          path: app/speech/runtime/
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3
         with:
@@ -32,5 +85,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-
-# Redeploy updated transcription diagnostics.
