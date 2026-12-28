@@ -86,6 +86,7 @@ export function runVideoReframingWorkflow({
     ["Subject detection", validateSubjectDetectionResult(detectionResult, detectionRequest)],
     ["Subject tracking", validateSubjectTrackingResult(trackingResult, trackingRequest, detectionResult)]
   ];
+  const trackingValidation = validations[3][1];
   const errors = validations.flatMap(([name, result]) =>
     result.valid ? [] : result.reasons.map(reason => name + ": " + reason));
   const warnings = validations.flatMap(([name, result]) =>
