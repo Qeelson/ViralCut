@@ -5,6 +5,9 @@
 //! before marking an item delivered.
 
 use std::collections::BTreeSet;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClipDeliveryStatus {
@@ -117,6 +120,87 @@ impl ClipDeliveryManifest {
     pub fn is_complete(&self) -> bool {
         self.clips.iter().all(|clip| clip.status == ClipDeliveryStatus::Delivered)
     }
+}
+
+
+/// Export one ready clip to an existing user-selected directory.
+///
+/// The host must resolve the opaque artifact reference to a private local source
+/// path before calling this function. A staging file is copied and synced first;
+/// the final filename appears only after the copy is complete. Existing files
+/// are never overwritten. The manifest changes to Delivered only after validation.
+pub fn export_clip_to_directory(
+    manifest: &mut ClipDeliveryManifest,
+    clip_id: &str,
+    source_file: &Path,
+    destination_directory: &Path,
+) -> Result<PathBuf, DeliveryExportError> {
+    let clip = manifest.clips.iter()
+        .find(|clip| clip.clip_id == clip_id)
+        .ok_or(DeliveryExportError::Manifest(DeliveryError::ClipNotFound))?;
+    if clip.status == ClipDeliveryStatus::Delivered {
+        return Err(DeliveryExportError::Manifest(DeliveryError::AlreadyDelivered));
+    }
+
+    let source = source_file.canonicalize().map_err(DeliveryExportError::Io)?;
+    let destination = destination_directory.canonicalize().map_err(DeliveryExportError::Io)?;
+    if !source.is_file() || !destination.is_dir() {
+        return Err(DeliveryExportError::InvalidSourceOrDestination);
+    }
+    let source_meta = fs::metadata(&source).map_err(DeliveryExportError::Io)?;
+    if source_meta.len() == 0 {
+        return Err(DeliveryExportError::EmptySource);
+    }
+
+    let final_path = destination.join(&clip.filename);
+    if final_path.exists() {
+        return Err(DeliveryExportError::DestinationExists);
+    }
+    let staging_path = destination.join(format!(".viralcut-{}-{}.partial", clip.clip_id, std::process::id()));
+    let mut input = fs::File::open(&source).map_err(DeliveryExportError::Io)?;
+    let mut output = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&staging_path)
+        .map_err(DeliveryExportError::Io)?;
+
+    let copy_result = (|| -> Result<(), DeliveryExportError> {
+        let copied = io::copy(&mut input, &mut output).map_err(DeliveryExportError::Io)?;
+        output.flush().map_err(DeliveryExportError::Io)?;
+        output.sync_all().map_err(DeliveryExportError::Io)?;
+        if copied == 0 || copied != source_meta.len() {
+            return Err(DeliveryExportError::CopyVerificationFailed);
+        }
+        drop(output);
+        if final_path.exists() {
+            return Err(DeliveryExportError::DestinationExists);
+        }
+        fs::rename(&staging_path, &final_path).map_err(DeliveryExportError::Io)?;
+        let final_meta = fs::metadata(&final_path).map_err(DeliveryExportError::Io)?;
+        if !final_meta.is_file() || final_meta.len() != source_meta.len() {
+            let _ = fs::remove_file(&final_path);
+            return Err(DeliveryExportError::CopyVerificationFailed);
+        }
+        Ok(())
+    })();
+
+    if copy_result.is_err() {
+        let _ = fs::remove_file(&staging_path);
+        return copy_result.map(|_| final_path);
+    }
+
+    manifest.mark_delivered(clip_id).map_err(DeliveryExportError::Manifest)?;
+    Ok(final_path)
+}
+
+#[derive(Debug)]
+pub enum DeliveryExportError {
+    Io(io::Error),
+    Manifest(DeliveryError),
+    InvalidSourceOrDestination,
+    EmptySource,
+    DestinationExists,
+    CopyVerificationFailed,
 }
 
 fn valid_identifier(value: &str) -> bool {
