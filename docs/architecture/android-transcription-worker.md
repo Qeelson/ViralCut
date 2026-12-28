@@ -14,7 +14,7 @@ The Android host application's `Application` class must implement `AndroidTransc
 
 Its `runTranscriptionJob` implementation must restore the job and latest durable checkpoint, resolve local media/audio artifacts, resolve the installed model through `AndroidManagedModelStore`, pass the resulting `VerifiedModelFile` to `AndroidWhisperRuntime`, process bounded audio chunks sequentially, persist each safe checkpoint, publish short progress updates, and release model/resources in a `finally` block.
 
-The host's `cancelTranscriptionJob` must signal `AndroidWhisperRuntime.requestAbort()`, wait for the active native chunk to reach a safe cancellation boundary, persist the latest completed-chunk checkpoint, and then return. It must not block the main thread.
+The host's `cancelTranscriptionJob` must be non-blocking: immediately signal `AndroidWhisperRuntime.requestAbort()` and return. The running worker then waits for the native chunk to reach a safe cancellation boundary, persists the latest completed-chunk checkpoint, releases resources, and exits. The service calls the signal from the main thread, so it must never perform disk I/O or wait there.
 
 The persistent queue, source-document permission recovery, Android database, and concrete Application host are not implemented by this service module yet.
 
