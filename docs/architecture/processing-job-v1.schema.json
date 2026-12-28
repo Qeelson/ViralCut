@@ -384,7 +384,8 @@
                   "reasons",
                   "narrative",
                   "emotion",
-                  "scoreBreakdown"
+                  "scoreBreakdown",
+                  "quality"
                 ],
                 "properties": {
                   "startMs": {
@@ -563,6 +564,31 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "quality": {
+                    "type": "object",
+                    "required": [
+                      "wordCount",
+                      "fillerRatio",
+                      "uniqueWordRatio"
+                    ],
+                    "properties": {
+                      "wordCount": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "fillerRatio": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "uniqueWordRatio": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 }
               }
@@ -719,6 +745,34 @@
                 }
               },
               "additionalProperties": false
+            },
+            "qualityFilter": {
+              "type": "object",
+              "required": [
+                "evaluatedCount",
+                "keptCount",
+                "duplicateRemovedCount",
+                "lowValueRemovedCount"
+              ],
+              "properties": {
+                "evaluatedCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "keptCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "duplicateRemovedCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "lowValueRemovedCount": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false
             }
           },
           "required": [
@@ -735,7 +789,8 @@
             "emotionalMoments",
             "emotionalMomentCount",
             "rankingVersion",
-            "rankingWeights"
+            "rankingWeights",
+            "qualityFilter"
           ]
         }
       }
