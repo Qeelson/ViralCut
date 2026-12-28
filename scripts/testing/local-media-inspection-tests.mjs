@@ -133,3 +133,13 @@ assert.match(source, /audio-pcm-wav/);
 assert.match(source, /expectedBytes !== blob\.size/);
 assert.match(source, /type: "audio\/wav"/);
 console.log("PASS: bounded IEEE Float32 WAV packaging and output format safeguards are present");
+
+
+// Unsupported browser and AAC profile diagnostics are explicit and do not imply a remote fallback.
+assert.match(source, /WEBCODECS_UNAVAILABLE/);
+assert.match(source, /AAC_PROFILE_UNSUPPORTED/);
+assert.match(source, /UNSUPPORTED_AUDIO_CODEC/);
+assert.match(source, /audioDecoding/);
+assert.match(source, /AudioDecoder\.isConfigSupported/);
+assert.match(source, /UNSUPPORTED_CONTAINER/);
+console.log("PASS: unsupported container, codec, and WebCodecs capability diagnostics are present");
