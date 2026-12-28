@@ -418,3 +418,18 @@ assert.ok(titleCandidate.properties.titleMethod);
 assert.ok(titleCandidate.properties.titleSourceText);
 assert.ok(titleCandidate.properties.titleWordCount);
 console.log("PASS: transcript-grounded suggested clip titles, provenance, schema, and job validation are present");
+
+
+// User-adjustable highlight clip count and duration guardrails.
+const adjustableUi = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(adjustableUi, /data-highlight-setting="clipCount"/);
+assert.match(adjustableUi, /data-highlight-setting="minDurationSeconds"/);
+assert.match(adjustableUi, /data-highlight-setting="maxDurationSeconds"/);
+assert.match(adjustableUi, /saveHighlightSettings/);
+assert.match(adjustableUi, /durationRangeSeconds: \[settings\.minDurationSeconds, settings\.maxDurationSeconds\]/);
+assert.match(adjustableUi, /result\.settings = \{ \.\.\.settings \}/);
+const adjustableContract = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
+assert.match(adjustableContract, /Highlight clip settings are invalid/);
+const adjustableSchema = JSON.parse(await readFile(new URL("../../docs/architecture/processing-job-v1.schema.json", import.meta.url), "utf8"));
+assert.ok(adjustableSchema.properties.analysis.properties.highlightSettings);
+console.log("PASS: per-job clip count and duration controls, persistence, validation, and analyzer inputs are present");
