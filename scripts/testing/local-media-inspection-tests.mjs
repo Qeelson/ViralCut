@@ -433,3 +433,24 @@ assert.match(adjustableContract, /Highlight clip settings are invalid/);
 const adjustableSchema = JSON.parse(await readFile(new URL("../../docs/architecture/processing-job-v1.schema.json", import.meta.url), "utf8"));
 assert.ok(adjustableSchema.properties.analysis.properties.highlightSettings);
 console.log("PASS: per-job clip count and duration controls, persistence, validation, and analyzer inputs are present");
+
+
+// Local video frame sampling and visual descriptor guardrails.
+const frameAnalyzerSource = await readFile(new URL("../../app/video-frame-analysis.js", import.meta.url), "utf8");
+assert.match(frameAnalyzerSource, /function analyzePixels/);
+assert.match(frameAnalyzerSource, /sceneChangeScore/);
+assert.match(frameAnalyzerSource, /lumaGrid/);
+assert.match(frameAnalyzerSource, /local-frame-sampling-v1/);
+const frameAppSource = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(frameAppSource, /function analyzeJobVideoFrames/);
+assert.match(frameAppSource, /createObjectURL\(media\.blob\)/);
+assert.match(frameAppSource, /getImageData/);
+assert.match(frameAppSource, /data-action="analyze-video-frames"/);
+assert.match(frameAppSource, /job\.analysis\.videoFrameAnalysis = summary/);
+const frameContractSource = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
+assert.match(frameContractSource, /Local video frame analysis metadata is invalid/);
+assert.match(frameContractSource, /Local video frame sample is invalid/);
+const frameSchema = JSON.parse(await readFile(new URL("../../docs/architecture/processing-job-v1.schema.json", import.meta.url), "utf8"));
+assert.ok(frameSchema.properties.analysis.properties.videoFrameAnalysis);
+assert.equal(frameSchema.properties.analysis.properties.videoFrameAnalysis.oneOf[1].properties.frameCount.maximum, 24);
+console.log("PASS: local video frame sampling, visual descriptors, scene-change scores, persistence, and validation are present");
