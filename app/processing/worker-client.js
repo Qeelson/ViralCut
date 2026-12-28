@@ -1,6 +1,6 @@
 (function (root) {
   "use strict";
-  function run(job, blob, operation, onProgress) {
+  function run(job, blob, operation, onProgress, timeoutMs = 60000) {
     if (typeof Worker === "undefined") return Promise.reject(new Error("This browser does not support Web Workers. Your project remains saved and unchanged."));
     if (!job || !root.ViralCutJobs || root.ViralCutJobs.validate(job).length) return Promise.reject(new Error("This project does not match processing job contract v1."));
     if (!(blob instanceof Blob)) return Promise.reject(new Error("The original video is missing from this device's local storage."));
@@ -17,7 +17,7 @@
         worker.terminate();
         if (error) reject(error); else resolve(result);
       };
-      const timeout = setTimeout(() => finish(new Error("The local worker did not respond. The project has not been changed.")), 60000);
+      const timeout = setTimeout(() => finish(new Error("The local worker did not respond. The project has not been changed.")), timeoutMs);
       worker.onmessage = event => {
         const message = event.data || {};
         if (message.requestId !== requestId) return;
@@ -37,6 +37,6 @@
   root.ViralCutWorkerClient = Object.freeze({
     runSourcePreflight: (job, blob, onProgress) => run(job, blob, "source-preflight", onProgress),
     inspectMedia: (job, blob, onProgress) => run(job, blob, "media-inspect", onProgress),
-    extractAudioSamples: (job, blob, onProgress) => run(job, blob, "audio-sample-extract", onProgress)
+    extractAudioSamples: (job, blob, onProgress) => run(job, blob, "audio-sample-extract", onProgress, 600000)
   });
 })(globalThis);
