@@ -20,6 +20,9 @@ def extract_section(text: str, version: str) -> str:
             break
     if start is None:
         raise ValueError(f"CHANGELOG.md has no dated section for [{version}]")
+    heading = HEADING.match(lines[start - 1].strip())
+    if not heading or not heading.group("date"):
+        raise ValueError(f"Changelog section [{version}] must include a release date")
     end = len(lines)
     for index in range(start, len(lines)):
         if lines[index].startswith("## "):
