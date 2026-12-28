@@ -16,13 +16,14 @@ Use Android NDK and CMake through the Android Gradle Plugin. Build only ABIs sup
 
 ## Native API
 
-- Load a checksum-verified model file from the app's private managed model store.
+- Resolve an opaque model inventory reference through `AndroidManagedModelStore`; it verifies app-private location, exact size, and SHA-256 before returning a `VerifiedModelFile` token.
+- Load only that verified token. Arbitrary paths and external/shared storage paths are rejected.
 - Transcribe 16 kHz mono float32 PCM chunks.
 - Return detected language and source-chunk-relative segment timestamps as JSON.
 - Request cancellation through whisper.cpp's abort callback.
 - Free native model memory explicitly.
 
-The Kotlin wrapper does not download models, accept arbitrary URLs, or expose model paths to the web UI. The host must validate the model-store record and SHA-256 before calling `loadModel`.
+The Kotlin wrapper does not download models, accept arbitrary URLs, or expose model paths to the web UI. The host must obtain a `VerifiedModelFile` from `AndroidManagedModelStore.resolveVerifiedModel()` before calling `loadModel`. The runtime no longer accepts a raw `File`.
 
 ## Important integration constraints
 
