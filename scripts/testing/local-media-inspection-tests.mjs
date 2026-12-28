@@ -21,9 +21,9 @@ function join(...parts) {
   return out;
 }
 const ftyp = box("ftyp", [0x69,0x73,0x6f,0x6d,0,0,0,0]);
-const hdlr = new Uint8Array(16);
+const hdlr = new Uint8Array(20);
 hdlr.set([... "hdlr"].map(c => c.charCodeAt(0)), 4);
-hdlr.set([... "soun"].map(c => c.charCodeAt(0)), 12);
+hdlr.set([... "soun"].map(c => c.charCodeAt(0)), 16);
 const moov = box("moov", hdlr);
 const blob = new Blob([ftyp, moov], { type: "video/mp4" });
 const job = { schemaVersion: 1, id: "inspect-1", source: { sizeBytes: blob.size, mimeType: "video/mp4" } };
