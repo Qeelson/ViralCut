@@ -52,6 +52,9 @@ jobs:
       - name: Validate cross-platform rendering test contract
         run: python scripts/ci/validate_render_tests.py
 
+      - name: Validate cross-platform export verification contract
+        run: python scripts/ci/validate_export_verification_tests.py
+
       - name: Validate Android device compatibility contract
         run: python scripts/ci/validate_android_compatibility.py
 
