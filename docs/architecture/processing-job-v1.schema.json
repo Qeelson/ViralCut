@@ -419,6 +419,9 @@
                   }
                 }
               }
+            },
+            "notice": {
+              "type": "string"
             }
           }
         }
