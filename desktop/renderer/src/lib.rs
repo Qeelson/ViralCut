@@ -8,6 +8,7 @@ pub mod background_settings;
 pub mod background_worker;
 pub mod clip_delivery;
 pub mod clip_edit;
+pub mod caption_edit;
 pub mod job_store;
 pub mod resume_coordinator;
 
