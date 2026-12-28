@@ -47,3 +47,10 @@ The AAC decode action now copies each WebCodecs output block using the explicit 
 ## WAV and PCM output
 
 The workspace retains raw interleaved Float32 PCM with explicit sample-rate and channel metadata. A separate local worker operation packages that PCM as a standard RIFF/WAVE file using IEEE floating-point format code 3, 32-bit samples, and a 44-byte WAV header. The WAV Blob is stored locally in IndexedDB and can be downloaded from the project row. The packager verifies the PCM byte count against frame count, channel count, and sample format, checks RIFF size limits, and does not re-encode or alter the PCM samples. Both raw PCM and WAV remain available locally. This first WAV output path is limited to standard RIFF sizes and the existing 256 MiB decoded-PCM cap; browser/device playback compatibility and actual download behavior still require device verification.
+
+
+## Unsupported codecs, containers, and browser decoders
+
+Media inspection now reports an explicit local audio-decoding capability result with a stable diagnostic code. It distinguishes unsupported containers, missing audio tracks, unreadable MP4 sample tables, unsupported audio codec/configuration, unavailable WebCodecs APIs, unsupported AAC profiles, and unsupported channel layouts. When the browser exposes `AudioDecoder.isConfigSupported`, ViralCut checks the parsed AAC configuration during inspection instead of waiting for a full decode attempt. If the browser cannot perform that check, the result says so and leaves the decode attempt as a user-triggered operation.
+
+Compressed sample extraction remains a separate operation: a source may be indexed and its compressed samples retained even when the current browser cannot decode them. The UI displays the capability reason and does not claim a fallback exists. No remote transcoder, CDN, upload, or cloud fallback is used. A supported-browser result is only a decoder capability preflight; damaged bitstreams and runtime decoder errors can still prevent PCM/WAV output.
