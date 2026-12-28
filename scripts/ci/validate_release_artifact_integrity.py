@@ -23,7 +23,6 @@ def main():
     except OSError as error:
         fail(f"cannot read artifact integrity assets: {error}")
     for token in ("verify_release_artifacts.py", "--archive", "--checksum", "--metadata", "--tag", "--commit"):
-
         if token not in workflow:
             fail(f"release workflow is missing artifact verification argument: {token}")
     if "validate_release_artifact_integrity.py" not in ci:
