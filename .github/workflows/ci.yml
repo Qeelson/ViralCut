@@ -51,6 +51,9 @@ jobs:
       - name: Validate release architecture
         run: python scripts/ci/validate_release_architecture.py
 
+      - name: Validate automated release workflow
+        run: python scripts/ci/validate_release_workflow.py
+
       - name: Validate shared media fixtures
         run: python scripts/ci/validate_media_fixtures.py
 
