@@ -17,3 +17,9 @@
 .transcript-result summary { cursor: pointer; color: var(--accent, #8da7ff); font-size: 0.82rem; }
 .transcript-result pre { max-height: 18rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 0.75rem; border-radius: 0.6rem; background: rgba(0,0,0,0.18); font: inherit; font-size: 0.82rem; line-height: 1.55; }
 .speech-language-select { width: 100%; max-width: 18rem; margin: 0.35rem 0 0.75rem; }
+
+.transcript-segments { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55rem; }
+.transcript-segments li { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: 0.65rem; align-items: start; padding: 0.55rem 0; border-bottom: 1px solid var(--line, rgba(255,255,255,0.1)); }
+.transcript-segments time { font-variant-numeric: tabular-nums; color: var(--muted, #aab0c0); font-size: 0.78rem; white-space: nowrap; }
+.transcript-segments span { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.86rem; line-height: 1.5; }
+@media (max-width: 520px) { .transcript-segments li { grid-template-columns: 1fr; gap: 0.2rem; } }
