@@ -1,4 +1,5 @@
 // ViralCut video stream extraction and keyframe index contract, Phase 4 Step 29.
+import { createVideoDecodePolicy, validateVideoDecodePolicy } from "./video-decoding-optimization.js";
 // Defines a local, timestamp-preserving index plan. It does not demux or decode media.
 export const VIDEO_INDEX_VERSION = 1;
 export const VIDEO_INDEX_FORMATS = Object.freeze(["keyframe_index", "source_packets"]);
@@ -7,7 +8,7 @@ const isText = value => typeof value === "string" && value.trim().length > 0;
 const positive = value => Number.isFinite(value) && value > 0;
 const nonNegative = value => Number.isFinite(value) && value >= 0;
 
-export function createVideoIndexPlan({ jobId, requestId, sourceReference, inspectionReport, selectedVideoStreamIndex, includePacketOffsets = true, indexFormat = "keyframe_index" } = {}) {
+export function createVideoIndexPlan({ jobId, requestId, sourceReference, inspectionReport, selectedVideoStreamIndex, includePacketOffsets = true, indexFormat = "keyframe_index", memoryBudgetBytes = 32 * 1024 * 1024 } = {}) {
   if (!isText(jobId) || !isText(requestId) || !isText(sourceReference)) throw new TypeError("jobId, requestId, and durable sourceReference are required.");
   if (!isRecord(inspectionReport) || inspectionReport.jobId !== jobId || !Array.isArray(inspectionReport.streams)) throw new TypeError("A matching source inspection report is required.");
   if (!VIDEO_INDEX_FORMATS.includes(indexFormat)) throw new RangeError("Unsupported video index format.");
@@ -15,6 +16,7 @@ export function createVideoIndexPlan({ jobId, requestId, sourceReference, inspec
   if (!stream) throw new RangeError("The selected video stream does not exist in the inspection report.");
   if (!positive(stream.width) || !positive(stream.height)) throw new RangeError("The selected video stream must have valid dimensions.");
   if (stream.durationMs != null && !positive(stream.durationMs)) throw new RangeError("The selected video stream has invalid duration metadata.");
+  const decodePolicy = createVideoDecodePolicy({ sourceWidth: stream.width, sourceHeight: stream.height, memoryBudgetBytes });
   return Object.freeze({
     contractVersion: VIDEO_INDEX_VERSION,
     jobId,
@@ -37,6 +39,7 @@ export function createVideoIndexPlan({ jobId, requestId, sourceReference, inspec
       colorMetadata: stream.colorMetadata ?? null
     }),
     index: Object.freeze({ format: indexFormat, includePacketOffsets: Boolean(includePacketOffsets), preservePtsAndDts: true, preserveSourceTimeBase: true, includeRandomAccessPoints: true, presentationOrder: true }),
+    decodePolicy,
     execution: Object.freeze({ localOnly: true, networkRequired: false, realtimePlaybackRequired: false, sourceMustRemainUnmodified: true, decodeAllFrames: false })
   });
 }
@@ -44,6 +47,7 @@ export function createVideoIndexPlan({ jobId, requestId, sourceReference, inspec
 export function validateVideoIndexCapabilities(capabilities, plan) {
   if (!isRecord(capabilities) || !isRecord(plan)) return { supported: false, reasons: ["Capability report or video index plan is invalid."] };
   const reasons = [];
+  reasons.push(...validateVideoDecodePolicy(plan.decodePolicy).reasons);
   if (capabilities.localProcessing !== true) reasons.push("Adapter does not confirm local processing.");
   if (capabilities.realtimePlaybackRequired === true) reasons.push("Video indexing cannot depend on real-time playback.");
   if (capabilities.timestampPreservation !== true) reasons.push("Adapter cannot confirm source timestamp preservation.");
