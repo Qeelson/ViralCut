@@ -240,12 +240,7 @@ class AndroidTranscriptionJobStore(context: Context) :
         val previous = getCheckpoint(jobId)
         val previousIndex = previous?.payload?.optInt("completedChunkIndex", -1) ?: -1
         require(completedChunkIndex >= previousIndex) { "Checkpoint cannot move backwards." }
-        if (completedChunkIndex == previousIndex) {
-            val previousRef = previous?.payload?.optString("transcriptArtifactReference")
-            require(previousRef == transcriptArtifactReference) {
-                "A completed chunk cannot be replaced by a different artifact."
-            }
-        } else {
+        if (completedChunkIndex != previousIndex) {
             require(completedChunkIndex == previousIndex + 1) {
                 "Chunks must be checkpointed sequentially without gaps."
             }
