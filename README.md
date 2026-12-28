@@ -113,3 +113,6 @@ Speech transcription now offers automatic language detection by default, with a 
 
 
 Completed speech transcripts are linked to each processing job under its versioned analysis metadata, making language, text, and source-timeline segments available to the upcoming highlight-detection stage.
+
+
+Completed speech transcripts are attached to each processing job under `analysis.transcription`, with source-video timestamps and language metadata. The shared job contract checks transcript structure before downstream analysis consumes it.
