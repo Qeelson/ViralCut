@@ -8,6 +8,66 @@
   const $ = (id) => document.getElementById(id);
   const state = { db: null, selectedMediaId: null, previewUrls: new Map(), toastTimer: null, workerChecks: new Map(), mediaInspections: new Map(), audioSampleExtractions: new Map(), audioExtractionCancels: new Map(), audioSampleValidations: new Map(), audioDecodings: new Map(), wavExports: new Map(), speechDownload: null, speechModelInit: null };
 
+  async function prepareSpeechIsolation() {
+    if (!window.isSecureContext || !("serviceWorker" in navigator) || window.crossOriginIsolated) return;
+    try {
+      await navigator.serviceWorker.register("./coi-serviceworker.js", { scope: "./" });
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller) {
+        await new Promise(resolve => {
+          const timeout = setTimeout(resolve, 2500);
+          navigator.serviceWorker.addEventListener("controllerchange", () => { clearTimeout(timeout); resolve(); }, { once: true });
+        });
+      }
+      if (!window.crossOriginIsolated && !sessionStorage.getItem("viralcut-coi-reload")) {
+        sessionStorage.setItem("viralcut-coi-reload", "1");
+        location.reload();
+        return;
+      }
+    } catch (error) {
+      console.warn("ViralCut could not activate cross-origin isolation:", error);
+    }
+  }
+  async function registerWhisperBackend() {
+    try {
+      const response = await fetch("./speech/runtime/runtime-manifest.json", { cache: "no-store" });
+      if (!response.ok) return;
+      const manifest = await response.json();
+      if (manifest.engine !== "whisper.cpp" || manifest.upstreamVersion !== "v1.9.6") return;
+      window.ViralCutSpeechEngine.registerBackend("whisper.cpp", ({ model, modelData, onProgress }) => new Promise((resolve, reject) => {
+        const worker = new Worker(new URL("./speech/whisper-runtime-worker.js", location.href));
+        let settled = false;
+        const timeout = setTimeout(() => finish(new Error("Whisper model initialization timed out. The cached model remains unchanged.")), 300000);
+        function finish(error, session) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
+          worker.onmessage = null;
+          worker.onerror = null;
+          if (error) { worker.terminate(); reject(error); }
+          else resolve(session);
+        }
+        worker.onmessage = event => {
+          const message = event.data || {};
+          if (message.type === "progress" || message.type === "log") {
+            if (typeof onProgress === "function") onProgress({ message: message.message || "Initializing local speech runtime…" });
+          } else if (message.type === "ready") {
+            finish(null, {
+              ready: true,
+              modelId: model.id,
+              dispose() {
+                try { worker.postMessage({ type: "dispose" }); } finally { worker.terminate(); }
+              }
+            });
+          } else if (message.type === "error") finish(new Error(message.message || "Whisper initialization failed."));
+        };
+        worker.onerror = () => finish(new Error("The Whisper WebAssembly worker failed to load. Confirm that the runtime artifact is deployed and reload ViralCut."));
+        worker.postMessage({ type: "initialize", modelId: model.id, modelBlob: modelData, expectedSize: model.sizeBytes });
+      }));
+    } catch (error) {
+      console.warn("ViralCut Whisper runtime is not available:", error);
+    }
+  }
   function makeId() {
     return globalThis.crypto?.randomUUID?.() || "vc-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
   }
@@ -512,7 +572,7 @@
   async function removeSpeechModel() {
     if (state.speechDownload) throw new Error("Cancel the model download before removing it.");
     if (!confirm("Remove the downloaded Whisper model from this device?")) return;
-    await remove(STORE_MODELS, "whisper-tiny");
+    await window.ViralCutSpeechEngine.unloadModel();\n    await remove(STORE_MODELS, "whisper-tiny");
     await renderSpeechModel();
     toast("Whisper model removed from local storage.");
   }
@@ -550,7 +610,7 @@
   }
   async function init() {
     try {
-      state.db = await openDatabase();
+      state.db = await openDatabase();\n      await prepareSpeechIsolation();\n      if (window.crossOriginIsolated) await registerWhisperBackend();
       $("import-button").addEventListener("click", () => $("video-input").click());
       $("library-import").addEventListener("click", () => $("video-input").click());
       $("video-input").addEventListener("change", async event => {
