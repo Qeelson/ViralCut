@@ -18,6 +18,98 @@
     }
     return tracks;
   }
+
+  function mp4Boxes(bytes, start = 0, end = bytes.length) {
+    const boxes = [];
+    let offset = start, count = 0;
+    while (offset + 8 <= end && count++ < 100000) {
+      const view = new DataView(bytes.buffer, bytes.byteOffset + offset, end - offset);
+      let size = view.getUint32(0, false), headerSize = 8;
+      const type = ascii(bytes, offset + 4, 4);
+      if (size === 1) {
+        if (offset + 16 > end) break;
+        const large = new DataView(bytes.buffer, bytes.byteOffset + offset + 8, 8).getBigUint64(0, false);
+        if (large > BigInt(Number.MAX_SAFE_INTEGER)) break;
+        size = Number(large); headerSize = 16;
+      } else if (size === 0) size = end - offset;
+      if (size < headerSize || offset + size > end) break;
+      boxes.push({ type, start: offset, dataStart: offset + headerSize, end: offset + size, size });
+      offset += size;
+    }
+    return boxes;
+  }
+  function childBox(bytes, parent, type) {
+    return mp4Boxes(bytes, parent.dataStart, parent.end).find(box => box.type === type) || null;
+  }
+  function fullBoxView(bytes, box) {
+    return new DataView(bytes.buffer, bytes.byteOffset + box.dataStart, box.end - box.dataStart);
+  }
+  function inspectMp4AudioIndex(moov) {
+    const tracks = mp4Boxes(moov, 0, moov.length).filter(box => box.type === "trak");
+    for (const trak of tracks) {
+      const mdia = childBox(moov, trak, "mdia");
+      const hdlr = mdia && childBox(moov, mdia, "hdlr");
+      if (!hdlr || ascii(moov, hdlr.dataStart + 8, 4) !== "soun") continue;
+      const mdhd = childBox(moov, mdia, "mdhd");
+      const minf = childBox(moov, mdia, "minf");
+      const stbl = minf && childBox(moov, minf, "stbl");
+      if (!stbl) return { available: false, reason: "Audio track sample tables are incomplete." };
+      const stsd = childBox(moov, stbl, "stsd"), stsz = childBox(moov, stbl, "stsz");
+      const stsc = childBox(moov, stbl, "stsc"), stco = childBox(moov, stbl, "stco") || childBox(moov, stbl, "co64");
+      const stts = childBox(moov, stbl, "stts");
+      if (!stsd || !stsz || !stsc || !stco || !stts) return { available: false, reason: "Required MP4 audio sample tables are missing." };
+      const sd = fullBoxView(moov, stsd), sz = fullBoxView(moov, stsz), sc = fullBoxView(moov, stsc);
+      const co = fullBoxView(moov, stco), ts = fullBoxView(moov, stts);
+      if (sd.byteLength < 8 || sz.byteLength < 12 || sc.byteLength < 8 || co.byteLength < 8 || ts.byteLength < 8) return { available: false, reason: "An MP4 audio sample table is truncated." };
+      const entryCount = sd.getUint32(4, false);
+      const codec = entryCount && stsd.end - stsd.dataStart >= 16 ? ascii(moov, stsd.dataStart + 12, 4) : "unknown";
+      const defaultSize = sz.getUint32(4, false), sampleCount = sz.getUint32(8, false);
+      if (sampleCount > 1000000) return { available: false, reason: "Audio track exceeds the safe one-million-sample indexing limit." };
+      const sizes = new Uint32Array(sampleCount);
+      if (defaultSize) sizes.fill(defaultSize);
+      else {
+        if (sz.byteLength < 12 + sampleCount * 4) return { available: false, reason: "MP4 sample-size table is truncated." };
+        for (let i = 0; i < sampleCount; i++) sizes[i] = sz.getUint32(12 + i * 4, false);
+      }
+      const chunkCount = co.getUint32(4, false), chunkOffsets = [];
+      const wide = stco.type === "co64", width = wide ? 8 : 4;
+      if (co.byteLength < 8 + chunkCount * width) return { available: false, reason: "MP4 chunk-offset table is truncated." };
+      for (let i = 0; i < chunkCount; i++) {
+        const value = wide ? co.getBigUint64(8 + i * 8, false) : BigInt(co.getUint32(8 + i * 4, false));
+        if (value > BigInt(Number.MAX_SAFE_INTEGER)) return { available: false, reason: "An MP4 chunk offset exceeds the safe integer range." };
+        chunkOffsets.push(Number(value));
+      }
+      const mapCount = sc.getUint32(4, false), chunkMap = [];
+      if (sc.byteLength < 8 + mapCount * 12) return { available: false, reason: "MP4 sample-to-chunk table is truncated." };
+      for (let i = 0; i < mapCount; i++) chunkMap.push({ firstChunk: sc.getUint32(8 + i * 12, false), samplesPerChunk: sc.getUint32(12 + i * 12, false) });
+      const durationEntries = ts.getUint32(4, false), durations = [];
+      if (ts.byteLength < 8 + durationEntries * 8) return { available: false, reason: "MP4 time-to-sample table is truncated." };
+      for (let i = 0; i < durationEntries; i++) durations.push({ count: ts.getUint32(8 + i * 8, false), delta: ts.getUint32(12 + i * 8, false) });
+      let sampleIndex = 0, durationIndex = 0, durationRemaining = durations[0]?.count || 0, totalDuration = 0, totalBytes = 0;
+      for (let chunk = 1; chunk <= chunkOffsets.length && sampleIndex < sampleCount; chunk++) {
+        let map = null;
+        for (const candidate of chunkMap) if (candidate.firstChunk <= chunk) map = candidate; else break;
+        if (!map || !map.samplesPerChunk) return { available: false, reason: "MP4 sample-to-chunk mapping is invalid." };
+        let offset = chunkOffsets[chunk - 1];
+        for (let j = 0; j < map.samplesPerChunk && sampleIndex < sampleCount; j++, sampleIndex++) {
+          const size = sizes[sampleIndex];
+          if (!Number.isSafeInteger(offset + size)) return { available: false, reason: "MP4 audio sample offset is unsafe." };
+          totalBytes += size; offset += size;
+          if (durationRemaining > 0) { totalDuration += durations[durationIndex].delta; durationRemaining--; }
+          if (!durationRemaining && durationIndex + 1 < durations.length) { durationIndex++; durationRemaining = durations[durationIndex].count; }
+        }
+      }
+      if (sampleIndex !== sampleCount) return { available: false, reason: "MP4 chunk table does not map every audio sample." };
+      let timescale = null;
+      if (mdhd) {
+        const mv = fullBoxView(moov, mdhd), pos = mv.getUint8(0) === 1 ? 20 : 12;
+        if (mv.byteLength >= pos + 4) timescale = mv.getUint32(pos, false);
+      }
+      return { available: true, codec, sampleCount, chunkCount, encodedBytes: totalBytes, durationSeconds: timescale ? totalDuration / timescale : null, timescale };
+    }
+    return { available: false, reason: "No MP4 audio track was found in movie metadata." };
+  }
+
   async function inspectSource(blob, requestId) {
     send({ type: "progress", requestId, percent: 8, stage: "Reading local file signature" });
     const head = new Uint8Array(await blob.slice(0, 64).arrayBuffer());
@@ -53,6 +145,7 @@
       if (moov) {
         tracks = findMp4Tracks(moov);
         inspectionNote = "MP4 track handlers inspected locally.";
+        if (tracks.audio) tracks.audioIndex = inspectMp4AudioIndex(moov);
       } else {
         inspectionNote = "MP4 signature recognized, but readable movie metadata was not found within inspection limits.";
       }
