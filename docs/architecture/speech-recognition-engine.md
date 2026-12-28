@@ -43,3 +43,16 @@ Artifact provenance:
 - [Pinned upstream model artifact](https://huggingface.co/ggerganov/whisper.cpp/blob/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.bin)
 - [Upstream model card and model variants](https://huggingface.co/ggerganov/whisper.cpp)
 - [SHA-256 and exact file-size reference](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny.bin)
+
+
+## Model loading and initialization boundary
+
+The speech-engine registry now has an explicit model lifecycle: it validates that the selected local model Blob or ArrayBuffer matches the pinned manifest size, delegates initialization to a registered local backend, tracks the active model session, and exposes an unload operation that disposes the session. Initialization failures are surfaced with stable error codes; a failed or absent backend never marks the model as loaded.
+
+The workspace exposes an Initialize model action after the model has been downloaded and checksum-verified. The current repository does **not** yet contain the compiled whisper.cpp WebAssembly runtime, so the action remains unavailable and the UI reports that the runtime is not packaged. The model remains safely cached in IndexedDB. This is an intentional capability boundary, not a successful model initialization.
+
+Upstream's browser example requires an Emscripten-built runtime. Its documented C++ binding initializes a model from a path in the runtime's virtual filesystem (`Module.init(path_model)`), so a production adapter must package a pinned local runtime, copy the verified model bytes into that runtime filesystem, and create the inference context off the page's main thread. ViralCut must not load the runtime from a CDN. The upstream example also notes SIMD requirements and browser memory/performance limits. The actual runtime build and worker adapter remain required before this step can be marked fully complete.
+
+References:
+- [whisper.cpp WebAssembly build and runtime requirements](https://github.com/ggml-org/whisper.cpp/tree/master/examples/whisper.wasm)
+- [upstream Emscripten model initialization binding](https://github.com/ggml-org/whisper.cpp/blob/master/examples/whisper.wasm/emscripten.cpp)
