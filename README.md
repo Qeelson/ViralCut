@@ -91,3 +91,8 @@ Do not commit source videos, audio, generated clips, model weights, credentials,
 The current release workflow can create a **draft source archive** only, subject to a version-matched dated changelog entry and release checks. A source archive is not an APK or desktop installer. Verify its SHA-256 checksum and GitHub provenance attestation before trusting it.
 
 Read the [release readiness status](docs/release/release-readiness.md) before treating any platform as supported. See the [project completion report](docs/release/project-completion-report.md) for the roadmap outcome and [maintainer handover](docs/release/maintainer-handover.md) for remaining implementation priorities and source-release operations. Native packages must not be announced until their builds, signing, installation, media pipeline, and platform-specific tests have passed.
+
+
+## Local speech recognition
+
+ViralCut has selected [whisper.cpp](https://github.com/ggml-org/whisper.cpp) as its first offline speech-recognition engine, with the multilingual Whisper Tiny model as the initial baseline. The shared adapter boundary is in [app/speech/speech-engine.js](app/speech/speech-engine.js), and the decision and resource estimates are documented in [local speech recognition](docs/architecture/speech-recognition-engine.md). The backend runtime and model download/cache workflow are not yet packaged, so transcription is not available in this build. No model weights are stored in Git.
