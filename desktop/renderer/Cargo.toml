@@ -1,0 +1,10 @@
+[package]
+name = "viralcut-desktop-renderer"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
