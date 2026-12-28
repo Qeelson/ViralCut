@@ -1,5 +1,5 @@
 // ViralCut cross-platform background-processing contract, Phase 9 Step 79.
-// Describes host capabilities and lifecycle policy. It does not start platform workers.
+// Describes host capabilities and lifecycle policy. It does not start platform workers.\nimport { createBackgroundResourcePolicy, validateBackgroundResourcePolicy } from "./background-resource-policy.js";
 
 export const BACKGROUND_PROCESSING_VERSION = 1;
 export const BACKGROUND_JOB_STATES = Object.freeze([
@@ -170,7 +170,7 @@ export function validateBackgroundJobState(state, request) {
       !isRecord(request) || request.contractVersion !== BACKGROUND_PROCESSING_VERSION || request.valid !== true) {
     return frozen({ valid: false, reasons: frozen(["Background job state or request is invalid."]) });
   }
-  if (state.jobId !== request.jobId || state.sourceFingerprint !== request.sourceFingerprint) reasons.push("Job identity or source fingerprint does not match.");\n  if (!validateBackgroundResourcePolicy(request.backgroundResourcePolicy).valid) reasons.push("Background resource policy is invalid.");
+  if (state.jobId !== request.jobId || state.sourceFingerprint !== request.sourceFingerprint) reasons.push("Job identity or source fingerprint does not match.");\n  if (!validateBackgroundResourcePolicy(request.backgroundResourcePolicy).valid) reasons.push("Background resource policy is invalid.");\n  if (!validateBackgroundResourcePolicy(request.backgroundResourcePolicy).valid) reasons.push("Background resource policy is invalid.");
   if (!oneOf(state.status, BACKGROUND_JOB_STATES)) reasons.push("Unknown background job state.");
   if (!Number.isInteger(state.eventSequence) || !finite(state.updatedAtMs) || state.updatedAtMs < request.createdAtMs) reasons.push("Lifecycle sequence or timestamp is invalid.");
   if (["paused", "recovery_required"].includes(state.status) && !isText(state.checkpointReference)) reasons.push("Paused or interrupted work must reference a durable checkpoint.");
