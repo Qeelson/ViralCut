@@ -129,9 +129,30 @@
       const openingSegments = group.filter(segment => segment.startMs < first.startMs + 12000);
       const openingText = openingSegments.map(segment => segment.text.trim()).join(" ");
       const hook = scoreOpeningHook(openingText, first.startMs, Math.min(group[group.length - 1].endMs, first.startMs + 12000));
-      if (narrative.type !== "unclear") { score = Math.min(100, score + Math.round(narrative.completeness * 0.12)); reasons.push(narrative.type + " structure"); }
       const emotion = analyzeEmotion(text);
-      if (emotion.score >= 20) { score = Math.min(100, score + Math.round(emotion.score * 0.1)); reasons.push("emotional or engaging content"); }
+      const baseScore = score;
+      const pacingScore = wordsPerSecond >= 1.5 && wordsPerSecond <= 4.5 ? 90
+        : wordsPerSecond >= 0.8 && wordsPerSecond <= 5.5 ? 65 : 35;
+      const narrativeScore = narrative.type === "unclear" ? 0 : narrative.completeness;
+      const scoreBreakdown = {
+        transcriptSignals: baseScore,
+        openingHook: hook.score,
+        storyOrExplanation: narrativeScore,
+        emotionalEngagement: emotion.score,
+        pacingAndCompleteness: Math.min(100, pacingScore + (/[.!?][”’"'\\]]?$/.test(text) ? 10 : 0)),
+        weights: { transcriptSignals: 45, openingHook: 20, storyOrExplanation: 15, emotionalEngagement: 10, pacingAndCompleteness: 10 }
+      };
+      score = Math.round(
+        scoreBreakdown.transcriptSignals * 0.45 +
+        scoreBreakdown.openingHook * 0.20 +
+        scoreBreakdown.storyOrExplanation * 0.15 +
+        scoreBreakdown.emotionalEngagement * 0.10 +
+        scoreBreakdown.pacingAndCompleteness * 0.10
+      );
+      scoreBreakdown.finalScore = score;
+      if (narrative.type !== "unclear") reasons.push(narrative.type + " structure");
+      if (emotion.score >= 20) reasons.push("emotional or engaging content");
+      reasons.push("combined multi-signal ranking");
       candidates.push({
         startMs: first.startMs,
         endMs: group[group.length - 1].endMs,
@@ -139,7 +160,7 @@
         sourceEndMs: Number.isSafeInteger(group[group.length - 1].sourceEndMs) ? group[group.length - 1].sourceEndMs : (transcript.sourceStartMs || 0) + group[group.length - 1].endMs,
         text, title: title || "Transcript highlight", score, reasons,
         hookScore: hook.score, hookReasons: hook.reasons, hookText: hook.text,
-        hookStartMs: first.startMs, hookEndMs: Math.min(group[group.length - 1].endMs, first.startMs + 12000), narrative, emotion
+        hookStartMs: first.startMs, hookEndMs: Math.min(group[group.length - 1].endMs, first.startMs + 12000), narrative, emotion, scoreBreakdown
       });
       lastStart = first.startMs;
     }
@@ -171,6 +192,8 @@
     return {
       schemaVersion: 1,
       method: "transcript-heuristics-v1",
+      rankingVersion: "weighted-multisignal-v1",
+      rankingWeights: { transcriptSignals: 45, openingHook: 20, storyOrExplanation: 15, emotionalEngagement: 10, pacingAndCompleteness: 10 },
       generatedAt: new Date().toISOString(),
       transcriptLanguage: transcript.language,
       candidateCount: candidates.length,
