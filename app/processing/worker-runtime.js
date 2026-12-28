@@ -44,7 +44,7 @@
   function fullBoxView(bytes, box) {
     return new DataView(bytes.buffer, bytes.byteOffset + box.dataStart, box.end - box.dataStart);
   }
-  function inspectMp4AudioIndex(moov) {
+  function inspectMp4AudioIndex(moov, includeRanges = false) {
     const tracks = mp4Boxes(moov, 0, moov.length).filter(box => box.type === "trak");
     for (const trak of tracks) {
       const mdia = childBox(moov, trak, "mdia");
@@ -86,6 +86,7 @@
       if (ts.byteLength < 8 + durationEntries * 8) return { available: false, reason: "MP4 time-to-sample table is truncated." };
       for (let i = 0; i < durationEntries; i++) durations.push({ count: ts.getUint32(8 + i * 8, false), delta: ts.getUint32(12 + i * 8, false) });
       let sampleIndex = 0, durationIndex = 0, durationRemaining = durations[0]?.count || 0, totalDuration = 0, totalBytes = 0;
+      const sampleRanges = includeRanges ? [] : null;
       for (let chunk = 1; chunk <= chunkOffsets.length && sampleIndex < sampleCount; chunk++) {
         let map = null;
         for (const candidate of chunkMap) if (candidate.firstChunk <= chunk) map = candidate; else break;
@@ -94,8 +95,10 @@
         for (let j = 0; j < map.samplesPerChunk && sampleIndex < sampleCount; j++, sampleIndex++) {
           const size = sizes[sampleIndex];
           if (!Number.isSafeInteger(offset + size)) return { available: false, reason: "MP4 audio sample offset is unsafe." };
+          const sampleDuration = durationRemaining > 0 ? durations[durationIndex].delta : 0;
+          if (sampleRanges) sampleRanges.push({ offset, size, duration: sampleDuration });
           totalBytes += size; offset += size;
-          if (durationRemaining > 0) { totalDuration += durations[durationIndex].delta; durationRemaining--; }
+          if (durationRemaining > 0) { totalDuration += sampleDuration; durationRemaining--; }
           if (!durationRemaining && durationIndex + 1 < durations.length) { durationIndex++; durationRemaining = durations[durationIndex].count; }
         }
       }
@@ -105,9 +108,47 @@
         const mv = fullBoxView(moov, mdhd), pos = mv.getUint8(0) === 1 ? 20 : 12;
         if (mv.byteLength >= pos + 4) timescale = mv.getUint32(pos, false);
       }
-      return { available: true, codec, sampleCount, chunkCount, encodedBytes: totalBytes, durationSeconds: timescale ? totalDuration / timescale : null, timescale };
+      return { available: true, codec, sampleCount, chunkCount, encodedBytes: totalBytes, durationSeconds: timescale ? totalDuration / timescale : null, timescale, ...(sampleRanges ? { sampleRanges } : {}) };
     }
     return { available: false, reason: "No MP4 audio track was found in movie metadata." };
+  }
+
+
+  async function extractMp4AudioPayload(blob, requestId) {
+    let offset = 0, moov = null, boxesChecked = 0;
+    while (offset + 8 <= blob.size && boxesChecked < 10000) {
+      const header = new Uint8Array(await blob.slice(offset, offset + 16).arrayBuffer());
+      if (header.length < 8) break;
+      const view = new DataView(header.buffer, header.byteOffset, header.byteLength);
+      let size = view.getUint32(0, false);
+      const type = ascii(header, 4, 4);
+      let headerSize = 8;
+      if (size === 1 && header.length >= 16) { const large = view.getBigUint64(8, false); if (large > BigInt(Number.MAX_SAFE_INTEGER)) break; size = Number(large); headerSize = 16; }
+      else if (size === 0) size = blob.size - offset;
+      if (!Number.isSafeInteger(size) || size < headerSize || offset + size > blob.size) break;
+      if (type === "moov") {
+        if (size > MAX_MOOV_BYTES) throw new Error("MP4 movie metadata exceeds the safe 32 MiB extraction limit.");
+        moov = new Uint8Array(await blob.slice(offset, offset + size).arrayBuffer());
+        break;
+      }
+      offset += size; boxesChecked++;
+    }
+    if (!moov) throw new Error("Could not locate readable MP4 movie metadata. This file may use an unsupported layout.");
+    const index = inspectMp4AudioIndex(moov, true);
+    if (!index.available) throw new Error(index.reason);
+    if (index.encodedBytes > 268435456) throw new Error("Compressed audio exceeds the 256 MiB safe extraction limit. Choose a shorter or smaller source video.");
+    const parts = [];
+    let extracted = 0;
+    for (let i = 0; i < index.sampleRanges.length; i++) {
+      const sample = index.sampleRanges[i];
+      if (sample.offset < 0 || sample.size < 0 || sample.offset + sample.size > blob.size) throw new Error("An indexed audio sample points outside the source file. Extraction stopped safely.");
+      const part = await blob.slice(sample.offset, sample.offset + sample.size).arrayBuffer();
+      if (part.byteLength !== sample.size) throw new Error("A compressed audio sample could not be read completely.");
+      parts.push(part); extracted += part.byteLength;
+      if (i % 256 === 0 || i + 1 === index.sampleRanges.length) send({ type: "progress", requestId, percent: 10 + Math.round((i + 1) / Math.max(1, index.sampleRanges.length) * 80), stage: "Reading compressed audio samples " + (i + 1) + " of " + index.sampleRanges.length });
+    }
+    if (extracted !== index.encodedBytes) throw new Error("Extracted audio byte count does not match the MP4 sample index.");
+    return { audioPayload: new Blob(parts, { type: "application/octet-stream" }), codec: index.codec, sampleCount: index.sampleCount, encodedBytes: extracted, durationSeconds: index.durationSeconds, timescale: index.timescale, format: "concatenated-mp4-samples" };
   }
 
   async function inspectSource(blob, requestId) {
@@ -177,6 +218,10 @@
       } else if (message.type === "media-inspect") {
         const result = await inspectSource(blob, requestId);
         send({ type: "completed", requestId, result: Object.assign({ operation: "media-inspect" }, result) });
+      } else if (message.type === "audio-sample-extract") {
+        if (!/\.mp4$|\.m4v$|\.mov$/i.test(job.source.name || "") && !/(mp4|quicktime)/i.test(blob.type || "")) throw new Error("Initial local audio sample extraction supports MP4 and MOV files only.");
+        const result = await extractMp4AudioPayload(blob, requestId);
+        send({ type: "completed", requestId, result: Object.assign({ operation: "audio-sample-extract" }, result) });
       } else {
         throw new Error("Unsupported local media worker operation.");
       }
