@@ -63,6 +63,29 @@
     return { type, completeness: Math.max(storyCompleteness, explanationCompleteness),
       storyScore: storyCompleteness, explanationScore: explanationCompleteness, signals };
   }
+  const EMOTION_CUES = [
+    ["joy or excitement", /\b(excited|thrilled|delighted|amazing|wonderful|love this|so happy|can't wait|incredible)\b/i, 14],
+    ["fear or anxiety", /\b(afraid|scared|worried|anxious|terrified|nervous|panic|uncertain)\b/i, 13],
+    ["anger or frustration", /\b(angry|furious|frustrated|annoyed|outraged|unfair|ridiculous)\b/i, 13],
+    ["sadness or disappointment", /\b(sad|heartbroken|disappointed|regret|miss them|devastated|unfortunate)\b/i, 13],
+    ["surprise or disbelief", /\b(surprised|shocked|unbelievable|unexpected|never expected|couldn't believe|astonished)\b/i, 15],
+    ["tension or conflict", /\b(at risk|danger|threat|struggle|fight|conflict|almost lost|went wrong|crisis)\b/i, 12],
+    ["relief or hope", /\b(relieved|finally worked|hopeful|recovered|overcame|made it|there is hope)\b/i, 12],
+    ["humor or playfulness", /\b(funny|hilarious|laughed|joke|comedy|ridiculous thing)\b/i, 10],
+    ["empathy or vulnerability", /\b(i struggled|i was ashamed|felt alone|hard for me|opened up|honestly scared|i need help)\b/i, 12],
+    ["high emphasis", /[!?]{2,}|\b(never ever|absolutely|unbelievable|the worst|the best)\b/i, 7]
+  ];
+  function analyzeEmotion(text) {
+    const signals = [];
+    let score = 0;
+    for (const [label, pattern, points] of EMOTION_CUES) {
+      if (pattern.test(text)) { signals.push(label); score += points; }
+    }
+    const distinctSignals = signals.length;
+    const intensity = Math.min(100, score + (distinctSignals >= 2 ? 8 : 0));
+    const level = intensity >= 45 ? "strong" : intensity >= 20 ? "moderate" : "subtle";
+    return { score: intensity, level, signals };
+  }
   function analyze(transcript, goals) {
     if (!transcript || transcript.schemaVersion !== 1 || !Array.isArray(transcript.segments) || !transcript.segments.length) {
       throw new Error("A valid timestamped transcript is required.");
@@ -107,6 +130,8 @@
       const openingText = openingSegments.map(segment => segment.text.trim()).join(" ");
       const hook = scoreOpeningHook(openingText, first.startMs, Math.min(group[group.length - 1].endMs, first.startMs + 12000));
       if (narrative.type !== "unclear") { score = Math.min(100, score + Math.round(narrative.completeness * 0.12)); reasons.push(narrative.type + " structure"); }
+      const emotion = analyzeEmotion(text);
+      if (emotion.score >= 20) { score = Math.min(100, score + Math.round(emotion.score * 0.1)); reasons.push("emotional or engaging content"); }
       candidates.push({
         startMs: first.startMs,
         endMs: group[group.length - 1].endMs,
@@ -114,7 +139,7 @@
         sourceEndMs: Number.isSafeInteger(group[group.length - 1].sourceEndMs) ? group[group.length - 1].sourceEndMs : (transcript.sourceStartMs || 0) + group[group.length - 1].endMs,
         text, title: title || "Transcript highlight", score, reasons,
         hookScore: hook.score, hookReasons: hook.reasons, hookText: hook.text,
-        hookStartMs: first.startMs, hookEndMs: Math.min(group[group.length - 1].endMs, first.startMs + 12000), narrative
+        hookStartMs: first.startMs, hookEndMs: Math.min(group[group.length - 1].endMs, first.startMs + 12000), narrative, emotion
       });
       lastStart = first.startMs;
     }
@@ -131,6 +156,12 @@
       if (chosen.length >= requestedCount) break;
     }
     chosen.sort((a, b) => a.startMs - b.startMs);
+    const emotionalMoments = chosen.filter(item => item.emotion && item.emotion.score >= 20)
+      .sort((a, b) => b.emotion.score - a.emotion.score || b.score - a.score)
+      .slice(0, 10)
+      .map(item => ({ startMs: item.startMs, endMs: item.endMs, sourceStartMs: item.sourceStartMs,
+        sourceEndMs: item.sourceEndMs, text: item.text, title: item.title,
+        score: item.emotion.score, level: item.emotion.level, signals: item.emotion.signals }));
     const hooks = chosen.filter(item => item.hookScore >= 40)
       .sort((a, b) => b.hookScore - a.hookScore || a.startMs - b.startMs)
       .slice(0, 10)
@@ -147,6 +178,8 @@
       candidates: chosen,
       hooks,
       hookCount: hooks.length,
+      emotionalMoments,
+      emotionalMomentCount: emotionalMoments.length,
       notice: "Suggestions are ranked from transcript wording and timing only. They are not semantic judgments; review the original video and audio before selecting clips."
     };
   }
