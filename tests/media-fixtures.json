@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Portable local media fixtures for repeatable import, decode, audio-sync, rendering, and export checks. Fixture definitions are reproducible recipes, not pre-generated media or test results.",
+  "generation": {
+    "tool": "FFmpeg",
+    "minimumVersion": "4.4",
+    "videoEncoder": "libx264",
+    "audioEncoder": "aac",
+    "pixelFormat": "yuv420p",
+    "audioSampleRate": 48000,
+    "audioChannels": 2,
+    "defaultOutputDirectory": "tests/fixtures/generated",
+    "notes": [
+      "Generation is local; no source video is uploaded.",
+      "Encoder availability varies by FFmpeg build. The optional HEVC profile may be skipped when libx265 is unavailable.",
+      "Generated files are not committed. Record the exact FFmpeg version/build and SHA-256 for each generated fixture in the test run report."
+    ]
+  },
+  "fixtures": [
+    {
+      "id": "short-h264-aac-1080p",
+      "file": "short-h264-aac-1080p.mp4",
+      "profile": "baseline",
+      "required": true,
+      "video": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "frameRate": "30/1",
+        "pixelFormat": "yuv420p",
+        "durationSeconds": 12
+      },
+      "audio": {
+        "codec": "aac",
+        "sampleRate": 48000,
+        "channels": 2
+      },
+      "purpose": "Baseline import, decode, encode, audio sync and export verification."
+    },
+    {
+      "id": "long-h264-aac-1080p",
+      "file": "long-h264-aac-1080p.mp4",
+      "profile": "long",
+      "required": true,
+      "video": {
+        "codec": "h264",
+        "width": 1280,
+        "height": 720,
+        "frameRate": "30/1",
+        "pixelFormat": "yuv420p",
+        "durationSeconds": 300
+      },
+      "audio": {
+        "codec": "aac",
+        "sampleRate": 48000,
+        "channels": 2
+      },
+      "purpose": "Long-duration streaming, checkpoints, memory and storage pressure. Five minutes is a repeatable smoke fixture, not a substitute for one-hour endurance testing."
+    },
+    {
+      "id": "hevc-h265-sample",
+      "file": "hevc-h265-sample.mp4",
+      "profile": "hevc",
+      "required": false,
+      "video": {
+        "codec": "hevc",
+        "width": 1280,
+        "height": 720,
+        "frameRate": "30/1",
+        "pixelFormat": "yuv420p",
+        "durationSeconds": 12
+      },
+      "audio": {
+        "codec": "aac",
+        "sampleRate": 48000,
+        "channels": 2
+      },
+      "purpose": "Optional codec compatibility and explicit unsupported-format handling."
+    },
+    {
+      "id": "variable-frame-rate-sample",
+      "file": "variable-frame-rate-sample.mp4",
+      "profile": "vfr",
+      "required": true,
+      "video": {
+        "codec": "h264",
+        "width": 640,
+        "height": 360,
+        "frameRate": "variable",
+        "pixelFormat": "yuv420p",
+        "durationSeconds": 8
+      },
+      "audio": {
+        "codec": "aac",
+        "sampleRate": 48000,
+        "channels": 2
+      },
+      "purpose": "Timestamp preservation and audio-video synchronization with deliberately changing frame intervals."
+    },
+    {
+      "id": "portrait-video-sample",
+      "file": "portrait-video-sample.mp4",
+      "profile": "portrait",
+      "required": true,
+      "video": {
+        "codec": "h264",
+        "width": 720,
+        "height": 1280,
+        "frameRate": "30/1",
+        "pixelFormat": "yuv420p",
+        "durationSeconds": 12
+      },
+      "audio": {
+        "codec": "aac",
+        "sampleRate": 48000,
+        "channels": 2
+      },
+      "purpose": "Vertical reframing and portrait export."
+    },
+    {
+      "id": "no-audio-video-sample",
+      "file": "no-audio-video-sample.mp4",
+      "profile": "no-audio",
+      "required": true,
+      "video": {
+        "codec": "h264",
+        "width": 1280,
+        "height": 720,
+        "frameRate": "30/1",
+        "pixelFormat": "yuv420p",
+        "durationSeconds": 12
+      },
+      "audio": null,
+      "purpose": "Video-only source handling without inventing an audio stream."
+    }
+  ],
+  "verification": [
+    "Probe every file and confirm the declared video dimensions, codec, pixel format, and duration within tolerance.",
+    "Confirm audio presence or absence exactly as declared; where audio exists, verify AAC, 48 kHz stereo.",
+    "For VFR, inspect packet/frame timestamps and verify non-uniform frame intervals survive import and export where supported.",
+    "Reopen exported clips and verify full decode, duration, dimensions, audio-video synchronization, and playback to end.",
+    "Record fixture SHA-256, FFmpeg version/build, platform target, test case, and result."
+  ]
+}
