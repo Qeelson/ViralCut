@@ -3,8 +3,6 @@
 // Browser hints are never treated as live free-memory or thermal measurements.
 
 import { PROCESSING_MODES } from "./processing-modes.js";
-import { RENDER_EXECUTION_VERSION } from "./render-execution-state.js";
-
 export const RENDER_RESOURCE_POLICY_VERSION = 1;
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const finite = value => Number.isFinite(value);
@@ -53,7 +51,6 @@ export function createRenderResourcePolicy({
   const battery = oneOf(telemetry.batteryState, ["charging", "discharging", "low", "critical", "unknown"])
     ? telemetry.batteryState : "unknown";
   const memoryAvailableBytes = positive(telemetry.availableMemoryBytes) ? telemetry.availableMemoryBytes : null;
-  const memoryTotalBytes = positive(telemetry.totalMemoryBytes) ? telemetry.totalMemoryBytes : null;
   const storageAvailableBytes = positive(telemetry.availableStorageBytes) ? telemetry.availableStorageBytes : null;
   const estimatedPeakMemoryBytes = positive(workload.estimatedPeakMemoryBytes) ? workload.estimatedPeakMemoryBytes : null;
   const estimatedOutputBytes = positive(workload.estimatedOutputBytes) ? workload.estimatedOutputBytes : null;
