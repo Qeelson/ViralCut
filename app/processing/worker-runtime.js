@@ -148,7 +148,40 @@
       if (i % 256 === 0 || i + 1 === index.sampleRanges.length) send({ type: "progress", requestId, percent: 10 + Math.round((i + 1) / Math.max(1, index.sampleRanges.length) * 80), stage: "Reading compressed audio samples " + (i + 1) + " of " + index.sampleRanges.length });
     }
     if (extracted !== index.encodedBytes) throw new Error("Extracted audio byte count does not match the MP4 sample index.");
-    return { audioPayload: new Blob(parts, { type: "application/octet-stream" }), codec: index.codec, sampleCount: index.sampleCount, encodedBytes: extracted, durationSeconds: index.durationSeconds, timescale: index.timescale, format: "concatenated-mp4-samples" };
+    return { audioPayload: new Blob(parts, { type: "application/octet-stream" }), codec: index.codec, sampleCount: index.sampleCount, sampleSizes: index.sampleRanges.map(sample => sample.size), encodedBytes: extracted, durationSeconds: index.durationSeconds, timescale: index.timescale, format: "concatenated-mp4-samples" };
+  }
+
+
+  async function validateAudioPayload(blob, metadata, requestId) {
+    if (!metadata || metadata.format !== "concatenated-mp4-samples") throw new Error("The saved audio payload format is missing or unsupported.");
+    if (!Array.isArray(metadata.sampleSizes) || metadata.sampleSizes.length !== metadata.sampleCount || metadata.sampleSizes.length < 1 || metadata.sampleSizes.length > 1000000) throw new Error("Audio sample count does not match its saved sample-size index.");
+    if (!Number.isSafeInteger(metadata.encodedBytes) || metadata.encodedBytes !== blob.size || metadata.encodedBytes > 268435456) throw new Error("Audio payload size does not match its extraction record or exceeds the 256 MiB validation limit.");
+    if (typeof metadata.codec !== "string" || !metadata.codec || metadata.codec === "unknown") throw new Error("Audio codec metadata is missing; this payload cannot be safely validated for decoding.");
+    let expectedBytes = 0;
+    for (let i = 0; i < metadata.sampleSizes.length; i++) {
+      const size = metadata.sampleSizes[i];
+      if (!Number.isSafeInteger(size) || size <= 0 || size > 67108864) throw new Error("Audio sample " + (i + 1) + " has an invalid or oversized byte length.");
+      expectedBytes += size;
+      if (!Number.isSafeInteger(expectedBytes) || expectedBytes > metadata.encodedBytes) throw new Error("Audio sample sizes exceed the saved payload length.");
+    }
+    if (expectedBytes !== blob.size) throw new Error("The sum of indexed audio sample sizes does not equal the saved payload length.");
+    if (metadata.durationSeconds != null && (!Number.isFinite(metadata.durationSeconds) || metadata.durationSeconds <= 0)) throw new Error("Audio duration metadata is invalid.");
+    if (metadata.timescale != null && (!Number.isSafeInteger(metadata.timescale) || metadata.timescale <= 0)) throw new Error("Audio timescale metadata is invalid.");
+    let crc = 0xffffffff, bytesRead = 0;
+    const chunkBytes = 1024 * 1024;
+    while (bytesRead < blob.size) {
+      const end = Math.min(blob.size, bytesRead + chunkBytes);
+      const data = new Uint8Array(await blob.slice(bytesRead, end).arrayBuffer());
+      if (data.byteLength !== end - bytesRead) throw new Error("Audio payload validation encountered an incomplete read.");
+      for (let i = 0; i < data.length; i++) {
+        crc ^= data[i];
+        for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+      }
+      bytesRead = end;
+      send({ type: "progress", requestId, percent: Math.min(95, Math.round(bytesRead / blob.size * 95)), stage: "Checking extracted audio bytes " + bytesRead + " of " + blob.size });
+    }
+    crc = (crc ^ 0xffffffff) >>> 0;
+    return { valid: true, codec: metadata.codec, sampleCount: metadata.sampleCount, encodedBytes: bytesRead, durationSeconds: metadata.durationSeconds, checksumAlgorithm: "CRC-32", checksum: crc.toString(16).padStart(8, "0"), validatedAt: new Date().toISOString(), format: metadata.format };
   }
 
   async function inspectSource(blob, requestId) {
@@ -225,6 +258,9 @@
         if (!/\.mp4$|\.m4v$|\.mov$/i.test(job.source.name || "") && !/(mp4|quicktime)/i.test(blob.type || "")) throw new Error("Initial local audio sample extraction supports MP4 and MOV files only.");
         const result = await extractMp4AudioPayload(blob, requestId);
         send({ type: "completed", requestId, result: Object.assign({ operation: "audio-sample-extract" }, result) });
+      } else if (message.type === "audio-sample-validate") {
+        const result = await validateAudioPayload(blob, message.audioMetadata, requestId);
+        send({ type: "completed", requestId, result: Object.assign({ operation: "audio-sample-validate" }, result) });
       } else {
         throw new Error("Unsupported local media worker operation.");
       }
