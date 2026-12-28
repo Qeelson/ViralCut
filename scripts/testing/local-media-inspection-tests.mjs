@@ -189,9 +189,9 @@ console.log("PASS: pinned Whisper model download, SHA-256 verification, cancella
 // Local Whisper transcription integration guardrails (source assertions only).
 const whisperWorker = await readFile(new URL("../../app/speech/whisper-runtime-worker.js", import.meta.url), "utf8");
 assert.match(whisperWorker, /function resampleToWhisperInput/);
-assert.match(whisperWorker, /Module\\.full_default/);
-assert.match(whisperWorker, /Module\\.wait_for_completion/);
-assert.match(whisperWorker, /Module\\.get_segment_text/);
+assert.match(whisperWorker, /Module\.full_default/);
+assert.match(whisperWorker, /Module\.wait_for_completion/);
+assert.match(whisperWorker, /Module\.get_segment_text/);
 assert.match(whisperWorker, /startSeconds/);
 assert.match(whisperWorker, /durationSeconds > 120/);
 const whisperPatch = await readFile(new URL("../../scripts/build/patch-whisper-wasm.py", import.meta.url), "utf8");
