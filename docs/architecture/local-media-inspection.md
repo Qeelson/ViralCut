@@ -27,3 +27,8 @@ CRC-32 detects accidental data corruption or truncation; it is not a cryptograph
 - Sample payloads are read with bounded Blob slices, not by loading the entire source video into memory.
 - The worker runs on demand and is terminated when the request completes.
 - Browser suspension or closure can interrupt an active worker; this is not durable background processing.
+
+
+## AAC decoder configuration parsing
+
+The MP4 audio index now inspects the first `mp4a` sample entry's version-0 `esds` box, walks bounded MPEG-4 ES and DecoderConfig descriptors, and extracts the DecoderSpecificInfo AudioSpecificConfig. It reports the audio object type, sampling frequency, channel configuration, hexadecimal configuration bytes, and a WebCodecs codec string only for MPEG-4 Audio object type indication `0x40`. AAC SBR/PS extension fields are read when present. Missing, malformed, unsupported, or non-version-0 entries remain extractable as compressed samples but report configuration unavailable. This parser does not decode audio and does not yet prove that a browser decoder accepts the bitstream.
