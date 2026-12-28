@@ -54,6 +54,9 @@ jobs:
       - name: Validate automated release workflow
         run: python scripts/ci/validate_release_workflow.py
 
+      - name: Validate release artifact integrity workflow
+        run: python scripts/ci/validate_release_artifact_integrity.py
+
       - name: Validate shared media fixtures
         run: python scripts/ci/validate_media_fixtures.py
 
