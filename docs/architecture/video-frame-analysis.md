@@ -20,8 +20,14 @@ Each frame stores:
 
 The job stores source dimensions, sampling dimensions, duration, aggregate descriptor averages, all sampled descriptors, and up to eight strongest sampled scene changes.
 
+## Face and visual-subject analysis
+
+For each sampled frame, ViralCut attempts face detection through the browser's experimental `FaceDetector` API when the browser exposes it. Face boxes are stored as normalized coordinates relative to the sampled frame. Browser support is inconsistent, so the job explicitly records whether face detection was available, unsupported, or errored. An unsupported browser does not stop the rest of visual analysis.
+
+ViralCut also calculates up to five visually prominent 25%-sized regions per frame using local luminance variation and colourfulness. These saliency regions are inexpensive visual-attention proxies. They do not identify an object, person, or semantic subject and should not be treated as face detections.
+
 ## Limits
 
-This is deterministic frame sampling, not semantic visual understanding. It does not detect faces, identify people or objects, track subjects, assess gestures, or compute a crop. A scene change can be missed between sample timestamps, and fast edits can be underrepresented. Browser codec support, seek reliability, memory, battery, and thermal limits vary by device. The next stages add subject detection and tracking before automatic reframing.
+Face detection depends on browser API support and is not yet backed by a bundled cross-browser neural model. The saliency pass is heuristic, not object recognition. Neither technique tracks a subject between frames or computes a crop. A scene change or face can be missed between sample timestamps, and fast edits can be underrepresented. Browser codec support, seek reliability, memory, battery, and thermal limits vary by device. The next stage builds temporal subject tracking before automatic reframing.
 
 Tests and device checks have not been run.
