@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "product": "ViralCut",
+  "repository": "Qeelson/ViralCut",
+  "versionPolicy": "One product version with separately recorded platform adapter and media runtime versions.",
+  "processingPolicy": {
+    "execution": "local-device",
+    "cloudVideoProcessing": false,
+    "paidProcessingApis": false,
+    "sourceMediaUpload": false,
+    "models": "downloaded-and-cached-locally-with-version-and-checksum"
+  },
+  "channels": [
+    {
+      "id": "android-native",
+      "platform": "Android",
+      "architectures": ["arm64-v8a"],
+      "artifacts": ["signed-apk"],
+      "processing": "native-local-worker-foreground-media-service",
+      "status": "planned",
+      "blockers": ["native-app-scaffold", "foreground-service-integration", "device-certification", "artifact-signing"]
+    },
+    {
+      "id": "windows-native",
+      "platform": "Windows",
+      "architectures": ["x86_64"],
+      "artifacts": ["signed-installer"],
+      "processing": "local-desktop-worker",
+      "status": "planned",
+      "blockers": ["native-host", "installer", "code-signing", "end-to-end-validation"]
+    },
+    {
+      "id": "macos-native",
+      "platform": "macOS",
+      "architectures": ["arm64", "x86_64"],
+      "artifacts": ["signed-notarized-app", "dmg"],
+      "processing": "local-desktop-worker",
+      "status": "planned",
+      "blockers": ["native-host", "app-bundle", "signing-notarization", "end-to-end-validation"]
+    },
+    {
+      "id": "linux-native",
+      "platform": "Linux",
+      "architectures": ["x86_64"],
+      "artifacts": ["appimage-or-distro-package"],
+      "processing": "local-desktop-worker",
+      "status": "planned",
+      "blockers": ["native-host", "packaging", "package-integrity", "end-to-end-validation"]
+    },
+    {
+      "id": "android-browser",
+      "platform": "Android",
+      "architectures": ["browser-supported"],
+      "artifacts": ["github-pages"],
+      "processing": "foreground-best-effort-browser",
+      "status": "existing-web-channel",
+      "limitations": ["no-guaranteed-screen-off-processing", "browser-tab-may-be-suspended", "codec-and-memory-support-varies"]
+    },
+    {
+      "id": "desktop-browser",
+      "platform": "Windows-macOS-Linux",
+      "architectures": ["browser-supported"],
+      "artifacts": ["github-pages"],
+      "processing": "foreground-best-effort-browser",
+      "status": "existing-web-channel",
+      "limitations": ["no-native-background-worker", "browser-tab-may-be-suspended", "codec-and-memory-support-varies"]
+    }
+  ],
+  "releaseRequirements": [
+    "build-from-tagged-commit",
+    "pinned-toolchains",
+    "platform-release-gates",
+    "artifact-signing-where-supported",
+    "sha256-checksums",
+    "build-provenance",
+    "release-notes-and-known-limitations",
+    "no-secrets-in-repository-or-client-artifacts",
+    "github-pages-deployment-remains-independent"
+  ]
+}
