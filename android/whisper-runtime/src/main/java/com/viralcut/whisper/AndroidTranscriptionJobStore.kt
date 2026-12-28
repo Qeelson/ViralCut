@@ -143,7 +143,6 @@ class AndroidTranscriptionJobStore(context: Context) :
                 ContentValues().apply {
                     put("status", STATUS_RUNNING)
                     put("updated_at_ms", nowMs)
-                    put("attempt", "attempt + 1")
                 },
                 "job_id = ? AND status IN (?, ?)",
                 arrayOf(jobId, STATUS_QUEUED, STATUS_PAUSED)
