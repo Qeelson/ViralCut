@@ -159,7 +159,7 @@ export function refineClipBoundaries({
             Math.abs(regionStart - fitted.endMs) <= maxBoundaryShiftMs)) {
           evidence.push({
             type: "audio_silence_boundary",
-            reference: audioAnalysisRequest.audio.audioArtifactReference,
+            reference: audioAnalysisRequest.audioArtifactReference,
             startMs: Math.max(fitted.startMs, regionStart),
             endMs: Math.min(fitted.endMs, regionEnd)
           });
