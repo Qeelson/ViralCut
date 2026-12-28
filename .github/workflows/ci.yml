@@ -55,6 +55,9 @@ jobs:
       - name: Validate desktop browser compatibility contract
         run: python scripts/ci/validate_desktop_browser_compatibility.py
 
+      - name: Validate mobile browser compatibility contract
+        run: python scripts/ci/validate_mobile_browser_compatibility.py
+
   android-build-readiness:
     name: Android build readiness
     runs-on: ubuntu-latest
