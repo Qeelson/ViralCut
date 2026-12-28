@@ -40,6 +40,9 @@ jobs:
       - name: Validate cross-platform test matrix
         run: python scripts/ci/validate_platform_matrix.py
 
+      - name: Validate Android device compatibility contract
+        run: python scripts/ci/validate_android_compatibility.py
+
   android-build-readiness:
     name: Android build readiness
     runs-on: ubuntu-latest
