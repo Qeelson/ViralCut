@@ -113,3 +113,12 @@ assert.match(source, /audio-aac-decode/);
 assert.match(source, /audioData\.close\(\)/);
 assert.match(source, /outputFrames/);
 console.log("PASS: local WebCodecs AAC decoding path and resource cleanup safeguards are present");
+
+
+// Float32 PCM conversion guardrails (device-level AAC decoding is not run here).
+assert.match(source, /audioData\.copyTo\(pcm, \{ format: "f32" \}\)/);
+assert.match(source, /MAX_PCM_BYTES = 256 \* 1024 \* 1024/);
+assert.match(source, /pcmFormat: "float32-interleaved"/);
+assert.match(source, /new Blob\(pcmParts, \{ type: "application\/x-viralcut-pcm;format=float32;interleaved" \}\)/);
+assert.match(source, /pcmAvailable: true/);
+console.log("PASS: bounded Float32 PCM conversion and local Blob output safeguards are present");
