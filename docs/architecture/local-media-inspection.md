@@ -32,3 +32,8 @@ CRC-32 detects accidental data corruption or truncation; it is not a cryptograph
 ## AAC decoder configuration parsing
 
 The MP4 audio index now inspects the first `mp4a` sample entry's version-0 `esds` box, walks bounded MPEG-4 ES and DecoderConfig descriptors, and extracts the DecoderSpecificInfo AudioSpecificConfig. It reports the audio object type, sampling frequency, channel configuration, hexadecimal configuration bytes, and a WebCodecs codec string only for MPEG-4 Audio object type indication `0x40`. AAC SBR/PS extension fields are read when present. Missing, malformed, unsupported, or non-version-0 entries remain extractable as compressed samples but report configuration unavailable. This parser does not decode audio and does not yet prove that a browser decoder accepts the bitstream.
+
+
+## Local AAC decoding
+
+The worker configures WebCodecs `AudioDecoder` from the parsed AudioSpecificConfig and feeds each extracted MP4 AAC access unit as an `EncodedAudioChunk`, using per-sample MP4 decode durations to assign monotonically increasing microsecond timestamps. It checks decoder availability and configuration, bounds the payload and sample index, reports progress, closes each output AudioData promptly, and records decoded frame count, sample rate, channels, and duration. This step verifies actual decode output but deliberately closes decoded AudioData rather than retaining PCM; PCM/WAV conversion is the next implementation step. Browser and AAC profile support varies.
