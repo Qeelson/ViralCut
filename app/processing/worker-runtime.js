@@ -436,7 +436,7 @@
         inspectionNote = "MP4 track handlers inspected locally.";
         if (tracks.audio) {
           tracks.audioIndex = inspectMp4AudioIndex(moov);
-          if (tracks.audioIndex.available) tracks.audioExtraction = { available: true, reason: "Compressed MP4 sample extraction is supported for this indexed track. PCM decoding is not implemented." };
+          if (tracks.audioIndex.available) tracks.audioExtraction = { available: true, reason: "Compressed MP4 sample extraction and local AAC-to-PCM decoding are available when the browser supports the required WebCodecs profile." };
         }
       } else {
         inspectionNote = "MP4 signature recognized, but readable movie metadata was not found within inspection limits.";
