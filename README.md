@@ -8,14 +8,14 @@ ViralCut is planned as a local-first, cross-platform AI video clipping applicati
 
 - The existing GitHub Pages Device Lab at the repository root, retained for diagnostics.
 - An initial browser workspace at [`app/`](app/) with a responsive application shell, local video library, and saved clipping-project settings using shared processing job contract v1.
-- A browser worker client/runtime for request-scoped progress, source preflight, completion, timeout, and error handling.
+- A browser worker client/runtime for request-scoped progress, source preflight, bounded container inspection, completion, timeout, and error handling.
 - Browser capability checks for WebGPU, WebGL 2, WebCodecs, MediaRecorder, and device hints.
 - Local video selection, preview, and basic browser decode/seek checks.
 - A browser-based local speech benchmark that uses Whisper Tiny after a model download. Its current audio capture path requires the video to play through in the foreground.
 - Architecture specifications for the shared processing job, cross-platform adapters, local storage, resource policy, background lifecycle, and release distribution.
 - Test fixtures, contract tests, compatibility matrices, repository validators, and release workflow configuration.
 
-The first workspace stores source videos and project settings in browser IndexedDB. A dedicated browser worker can receive a saved job and its local source Blob for a small source-access preflight. It does not yet analyze, edit, render, or export clips. These diagnostics and the initial workspace are not proof that a device can process long videos reliably.
+The first workspace stores source videos and project settings in browser IndexedDB. A dedicated browser worker can receive a saved job and its local source Blob for source preflight and bounded local container inspection. MP4 track handler inspection is supported; audio extraction still requires a bundled local demuxer and is not implemented. It does not yet analyze, edit, render, or export clips. These diagnostics and the initial workspace are not proof that a device can process long videos reliably.
 
 ## Product principles
 
