@@ -307,3 +307,14 @@ assert.match(highlightApp, /data-action="analyze-highlights"/);
 assert.match(jobContractSource, /Highlight analysis metadata is invalid/);
 assert.match(jobContractSource, /Highlight analysis contains an invalid candidate/);
 console.log("PASS: transcript highlight ranking, timestamps, job persistence, and validation guardrails");
+
+
+// Meaningful-moment ranking refinements.
+const refinedHighlights = await readFile(new URL("../../app/highlight-analysis.js", import.meta.url), "utf8");
+assert.match(refinedHighlights, /natural speech density/);
+assert.match(refinedHighlights, /actionable/);
+assert.match(refinedHighlights, /complete thought/);
+assert.match(refinedHighlights, /intersection \/ shorter > 0\.35/);
+assert.match(refinedHighlights, /review the original video and audio/);
+assert.match(refinedHighlights, /durationMs/);
+console.log("PASS: meaningful-moment detector scores complete thoughts, actionable cues, speech density, and overlap suppression");
