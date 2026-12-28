@@ -128,3 +128,6 @@ ViralCut now separately identifies potential opening hooks within transcript hig
 
 
 ViralCut now distinguishes transcript passages that appear to tell a story from passages that appear to explain an idea. It looks for event sequences, turning points, conflict and outcomes, as well as questions, reasoning, clarification, examples and conclusions. Results include separate structure scores and matched signals, and are displayed in a dedicated review section. This is a transparent text heuristic, not a guarantee of narrative completeness or factual correctness.
+
+
+ViralCut now flags potentially emotional and engaging passages using transcript cues for excitement, fear, frustration, surprise, tension, relief, humor and empathy. Each passage has a score, intensity label and matched signals. This is text-only heuristic analysis, not voice-tone or facial-expression detection.
