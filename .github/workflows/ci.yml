@@ -60,6 +60,9 @@ jobs:
       - name: Validate release security and dependency review
         run: python scripts/ci/validate_release_security.py
 
+      - name: Validate release versioning and changelog
+        run: python scripts/ci/validate_release_versioning.py
+
       - name: Validate shared media fixtures
         run: python scripts/ci/validate_media_fixtures.py
 
