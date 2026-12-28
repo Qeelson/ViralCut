@@ -12,6 +12,7 @@ import { validateCaptionRenderPlan } from "./caption-render-plan.js";
 import { validateMediaDerivativePlan } from "./media-derivative-plan.js";
 import { validateRenderResourcePolicy } from "./render-resource-policy.js";
 import { createRenderExecutionState } from "./render-execution-state.js";
+import { createRenderPerformancePolicy, validateRenderPerformancePolicy } from "./render-performance-optimization.js";
 
 export const RENDER_WORKFLOW_VERSION = 1;
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -33,6 +34,8 @@ export function createRenderWorkflowPlan({
   clipPlans,
   capabilities,
   resourcePolicy,
+  performanceMemoryBudgetBytes = 64 * 1024 * 1024,
+  processingMode = "balanced",
   createdAtMs = Date.now()
 } = {}) {
   const reasons = [];
@@ -106,6 +109,18 @@ export function createRenderWorkflowPlan({
       const derivativeValidation = validateMediaDerivativePlan(item.derivativePlan);
       if (!derivativeValidation.valid) reasons.push(...derivativeValidation.reasons.map(reason => label + " derivatives: " + reason));
     }
+    const performancePolicy = createRenderPerformancePolicy({
+      width: item.renderRequest.output.width,
+      height: item.renderRequest.output.height,
+      frameRate: item.renderRequest.output.frameRate,
+      durationMs: item.renderRequest.clip.durationMs,
+      memoryBudgetBytes: performanceMemoryBudgetBytes,
+      processingMode,
+      hasCaptions: Boolean(item.captionPlan),
+      layerCount: item.renderLayers.layers.length
+    });
+    const performanceValidation = validateRenderPerformancePolicy(performancePolicy);
+    if (!performanceValidation.valid) reasons.push(...performanceValidation.reasons.map(reason => label + " performance: " + reason));
     clips.push(Object.freeze({
       order: jobItem.order,
       clipId: jobItem.clipId,
@@ -118,6 +133,7 @@ export function createRenderWorkflowPlan({
       renderLayers: item.renderLayers,
       captionPlan: item.captionPlan ?? null,
       derivativePlan: item.derivativePlan ?? null,
+      performancePolicy,
       outputReference: jobItem.outputReference ?? null
     }));
   }
@@ -169,6 +185,7 @@ export function validateRenderWorkflowPlan(plan, expected = {}) {
   if (isText(expected.jobId) && plan.jobId !== expected.jobId) reasons.push("Workflow job ID does not match.");
   if (isText(expected.sourceFingerprint) && plan.sourceFingerprint !== expected.sourceFingerprint) reasons.push("Workflow source fingerprint does not match.");
   if (!Array.isArray(plan.clips) || !plan.clips.length) reasons.push("Workflow must contain at least one clip.");
+  if (plan.clips?.some(clip => !validateRenderPerformancePolicy(clip.performancePolicy).valid)) reasons.push("A clip has an invalid render performance policy.");
   if (plan.schedule?.maxConcurrentClips !== 1 || plan.schedule?.maxDecodeFramesInFlight !== 1) reasons.push("Workflow must remain serial.");
   if (plan.capabilities?.localOnly !== true || plan.capabilities?.networkRequired !== false ||
       plan.capabilities?.realtimePlaybackRequired !== false || plan.capabilities?.sourceModified !== false ||
