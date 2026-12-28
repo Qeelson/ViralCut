@@ -1,6 +1,6 @@
 (function (root) {
   "use strict";
-  function runSourcePreflight(job, blob, onProgress) {
+  function run(job, blob, operation, onProgress) {
     if (typeof Worker === "undefined") return Promise.reject(new Error("This browser does not support Web Workers. Your project remains saved and unchanged."));
     if (!job || !root.ViralCutJobs || root.ViralCutJobs.validate(job).length) return Promise.reject(new Error("This project does not match processing job contract v1."));
     if (!(blob instanceof Blob)) return Promise.reject(new Error("The original video is missing from this device's local storage."));
@@ -8,7 +8,7 @@
       let worker;
       try { worker = new Worker(new URL("./processing/worker-runtime.js", root.location.href)); }
       catch (error) { reject(new Error("The local worker could not start: " + (error.message || "unsupported browser capability"))); return; }
-      const requestId = root.crypto?.randomUUID?.() || "preflight-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+      const requestId = root.crypto?.randomUUID?.() || "media-" + Date.now() + "-" + Math.random().toString(36).slice(2);
       let settled = false;
       const finish = (error, result) => {
         if (settled) return;
@@ -17,7 +17,7 @@
         worker.terminate();
         if (error) reject(error); else resolve(result);
       };
-      const timeout = setTimeout(() => finish(new Error("The local worker did not respond. The project has not been changed.")), 30000);
+      const timeout = setTimeout(() => finish(new Error("The local worker did not respond. The project has not been changed.")), 60000);
       worker.onmessage = event => {
         const message = event.data || {};
         if (message.requestId !== requestId) return;
@@ -26,13 +26,16 @@
         } else if (message.type === "completed") {
           finish(null, Object.assign({ workerId: message.workerId }, message.result));
         } else if (message.type === "error") {
-          finish(new Error(message.message || "Local worker preflight failed."));
+          finish(new Error(message.message || "Local media worker failed."));
         }
       };
       worker.onerror = () => finish(new Error("The local worker failed. Check browser support and reload the workspace."));
-      try { worker.postMessage({ type: "source-preflight", requestId, job, blob }); }
+      try { worker.postMessage({ type: operation, requestId, job, blob }); }
       catch (error) { finish(new Error("The source video could not be passed to the local worker: " + (error.message || "transfer failed"))); }
     });
   }
-  root.ViralCutWorkerClient = Object.freeze({ runSourcePreflight });
+  root.ViralCutWorkerClient = Object.freeze({
+    runSourcePreflight: (job, blob, onProgress) => run(job, blob, "source-preflight", onProgress),
+    inspectMedia: (job, blob, onProgress) => run(job, blob, "media-inspect", onProgress)
+  });
 })(globalThis);
