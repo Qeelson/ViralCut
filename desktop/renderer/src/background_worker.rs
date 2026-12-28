@@ -99,14 +99,17 @@ impl DesktopBackgroundWorker {
         };
         let worker_token = cancellation.clone();
         let (sender, receiver) = mpsc::channel();
+        // Keep the handle's sender separate from the worker-owned sender so
+        // callers can still request pause events after the thread is spawned.
+        let worker_sender = sender.clone();
 
         let thread = thread::Builder::new()
             .name(format!("ViralCut-{}", job_id))
             .spawn(move || {
-                let _ = sender.send(DesktopWorkerEvent::StateChanged(DesktopWorkerState::Starting));
-                let _ = sender.send(DesktopWorkerEvent::StateChanged(DesktopWorkerState::Running));
+                let _ = worker_sender.send(DesktopWorkerEvent::StateChanged(DesktopWorkerState::Starting));
+                let _ = worker_sender.send(DesktopWorkerEvent::StateChanged(DesktopWorkerState::Running));
 
-                let result = run(worker_token.clone(), sender.clone());
+                let result = run(worker_token.clone(), worker_sender.clone());
                 let final_state = match result {
                     Ok(()) if worker_token.is_cancellation_requested() => {
                         DesktopWorkerState::Cancelled
@@ -117,7 +120,7 @@ impl DesktopBackgroundWorker {
                     }
                     Err(message) => DesktopWorkerState::Failed(message),
                 };
-                let _ = sender.send(DesktopWorkerEvent::StateChanged(final_state));
+                let _ = worker_sender.send(DesktopWorkerEvent::StateChanged(final_state));
             })
             .map_err(|_| "Could not start the desktop background worker.")?;
 
