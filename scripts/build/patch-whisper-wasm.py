@@ -5,7 +5,7 @@ from pathlib import Path
 source = Path("upstream-whisper/examples/whisper.wasm/emscripten.cpp")
 text = source.read_text(encoding="utf-8")
 if "#include <string>" not in text:
-    text = "#include <string>\\n" + text
+    text = "#include <string>\n" + text
 marker = 'EMSCRIPTEN_BINDINGS(whisper) {'
 if marker not in text:
     raise SystemExit("Pinned whisper.cpp Emscripten binding was not found; refusing an unverified patch.")
