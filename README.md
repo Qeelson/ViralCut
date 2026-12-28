@@ -7,7 +7,7 @@ ViralCut is planned as a local-first, cross-platform AI video clipping applicati
 ## What exists today
 
 - The existing GitHub Pages Device Lab at the repository root, retained for diagnostics.
-- An initial browser workspace at [`app/`](app/) with a responsive application shell, local video library, and saved clipping-project settings.
+- An initial browser workspace at [`app/`](app/) with a responsive application shell, local video library, and saved clipping-project settings using shared processing job contract v1.
 - Browser capability checks for WebGPU, WebGL 2, WebCodecs, MediaRecorder, and device hints.
 - Local video selection, preview, and basic browser decode/seek checks.
 - A browser-based local speech benchmark that uses Whisper Tiny after a model download. Its current audio capture path requires the video to play through in the foreground.
@@ -51,7 +51,7 @@ The Pixel 6 Pro is one intended Android test device, not the minimum supported d
 ## Repository guide
 
 - app/: first browser workspace entry point, styles, and local library/project persistence.
-- docs/architecture/: application structure, job format, build environments, and platform contracts.
+- docs/architecture/: application structure, [shared processing job contract](docs/architecture/processing-job-contract.md), build environments, and platform contracts.
 - docs/testing/: cross-platform test plans and evidence requirements.
 - docs/release/: distribution architecture, installation guidance, integrity, provenance, and release readiness.
 - scripts/ci/: repository and architecture contract validators.
