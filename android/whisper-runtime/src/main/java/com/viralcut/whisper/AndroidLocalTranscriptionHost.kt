@@ -127,6 +127,7 @@ class AndroidLocalTranscriptionHost(
             if (resume.complete) {
                 val finalRef = transcriptStore.assembleFinalTranscript(jobId, resume.committedTranscriptReferences)
                 check(transcriptStore.isValidFinalTranscript(finalRef)) { "Final transcript artifact failed validation." }
+                check(!state.cancellationRequested.get()) { "Cancellation requested before final commit." }
                 jobs.completeWithArtifact(jobId, finalRef)
                 reportProgress("Transcription already complete. Final transcript verified.")
                 return
@@ -138,7 +139,11 @@ class AndroidLocalTranscriptionHost(
                 reportProgress("Transcribing chunk ${index + 1} of ${chunks.size}…")
                 val pcm = audioSource.readPcm16kMonoFloat(spec.audioReference)
                 check(!state.cancellationRequested.get()) { "Cancellation requested before inference." }
-                val output = runtime.transcribeChunk(modelId, modelVersion, pcm)
+                val language = payload.optString("language", "auto")
+                val translateToEnglish = payload.optBoolean("translateToEnglish", false)
+                val output = runtime.transcribeChunk(
+                    modelId, modelVersion, pcm, language, translateToEnglish
+                )
                 check(!state.cancellationRequested.get() && !runtime.isCancellationRequested(modelId, modelVersion)) {
                     "Chunk inference was cancelled; partial output will not be committed."
                 }
@@ -179,6 +184,7 @@ class AndroidLocalTranscriptionHost(
             }
             val finalReference = transcriptStore.assembleFinalTranscript(jobId, completed.committedTranscriptReferences)
             check(transcriptStore.isValidFinalTranscript(finalReference)) { "Final transcript artifact failed validation." }
+            check(!state.cancellationRequested.get()) { "Cancellation requested before final commit." }
             jobs.completeWithArtifact(jobId, finalReference)
             reportProgress("Local transcription completed and verified.")
         } catch (error: Exception) {
