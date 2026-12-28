@@ -6,7 +6,7 @@
   const STORE_JOBS = "jobs";
   const STORE_MODELS = "models";
   const $ = (id) => document.getElementById(id);
-  const state = { db: null, selectedMediaId: null, previewUrls: new Map(), toastTimer: null, workerChecks: new Map(), mediaInspections: new Map(), audioSampleExtractions: new Map(), audioExtractionCancels: new Map(), audioSampleValidations: new Map(), audioDecodings: new Map(), wavExports: new Map(), speechDownload: null };
+  const state = { db: null, selectedMediaId: null, previewUrls: new Map(), toastTimer: null, workerChecks: new Map(), mediaInspections: new Map(), audioSampleExtractions: new Map(), audioExtractionCancels: new Map(), audioSampleValidations: new Map(), audioDecodings: new Map(), wavExports: new Map(), speechDownload: null, speechModelInit: null };
 
   function makeId() {
     return globalThis.crypto?.randomUUID?.() || "vc-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
@@ -404,6 +404,8 @@
     const status = $("speech-model-status");
     const download = $("download-speech-model");
     const removeButton = $("remove-speech-model");
+    const initializeButton = $("initialize-speech-model");
+    const engineStatus = window.ViralCutSpeechEngine.getStatus();
     const active = state.speechDownload;
     if (active) {
       status.textContent = active.message;
@@ -412,14 +414,18 @@
       download.disabled = true;
       download.textContent = "Downloading…";
       removeButton.hidden = true;
+      initializeButton.hidden = true;
       $("cancel-speech-model").hidden = false;
     } else if (saved?.blob) {
-      status.textContent = "Ready on this device · " + bytes(saved.size) + " · SHA-256 verified";
+      status.textContent = engineStatus.modelLoaded ? "Initialized in local runtime · ready for inference" : "Downloaded and verified · " + (engineStatus.backendRegistered ? "ready to initialize" : "runtime not packaged yet");
       progress.value = 100;
       progress.hidden = false;
       download.disabled = true;
       download.textContent = "Model downloaded";
       removeButton.hidden = false;
+      initializeButton.hidden = false;
+      initializeButton.disabled = !engineStatus.backendRegistered || engineStatus.modelLoaded || Boolean(state.speechModelInit);
+      initializeButton.textContent = engineStatus.modelLoaded ? "Model initialized" : engineStatus.backendRegistered ? (state.speechModelInit ? "Initializing…" : "Initialize model") : "Runtime not packaged";
       $("cancel-speech-model").hidden = true;
     } else {
       status.textContent = "Not downloaded · " + bytes(model.sizeBytes) + " required";
@@ -427,6 +433,7 @@
       download.disabled = false;
       download.textContent = "Download model";
       removeButton.hidden = true;
+      initializeButton.hidden = true;
       $("cancel-speech-model").hidden = true;
     }
   }
@@ -485,6 +492,23 @@
       await renderSpeechModel();
     }
   }
+  async function initializeSpeechModel() {
+    if (state.speechModelInit) return;
+    const model = window.ViralCutSpeechEngine.getModel();
+    const saved = await get(STORE_MODELS, model.id);
+    if (!saved?.blob) throw new Error("Download and verify Whisper Tiny before initializing it.");
+    state.speechModelInit = true;
+    await renderSpeechModel();
+    try {
+      await window.ViralCutSpeechEngine.loadModel({ modelId: model.id, modelData: saved.blob, onProgress: progress => {
+        $("speech-model-status").textContent = progress?.message || "Initializing local speech model…";
+      } });
+      toast("Whisper Tiny initialized in local memory.");
+    } finally {
+      state.speechModelInit = null;
+      await renderSpeechModel();
+    }
+  }
   async function removeSpeechModel() {
     if (state.speechDownload) throw new Error("Cancel the model download before removing it.");
     if (!confirm("Remove the downloaded Whisper model from this device?")) return;
@@ -508,6 +532,7 @@
       if (action === "create-wav") await createJobWav(id);
       if (action === "download-wav") await downloadJobWav(id);
       if (action === "download-speech-model") await downloadSpeechModel();
+      if (action === "initialize-speech-model") await initializeSpeechModel();
       if (action === "cancel-speech-model") { state.speechDownload?.controller.abort(); }
       if (action === "remove-speech-model") await removeSpeechModel();
       if (action === "delete-media") {
