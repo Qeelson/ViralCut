@@ -153,3 +153,10 @@ This is transcript-text analysis only. It does not analyze vocal prosody, volume
 Candidate clips are now ranked using a documented weighted score: transcript content signals (45%), opening-hook strength (20%), story or explanation structure (15%), emotional engagement (10%), and pacing plus sentence completeness (10%). Each candidate stores the component scores, weights and final score. The review UI exposes the breakdown so users can see why a passage ranked highly. Overlap suppression and the requested clip-count limit still apply after ranking.
 
 The weights are heuristic design choices, not empirically calibrated quality predictions. Scores are comparative review aids, not guarantees of virality, audience retention or factual quality.
+
+
+## Highlight quality and redundancy filtering
+
+Transcript highlight candidates are ranked first, then passed through a quality filter before the requested clip count is selected. The filter removes near-duplicate transcript passages using informative-token and adjacent-phrase overlap, including duplicates that occur at different timestamps. It avoids rejecting short passages when they contain a strong opening hook, a clear story or explanation, or an explicit emotional signal. It also removes very short low-signal passages and passages dominated by filler words when the vocabulary is highly repetitive.
+
+Each retained candidate records its word count, filler ratio, and unique-word ratio. The analysis summary records how many candidates were evaluated, retained for selection, removed as duplicates, and removed as low value. This remains a transcript-based heuristic: it cannot reliably recognize paraphrases, distinguish every repeated topic from a duplicate idea, or judge whether the visual footage makes a passage valuable. Users should review the suggested clips.
