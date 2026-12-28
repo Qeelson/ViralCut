@@ -1,11 +1,12 @@
 (() => {
   "use strict";
   const DB_NAME = "viralcut-workspace";
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   const STORE_MEDIA = "media";
   const STORE_JOBS = "jobs";
+  const STORE_MODELS = "models";
   const $ = (id) => document.getElementById(id);
-  const state = { db: null, selectedMediaId: null, previewUrls: new Map(), toastTimer: null, workerChecks: new Map(), mediaInspections: new Map(), audioSampleExtractions: new Map(), audioExtractionCancels: new Map(), audioSampleValidations: new Map(), audioDecodings: new Map(), wavExports: new Map() };
+  const state = { db: null, selectedMediaId: null, previewUrls: new Map(), toastTimer: null, workerChecks: new Map(), mediaInspections: new Map(), audioSampleExtractions: new Map(), audioExtractionCancels: new Map(), audioSampleValidations: new Map(), audioDecodings: new Map(), wavExports: new Map(), speechDownload: null };
 
   function makeId() {
     return globalThis.crypto?.randomUUID?.() || "vc-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
@@ -25,6 +26,7 @@
           jobs.createIndex("createdAt", "createdAt");
           jobs.createIndex("mediaId", "mediaId");
         }
+        if (!db.objectStoreNames.contains(STORE_MODELS)) db.createObjectStore(STORE_MODELS, { keyPath: "id" });
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error || new Error("Could not open local storage."));
@@ -395,7 +397,98 @@
       $("storage-detail").textContent = estimate.quota ? "Of " + bytes(estimate.quota) + " estimated browser quota" : "Browser storage estimate";
     } catch { $("storage-used").textContent = "Unavailable"; }
   }
-  async function render() { await Promise.all([renderLibrary(), renderJobs(), renderStorage()]); }
+  async function renderSpeechModel() {
+    const model = window.ViralCutSpeechEngine.getModel();
+    const saved = await get(STORE_MODELS, model.id);
+    const progress = $("speech-model-progress");
+    const status = $("speech-model-status");
+    const download = $("download-speech-model");
+    const removeButton = $("remove-speech-model");
+    const active = state.speechDownload;
+    if (active) {
+      status.textContent = active.message;
+      progress.value = active.progress;
+      progress.hidden = false;
+      download.disabled = true;
+      download.textContent = "Downloading…";
+      removeButton.hidden = true;
+    } else if (saved?.blob) {
+      status.textContent = "Ready on this device · " + bytes(saved.size) + " · SHA-256 verified";
+      progress.value = 100;
+      progress.hidden = false;
+      download.disabled = true;
+      download.textContent = "Model downloaded";
+      removeButton.hidden = false;
+    } else {
+      status.textContent = "Not downloaded · " + bytes(model.sizeBytes) + " required";
+      progress.hidden = true;
+      download.disabled = false;
+      download.textContent = "Download model";
+      removeButton.hidden = true;
+    }
+  }
+  async function downloadSpeechModel() {
+    if (state.speechDownload) return;
+    const model = window.ViralCutSpeechEngine.getModel();
+    if (!("crypto" in globalThis) || !crypto.subtle?.digest) throw new Error("Secure SHA-256 verification is unavailable in this browser. Open ViralCut over HTTPS.");
+    if (!("indexedDB" in window)) throw new Error("Local model storage is unavailable in this browser.");
+    const estimate = await navigator.storage?.estimate?.();
+    if (estimate?.quota && estimate?.usage != null && estimate.quota - estimate.usage < model.sizeBytes * 1.15) {
+      throw new Error("Not enough estimated browser storage for the Whisper model. Free device storage and try again.");
+    }
+    const controller = new AbortController();
+    const task = { controller, progress: 0, message: "Connecting to model host…" };
+    state.speechDownload = task;
+    await renderSpeechModel();
+    try {
+      const response = await fetch(model.sourceUrl, { method: "GET", mode: "cors", credentials: "omit", cache: "no-store", signal: controller.signal });
+      if (!response.ok || !response.body) throw new Error("Model download failed with HTTP " + response.status + ".");
+      const declared = Number(response.headers.get("content-length") || 0);
+      if (declared && declared !== model.sizeBytes) throw new Error("The model host returned an unexpected file size. Nothing was saved.");
+      const reader = response.body.getReader();
+      const chunks = [];
+      let received = 0;
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        if (controller.signal.aborted) throw new DOMException("Download cancelled.", "AbortError");
+        received += part.value.byteLength;
+        if (received > model.sizeBytes) {
+          await reader.cancel();
+          throw new Error("The downloaded file exceeded the expected model size. Nothing was saved.");
+        }
+        chunks.push(part.value);
+        task.progress = Math.min(99, received / model.sizeBytes * 100);
+        task.message = "Downloading model · " + bytes(received) + " of " + bytes(model.sizeBytes);
+        $("speech-model-progress").value = task.progress;
+        $("speech-model-status").textContent = task.message;
+      }
+      if (received !== model.sizeBytes) throw new Error("The model download was incomplete (" + bytes(received) + " received). Try again.");
+      task.message = "Verifying model checksum…";
+      $("speech-model-status").textContent = task.message;
+      const blob = new Blob(chunks, { type: "application/octet-stream" });
+      const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer())))
+        .map(value => value.toString(16).padStart(2, "0")).join("");
+      if (digest !== model.sha256) throw new Error("Model SHA-256 verification failed. The file was discarded.");
+      await put(STORE_MODELS, { id: model.id, engine: model.engine, fileName: model.fileName,
+        size: blob.size, sha256: digest, revision: model.revision, downloadedAt: new Date().toISOString(), blob });
+      toast("Whisper Tiny is saved and verified on this device.");
+    } catch (error) {
+      if (error.name === "AbortError") toast("Model download cancelled. No partial model was saved.");
+      else throw error;
+    } finally {
+      state.speechDownload = null;
+      await renderSpeechModel();
+    }
+  }
+  async function removeSpeechModel() {
+    if (state.speechDownload) throw new Error("Cancel the model download before removing it.");
+    if (!confirm("Remove the downloaded Whisper model from this device?")) return;
+    await remove(STORE_MODELS, "whisper-tiny");
+    await renderSpeechModel();
+    toast("Whisper model removed from local storage.");
+  }
+  async function render() { await Promise.all([renderLibrary(), renderJobs(), renderStorage(), renderSpeechModel()]); }
   async function handleAction(event) {
     const button = event.target.closest("button[data-action]");
     if (!button) return;
@@ -410,6 +503,9 @@
       if (action === "decode-audio") await decodeJobAudio(id);
       if (action === "create-wav") await createJobWav(id);
       if (action === "download-wav") await downloadJobWav(id);
+      if (action === "download-speech-model") await downloadSpeechModel();
+      if (action === "cancel-speech-model") { state.speechDownload?.controller.abort(); }
+      if (action === "remove-speech-model") await removeSpeechModel();
       if (action === "delete-media") {
         const jobs = await all(STORE_JOBS);
         if (jobs.some(job => job.mediaId === id)) return toast("Delete its projects before removing this source video.");
@@ -436,6 +532,7 @@
       $("close-dialog").addEventListener("click", () => $("project-dialog").close());
       $("cancel-project").addEventListener("click", () => $("project-dialog").close());
       $("library-list").addEventListener("click", handleAction);
+      $("speech-model-actions").addEventListener("click", handleAction);
       $("job-list").addEventListener("click", handleAction);
       await migrateLegacyJobs();
       await render();
