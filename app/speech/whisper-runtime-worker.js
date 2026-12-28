@@ -9,6 +9,7 @@ const runtimeReadyPromise = new Promise((resolve, reject) => {
   readyReject = reject;
 });
 var Module = {
+  locateFile: path => new URL("./runtime/" + path, self.location.href).href,
   print: message => self.postMessage({ type: "log", message: String(message) }),
   printErr: message => self.postMessage({ type: "log", message: String(message), level: "warning" }),
   onRuntimeInitialized() {
