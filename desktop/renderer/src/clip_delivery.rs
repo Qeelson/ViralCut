@@ -643,6 +643,33 @@ mod bulk_export_tests {
         let _ = fs::remove_dir_all(r);
     }
     #[test]
+    fn later_failure_does_not_remove_an_earlier_successful_export() {
+        let r = root();
+        let out = r.join("out");
+        fs::create_dir_all(&out).unwrap();
+        let successful_source = r.join("successful.mp4");
+        fs::write(&successful_source, b"completed-clip-payload").unwrap();
+
+        let mut m = manifest();
+        let ids = vec!["bulk-1".into(), "bulk-2".into()];
+        let report = export_selected_clips(&mut m, &ids, &out, |reference|
+            if reference == "ref:1" {
+                Ok(successful_source.clone())
+            } else {
+                Err("later artifact unavailable".into())
+            }).unwrap();
+
+        assert_eq!(report.succeeded(), 1);
+        assert_eq!(report.failed(), 1);
+        let saved = out.join("viralcut-bulk-1.mp4");
+        assert_eq!(fs::read(&saved).unwrap(), b"completed-clip-payload");
+        assert_eq!(m.delivered_clips().map(|clip| clip.clip_id.as_str()).collect::<Vec<_>>(), vec!["bulk-1"]);
+        assert_eq!(m.ready_clips().map(|clip| clip.clip_id.as_str()).collect::<Vec<_>>(), vec!["bulk-2", "bulk-3"]);
+        assert!(matches!(report.items[1].result, Err(DeliveryExportError::ArtifactResolutionFailed(_))));
+        let _ = fs::remove_dir_all(r);
+    }
+
+    #[test]
     fn rejects_empty_and_duplicate_selection_before_writing() {
         let r = root(); let out = r.join("out"); fs::create_dir_all(&out).unwrap(); let mut m = manifest();
         let empty: Vec<String> = vec![];
