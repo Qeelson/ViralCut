@@ -400,3 +400,21 @@ assert.ok(qualitySchema.properties.analysis.properties.highlights.properties.can
 const qualityUi = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
 assert.match(qualityUi, /Quality filter/);
 console.log("PASS: highlight quality scoring, duplicate suppression, filter counts, job validation, and UI summary are present");
+
+
+// Suggested clip title generation guardrails.
+const titleAnalyzer = await readFile(new URL("../../app/highlight-analysis.js", import.meta.url), "utf8");
+assert.match(titleAnalyzer, /function generateSuggestedTitle/);
+assert.match(titleAnalyzer, /opening-hook-excerpt/);
+assert.match(titleAnalyzer, /strongest-transcript-sentence/);
+assert.match(titleAnalyzer, /titleSourceText/);
+assert.match(titleAnalyzer, /titleWordCount/);
+const titleContract = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
+assert.match(titleContract, /c\.titleMethod/);
+assert.match(titleContract, /c\.titleWordCount/);
+const titleSchema = JSON.parse(await readFile(new URL("../../docs/architecture/processing-job-v1.schema.json", import.meta.url), "utf8"));
+const titleCandidate = titleSchema.properties.analysis.properties.highlights.properties.candidates.items;
+assert.ok(titleCandidate.properties.titleMethod);
+assert.ok(titleCandidate.properties.titleSourceText);
+assert.ok(titleCandidate.properties.titleWordCount);
+console.log("PASS: transcript-grounded suggested clip titles, provenance, schema, and job validation are present");
