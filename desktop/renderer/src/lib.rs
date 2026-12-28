@@ -5,6 +5,7 @@
 
 pub mod background_worker;
 pub mod job_store;
+pub mod resume_coordinator;
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
