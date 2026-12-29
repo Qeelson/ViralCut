@@ -156,6 +156,52 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun nativeJobs(): String {
+            return try {
+                val jobs = org.json.JSONArray()
+                ProcessingJobStore(this@MainActivity).recentJobs().forEach { job ->
+                    jobs.put(JSONObject()
+                        .put("jobId", job.jobId)
+                        .put("state", job.state)
+                        .put("stage", job.stage)
+                        .put("progress", job.progress)
+                        .put("updatedAt", job.updatedAt)
+                        .put("attemptCount", job.attemptCount)
+                        .put("hasCheckpoint", job.checkpointJson != null)
+                        .put("lastError", job.lastError ?: JSONObject.NULL))
+                }
+                JSONObject().put("ok", true).put("jobs", jobs).toString()
+            } catch (error: Exception) {
+                JSONObject().put("ok", false)
+                    .put("error", error.message ?: "Could not read native job history.").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun retryNativeJob(jobId: String): String {
+            return try {
+                require(jobId.matches(Regex("^[A-Za-z0-9_-]{1,128}$"))) { "Invalid job id." }
+                val store = ProcessingJobStore(this@MainActivity)
+                val state = store.state(jobId)
+                require(state in setOf("paused", "interrupted", "failed")) {
+                    "Only paused, interrupted, or failed jobs can be retried."
+                }
+                val payload = store.payload(jobId) ?: error("The saved job payload is unavailable.")
+                val intent = Intent(this@MainActivity, ViralCutProcessingService::class.java).apply {
+                    action = ViralCutProcessingService.ACTION_ENQUEUE
+                    putExtra(ViralCutProcessingService.EXTRA_JOB_ID, jobId)
+                    putExtra(ViralCutProcessingService.EXTRA_JOB_PAYLOAD, payload)
+                }
+                ContextCompat.startForegroundService(this@MainActivity, intent)
+                JSONObject().put("accepted", true).put("jobId", jobId)
+                    .put("retryMode", "restart-from-beginning").toString()
+            } catch (error: Exception) {
+                JSONObject().put("accepted", false)
+                    .put("error", error.message ?: "Could not retry native job.").toString()
+            }
+        }
+
+        @JavascriptInterface
         fun capabilities(): String = JSONObject()
             .put("platform", "android-native")
             .put("foregroundService", true)
