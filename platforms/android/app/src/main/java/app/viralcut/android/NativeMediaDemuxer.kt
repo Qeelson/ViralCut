@@ -78,7 +78,7 @@ internal class NativeMediaDemuxer {
                     .put("packetFile", packetFile.name)
                     .put("packets", JSONArray())
             }
-            trackIndexes.putAll(trackMeta)
+            trackMeta.forEach { trackIndexes.put(it) }
 
             val packetCounts = LongArray(trackCount)
             val byteCounts = LongArray(trackCount)
