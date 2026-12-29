@@ -1,0 +1,24 @@
+# ViralCut Android host
+
+This is the first native Android host scaffold for the shared browser workspace. It targets Android 8.0 (API 26) and later and loads the existing `app/` workspace from packaged assets using AndroidX WebViewAssetLoader. It does not replace the GitHub Pages Device Lab or change the existing Pages deployment.
+
+## Included
+
+- Kotlin Activity with a restricted app-assets WebView origin.
+- Cross-origin isolation response headers for local WASM runtime compatibility.
+- JavaScript bridge methods for enqueueing and cancelling a serialized processing job.
+- SQLite-backed native job metadata store.
+- Foreground service declaration and Android-version-aware foreground-service type selection.
+- Native processing engine interface, so the service can later run a real local decoder/encoder/AI implementation without depending on the WebView lifetime.
+
+## Important current limitation
+
+There is **no native media engine implementation yet**. The engine provider intentionally returns unavailable, and the service records a clear blocked state rather than pretending that a WebView job continues after the screen turns off. The current browser workspace also does not call the bridge yet. Therefore this scaffold is not a working background-processing release and does not yet produce an APK verified on devices.
+
+The next Android integration work must implement a local native media engine, connect job checkpoints and progress to the shared job contract, and wire the workspace to this bridge. Android 15+ media-processing foreground services have OS-enforced time limits; force-stop, reboot, battery restrictions, and thermal pressure also affect execution. A foreground service improves continuity but cannot guarantee completion in every condition.
+
+## Build
+
+Open this directory in Android Studio with JDK 17 and Android SDK Platform 35 installed. The project uses Gradle Kotlin DSL, Android Gradle Plugin 8.7.3, Kotlin 2.0.21, AndroidX Core 1.15.0, and WebKit 1.12.1. The app module includes the repository's existing `app/` folder as packaged WebView assets.
+
+No APK is checked into Git.
