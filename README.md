@@ -153,3 +153,7 @@ The source video remains in local browser storage. Only compact numeric descript
 ### Automatic reframing guide
 
 Local video analysis now calculates a smoothed crop guide for the project's selected output aspect ratio. It prioritizes detected faces, falls back to visual saliency, and otherwise centers the crop. The guide is saved with the job for review. It is not yet a rendered clip or a guarantee of continuous subject framing.
+
+### Android job recovery foundation
+
+The Android host now persists job stage, progress, attempt count, and optional checkpoint data in a versioned SQLite schema. It marks jobs interrupted after process loss and exposes a checkpoint callback contract for a future native engine. Automatic resume and actual Android background media processing are still not implemented.
