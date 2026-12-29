@@ -56,9 +56,21 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     }
                     override fun isCancelled(): Boolean = cancelled.contains(jobId) || Thread.currentThread().isInterrupted
                 })
+                val transcriptFile = NativeWhisperRunner(appContext).transcribeWav(
+                    audio.pcmFile,
+                    result.outputDirectory,
+                    job.optString("language", "auto"),
+                    object : NativeWhisperRunner.Callbacks {
+                        override fun onProgress(percent: Int, stage: String) {
+                            if (cancelled.contains(jobId)) throw InterruptedException("Whisper transcription was cancelled.")
+                            callbacks.onProgress(percent, stage)
+                        }
+                        override fun isCancelled(): Boolean = cancelled.contains(jobId) || Thread.currentThread().isInterrupted
+                    }
+                )
                 val checkpoint = JSONObject()
-                    .put("schemaVersion", 2)
-                    .put("stage", "native-audio-pcm-ready")
+                    .put("schemaVersion", 3)
+                    .put("stage", "native-transcript-ready")
                     .put("sourceId", sourceId)
                     .put("outputDirectory", result.outputDirectory.absolutePath)
                     .put("indexFile", result.indexFile.absolutePath)
@@ -71,8 +83,9 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     .put("audioFrames", audio.frames)
                     .put("audioDurationUs", audio.durationUs)
                     .put("audioPcmBytes", audio.pcmBytes)
-                callbacks.onCheckpoint(checkpoint.toString(), "Decoded audio to PCM WAV", 100)
-                callbacks.onPaused("Compressed media and decoded PCM audio are ready. Native Whisper inference, highlight analysis, video decoding and clip rendering are not yet integrated.")
+                    .put("transcriptFile", transcriptFile.absolutePath)
+                callbacks.onCheckpoint(checkpoint.toString(), "Local Whisper transcription completed", 100)
+                callbacks.onPaused("Local Whisper transcription is ready. Native highlight analysis, video decoding and clip rendering are not yet integrated.")
             } catch (error: InterruptedException) {
                 callbacks.onFailed("Native media preparation was cancelled.")
             } catch (error: Exception) {
