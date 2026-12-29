@@ -40,3 +40,10 @@ After frame sampling, the local analyzer associates detections only between adja
 Each track stores a stable per-analysis ID, kind (face or visual-region), first and last observed timestamps, per-frame normalized boxes, observation count, frame coverage, and average signal. Face signal is detector confidence when supplied. Visual-region signal is the saliency score.
 
 These are temporal box associations, not proof of persistent real-world identity. Sparse sampling, occlusion, scene cuts, crossing subjects, and detector instability can split or merge tracks. Visual-region tracks do not identify objects or people. Tracking results are persisted in analysis.videoFrameAnalysis.subjectTracks.
+
+
+## Automatic vertical reframing guide
+
+The analyzer now derives a crop guide for the project's selected aspect ratio (9:16, 1:1, or 16:9). It calculates a crop window that fits inside the source dimensions, prioritizes detected face centers, falls back to the strongest salient region, and finally uses the frame center. A lightweight temporal smoothing pass reduces abrupt crop-position changes between sampled frames.
+
+The saved plan contains normalized crop coordinates, dimensions, focus coordinates, timestamps, and the focus source for each sampled frame. This is a planning artifact only. It does not yet track continuously between samples, guarantee that every subject remains in frame, or render/export a cropped video. Face detection may be unsupported; visual saliency is a heuristic.
