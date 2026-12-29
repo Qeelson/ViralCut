@@ -18,6 +18,7 @@ internal class NativeMediaDemuxer {
         val trackIndex: Int,
         val mimeType: String,
         val packetFile: File,
+        val packetIndexFile: File,
         val packetCount: Long,
         val byteCount: Long,
         val durationUs: Long
@@ -44,6 +45,7 @@ internal class NativeMediaDemuxer {
         check(output.mkdirs()) { "Could not create a temporary demux directory." }
         val extractor = MediaExtractor()
         val trackStreams = linkedMapOf<Int, FileOutputStream>()
+        val indexStreams = linkedMapOf<Int, FileOutputStream>()
         val trackIndexes = JSONArray()
         val tracks = mutableListOf<TrackOutput>()
         var totalPackets = 0L
@@ -69,14 +71,16 @@ internal class NativeMediaDemuxer {
                 }
                 extractor.selectTrack(index)
                 val packetFile = File(output, "track-$index.packets")
+                val packetIndexFile = File(output, "track-$index.index.jsonl")
                 trackStreams[index] = FileOutputStream(packetFile)
+                indexStreams[index] = FileOutputStream(packetIndexFile)
                 JSONObject()
                     .put("trackIndex", index)
                     .put("mimeType", mime)
                     .put("durationUs", duration)
                     .put("maxInputBytes", maxInput)
                     .put("packetFile", packetFile.name)
-                    .put("packets", JSONArray())
+                    .put("packetIndexFile", packetIndexFile.name)
             }
             trackMeta.forEach { trackIndexes.put(it) }
 
@@ -115,7 +119,8 @@ internal class NativeMediaDemuxer {
                     .put("size", size)
                     .put("timeUs", timeUs)
                     .put("flags", flags)
-                (trackMeta[track].getJSONArray("packets")).put(packet)
+                val packetLine = (packet.toString() + "\\n").toByteArray(Charsets.UTF_8)
+                indexStreams[track]?.write(packetLine) ?: error("The packet index stream is missing.")
                 offsets[track] += size
                 byteCounts[track] += size
                 packetCounts[track] += 1
@@ -133,11 +138,14 @@ internal class NativeMediaDemuxer {
 
             trackStreams.values.forEach { it.fd.sync(); it.close() }
             trackStreams.clear()
+            indexStreams.values.forEach { it.fd.sync(); it.close() }
+            indexStreams.clear()
             val trackOutputs = (0 until trackCount).map { index ->
                 TrackOutput(
                     trackIndex = index,
                     mimeType = trackMeta[index].getString("mimeType") ?: "application/octet-stream",
                     packetFile = File(output, trackMeta[index].getString("packetFile")!!),
+                    packetIndexFile = File(output, trackMeta[index].getString("packetIndexFile")!!),
                     packetCount = packetCounts[index],
                     byteCount = byteCounts[index],
                     durationUs = trackMeta[index].optLong("durationUs", 0L)
@@ -159,6 +167,7 @@ internal class NativeMediaDemuxer {
         } finally {
             extractor.release()
             trackStreams.values.forEach { try { it.close() } catch (_: Exception) {} }
+            indexStreams.values.forEach { try { it.close() } catch (_: Exception) {} }
             if (!completed) output.deleteRecursively()
         }
     }
