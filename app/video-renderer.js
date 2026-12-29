@@ -336,7 +336,7 @@
       clip:{startMs:opts.startMs,endMs:opts.endMs,durationMs:opts.endMs-opts.startMs,selectedFrameCount:frames.length},
       video:videoBlob?{format:"webm",mimeType:"video/webm",bytes:videoBlob.size,blob:videoBlob,audioIncluded:!!audioEncoded,audioCodec:audioEncoded?.codec||null}:null,
       audio:audio?{metadata:audio.metadata,output:audioEncoded?"opus-audio-track-in-webm":"synchronized-pcm-segment"}:null,
-      captions:captions?{schemaVersion:captions.schemaVersion,cueCount:captions.cueCount,timelineOrigin:captions.timelineOrigin,output:"synchronized-caption-track",track:captions}:null
+      captions:captions?{schemaVersion:captions.schemaVersion,cueCount:captions.cueCount,timelineOrigin:captions.timelineOrigin,output:"burned-in-video-frames",track:captions}:null
     });
   }
   async function renderFrames(options) {
