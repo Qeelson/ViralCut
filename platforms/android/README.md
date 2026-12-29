@@ -59,3 +59,10 @@ After highlight ranking and visual crop-guide generation, Android now samples de
 ### Crop-guided native clip preview frames
 
 The Android preview sampler now consumes the generated visual reframe guide. For each sampled timestamp inside a selected highlight, it selects the nearest crop-guide position, applies that crop to the decoded bitmap, and saves the cropped JPEG plus the source crop rectangle and guide timestamp in `clip-previews.json`. The manifest explicitly marks that crop guidance was applied to preview frames while still declaring continuous video decode and video export unavailable. This improves portrait/square preview framing but does not yet apply the crop to a playable or exported video. Source changes have not been built or device-tested.
+
+
+### Sequential native clip decoding
+
+Selected highlight intervals are now decoded sequentially with Android `MediaExtractor` and `MediaCodec`. The decoder processes the compressed video stream from the previous sync frame through each selected clip's end, checks cancellation during decoding, and applies the nearest timestamped crop-guide rectangle to decoded YUV frames. It persists crop-guided JPEG preview frames at a bounded 8 fps while recording the total number of decoded frames, saved frames, timestamps, and crop rectangles. The checkpoint advances to `native-clip-frames-decoded`.
+
+This is continuous decoding of the selected intervals and produces ordered frame sequences, but it is not yet a playable video. MP4/WebM encoding, synchronized audio muxing, caption burn-in, and final export remain outstanding. Memory is bounded to one decoded image and its cropped bitmap at a time, but disk usage grows with preview duration and resolution. Source changes have not been built or device-tested; codec output formats and YUV plane layouts still require validation across Android devices.
