@@ -69,4 +69,15 @@ internal class NativeSourceStore(private val context: Context) {
             throw error
         }
     }
+    /** Resolve only a SHA-256-named file inside this app's private source directory. */
+    fun findBySourceId(sourceId: String): File? {
+        if (!sourceId.matches(Regex("^[a-fA-F0-9]{64}$"))) return null
+        val directory = File(context.filesDir, "source-media")
+        val match = directory.listFiles()?.firstOrNull { file ->
+            file.isFile && file.name.substringBeforeLast('.', file.name).equals(sourceId, ignoreCase = true)
+        } ?: return null
+        val canonicalRoot = directory.canonicalFile
+        val canonicalFile = match.canonicalFile
+        return canonicalFile.takeIf { it.parentFile == canonicalRoot && it.length() > 0L }
+    }
 }
