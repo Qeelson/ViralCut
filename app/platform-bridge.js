@@ -203,6 +203,26 @@
     };
   }
 
+  function getNativeJobs() {
+    if (!window.ViralCutNative || typeof window.ViralCutNative.nativeJobs !== "function") {
+      return { available: false, jobs: [], message: "Native job history is available in the installed Android app." };
+    }
+    const raw = window.ViralCutNative.nativeJobs();
+    const result = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!result?.ok || !Array.isArray(result.jobs)) throw new Error(result?.error || "Could not load native job history.");
+    return { available: true, jobs: result.jobs };
+  }
+
+  function retryNativeJob(jobId) {
+    if (!window.ViralCutNative || typeof window.ViralCutNative.retryNativeJob !== "function") {
+      throw new Error("Native retry is available only in the installed Android app.");
+    }
+    const raw = window.ViralCutNative.retryNativeJob(String(jobId));
+    const result = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!result?.accepted) throw new Error(result?.error || "The native job could not be retried.");
+    return result;
+  }
+
   function cancelJob(jobId) {
     if (!window.ViralCutNative || typeof window.ViralCutNative.cancelJob !== "function") {
       throw new Error("Android native job controls are unavailable in this browser.");
@@ -219,6 +239,8 @@
     readNativePcmAudioChunk,
     readNativePcmChunks,
     transcribeNativePcmChunks,
+    getNativeJobs,
+    retryNativeJob,
     cancelJob
   });
 })();
