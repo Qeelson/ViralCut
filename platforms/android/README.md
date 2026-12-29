@@ -54,3 +54,8 @@ After transcript-based highlight ranking, Android now uses `MediaMetadataRetriev
 ### Native clip preview frame sampling
 
 After highlight ranking and visual crop-guide generation, Android now samples decoded source frames inside each selected highlight using `MediaMetadataRetriever`. Each preview is bounded to 120 JPEG frames, with a minimum 500 ms interval, and writes its timestamped frame manifest to `clip-previews.json` plus image files under the job workspace. The processing checkpoint records the preview manifest and frame counts. These are local preview assets only: they are not continuous video decoding, a playable clip, or an exported video. The source has not been built or device-tested.
+
+
+### Crop-guided native clip preview frames
+
+The Android preview sampler now consumes the generated visual reframe guide. For each sampled timestamp inside a selected highlight, it selects the nearest crop-guide position, applies that crop to the decoded bitmap, and saves the cropped JPEG plus the source crop rectangle and guide timestamp in `clip-previews.json`. The manifest explicitly marks that crop guidance was applied to preview frames while still declaring continuous video decode and video export unavailable. This improves portrait/square preview framing but does not yet apply the crop to a playable or exported video. Source changes have not been built or device-tested.
