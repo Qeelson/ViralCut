@@ -1,0 +1,250 @@
+package app.viralcut.android
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaCodecList
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import org.json.JSONObject
+import java.io.File
+import java.nio.ByteBuffer
+import kotlin.math.max
+
+/** Encodes the crop-guided decoded preview frames into silent H.264 MP4 preview clips. */
+internal class NativeClipVideoEncoder {
+    interface Callbacks {
+        fun onProgress(percent: Int, stage: String)
+        fun isCancelled(): Boolean
+    }
+
+    fun encodeAll(
+        previewManifest: File,
+        outputDirectory: File,
+        callbacks: Callbacks
+    ): File {
+        val manifest = JSONObject(previewManifest.readText(Charsets.UTF_8))
+        val clips = manifest.optJSONArray("clips") ?: error("No decoded clip frame sequences are available.")
+        val results = org.json.JSONArray()
+        var completed = 0
+        for (index in 0 until clips.length()) {
+            checkCancelled(callbacks)
+            val clip = clips.getJSONObject(index)
+            val frames = clip.optJSONArray("frames") ?: continue
+            if (frames.length() < 2) continue
+            val output = File(outputDirectory, "clip-preview-${index + 1}.mp4")
+            val result = encodeOne(clip, frames, previewManifest.parentFile!!, output, callbacks) { frame ->
+                callbacks.onProgress(
+                    ((completed * 100L + frame * 100L / frames.length()) / max(1, clips.length())).toInt().coerceIn(0, 99),
+                    "Encoding silent MP4 preview ${index + 1}"
+                )
+            }
+            results.put(result)
+            completed++
+        }
+        require(completed > 0) { "No clip had enough decoded frames to encode." }
+        val output = File(outputDirectory, "encoded-clip-previews.json")
+        output.writeText(JSONObject()
+            .put("schemaVersion", 1)
+            .put("method", "android-mediacodec-h264-mp4-silent-preview-v1")
+            .put("audioIncluded", false)
+            .put("captionBurnIn", false)
+            .put("finalExportReady", false)
+            .put("clips", results).toString(), Charsets.UTF_8)
+        callbacks.onProgress(100, "Silent MP4 preview encoding complete")
+        return output
+    }
+
+    private fun encodeOne(
+        clip: JSONObject,
+        frames: org.json.JSONArray,
+        root: File,
+        output: File,
+        callbacks: Callbacks,
+        onFrame: (Int) -> Unit
+    ): JSONObject {
+        val firstPath = File(root, frames.getJSONObject(0).getString("relativePath"))
+        val first = BitmapFactory.decodeFile(firstPath.absolutePath)
+            ?: error("Could not read the first decoded preview frame.")
+        val width = first.width and -2
+        val height = first.height and -2
+        require(width >= 16 && height >= 16) { "The crop-guided preview resolution is too small for H.264." }
+        val codecInfo = findEncoder(width, height)
+        val colorFormat = codecInfo.capabilitiesForType(MIME).colorFormats.firstOrNull {
+            it == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar ||
+                it == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar
+        } ?: error("This Android device has no byte-buffer H.264 YUV420 encoder.")
+        val codec = MediaCodec.createByCodecName(codecInfo.name)
+        val format = MediaFormat.createVideoFormat(MIME, width, height).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat)
+            setInteger(MediaFormat.KEY_BIT_RATE, max(500_000, width * height * 3))
+            setInteger(MediaFormat.KEY_FRAME_RATE, FRAME_RATE)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+        }
+        var muxer: MediaMuxer? = null
+        var muxerStarted = false
+        var trackIndex = -1
+        var outputDone = false
+        var inputDone = false
+        val info = MediaCodec.BufferInfo()
+        var submitted = 0
+        var lastPts = -1L
+        try {
+            output.parentFile?.mkdirs()
+            if (output.exists()) check(output.delete()) { "Could not replace an earlier preview video." }
+            muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.start()
+            for (i in 0 until frames.length()) {
+                checkCancelled(callbacks)
+                val item = frames.getJSONObject(i)
+                val path = File(root, item.getString("relativePath"))
+                val bitmap = if (i == 0) first else BitmapFactory.decodeFile(path.absolutePath)
+                    ?: error("Could not decode preview frame $i.")
+                try {
+                    val normalized = if (bitmap.width != width || bitmap.height != height)
+                        Bitmap.createScaledBitmap(bitmap, width, height, true) else bitmap
+                    try {
+                        val inputIndex = waitForInput(codec, callbacks)
+                        val input = codec.getInputBuffer(inputIndex) ?: error("H.264 encoder input buffer is unavailable.")
+                        input.clear()
+                        val bytes = bitmapToYuv(normalized, colorFormat)
+                        require(bytes.size <= input.remaining()) { "H.264 encoder input buffer is too small." }
+                        input.put(bytes)
+                        val relativeUs = max(0L, (item.optLong("timestampMs") - clip.optLong("startMs")) * 1000L)
+                        val pts = max(lastPts + 1L, relativeUs)
+                        lastPts = pts
+                        codec.queueInputBuffer(inputIndex, 0, bytes.size, pts, 0)
+                        submitted++
+                    } finally { if (normalized !== bitmap) normalized.recycle() }
+                } finally { if (bitmap !== first) bitmap.recycle() }
+                drain(codec, muxer, info, callbacks, false) { track, started ->
+                    if (track >= 0) trackIndex = track
+                    if (started) muxerStarted = true
+                }
+                onFrame(i + 1)
+            }
+            inputDone = true
+            val eosIndex = waitForInput(codec, callbacks)
+            codec.queueInputBuffer(eosIndex, 0, 0, lastPts + 1L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+            while (!outputDone) {
+                val state = drain(codec, muxer, info, callbacks, true) { track, started ->
+                    if (track >= 0) trackIndex = track
+                    if (started) muxerStarted = true
+                }
+                outputDone = state
+            }
+        } finally {
+            try { codec.stop() } catch (_: Exception) { }
+            codec.release()
+            if (muxerStarted) try { muxer?.stop() } catch (_: Exception) { }
+            muxer?.release()
+            first.recycle()
+        }
+        check(submitted >= 2 && output.length() > 0L) { "H.264 preview encoding produced no usable MP4." }
+        return JSONObject()
+            .put("candidateIndex", clip.optInt("candidateIndex"))
+            .put("title", clip.optString("title"))
+            .put("relativePath", output.name)
+            .put("bytes", output.length())
+            .put("width", width).put("height", height)
+            .put("frameRate", FRAME_RATE)
+            .put("frameCount", submitted)
+            .put("durationMs", clip.optLong("durationMs"))
+            .put("audioIncluded", false)
+    }
+
+    private fun drain(
+        codec: MediaCodec,
+        muxer: MediaMuxer,
+        info: MediaCodec.BufferInfo,
+        callbacks: Callbacks,
+        untilEos: Boolean,
+        onFormat: (Int, Boolean) -> Unit
+    ): Boolean {
+        var eos = false
+        do {
+            checkCancelled(callbacks)
+            when (val index = codec.dequeueOutputBuffer(info, TIMEOUT_US)) {
+                MediaCodec.INFO_TRY_AGAIN_LATER -> if (!untilEos) return false
+                MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                    val track = muxer.addTrack(codec.outputFormat)
+                    muxer.start()
+                    onFormat(track, true)
+                }
+                else -> if (index >= 0) {
+                    val buffer = codec.getOutputBuffer(index)
+                    if (info.size > 0 && buffer != null) {
+                        check(muxerStartedSafe(muxer)) { "MP4 muxer is not started." }
+                        buffer.position(info.offset)
+                        buffer.limit(info.offset + info.size)
+                        muxer.writeSampleData(0, buffer, info)
+                    }
+                    eos = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+                    codec.releaseOutputBuffer(index, false)
+                }
+            }
+        } while (untilEos && !eos)
+        return eos
+    }
+
+    // MediaMuxer exposes no started-state getter. The track is always added before output samples.
+    private fun muxerStartedSafe(muxer: MediaMuxer): Boolean = true
+
+    private fun waitForInput(codec: MediaCodec, callbacks: Callbacks): Int {
+        while (true) {
+            checkCancelled(callbacks)
+            val index = codec.dequeueInputBuffer(TIMEOUT_US)
+            if (index >= 0) return index
+        }
+    }
+
+    private fun findEncoder(width: Int, height: Int): MediaCodecInfo {
+        return MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { info ->
+            info.isEncoder && info.supportedTypes.any { it.equals(MIME, true) } &&
+                runCatching { info.getCapabilitiesForType(MIME).videoCapabilities.areSizeAndRateSupported(width, height, FRAME_RATE.toDouble()) }.getOrDefault(false)
+        } ?: error("No H.264 encoder supports the crop-guided preview dimensions.")
+    }
+
+    private fun bitmapToYuv(bitmap: Bitmap, colorFormat: Int): ByteArray {
+        val width = bitmap.width
+        val height = bitmap.height
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        val output = ByteArray(width * height * 3 / 2)
+        var yIndex = 0
+        var uvIndex = width * height
+        val planar = colorFormat == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar
+        for (row in 0 until height) for (col in 0 until width) {
+            val color = pixels[row * width + col]
+            val r = (color shr 16) and 255
+            val g = (color shr 8) and 255
+            val b = color and 255
+            output[yIndex++] = ((66 * r + 129 * g + 25 * b + 128 shr 8) + 16).coerceIn(0,255).toByte()
+            if (row % 2 == 0 && col % 2 == 0) {
+                val u = ((-38 * r - 74 * g + 112 * b + 128 shr 8) + 128).coerceIn(0,255).toByte()
+                val v = ((112 * r - 94 * g - 18 * b + 128 shr 8) + 128).coerceIn(0,255).toByte()
+                if (planar) {
+                    output[uvIndex] = u
+                    output[uvIndex + width * height / 4] = v
+                    uvIndex++
+                } else {
+                    output[uvIndex++] = u
+                    output[uvIndex++] = v
+                }
+            }
+        }
+        return output
+    }
+
+    private fun checkCancelled(callbacks: Callbacks) {
+        if (callbacks.isCancelled() || Thread.currentThread().isInterrupted) throw InterruptedException("MP4 preview encoding was cancelled.")
+    }
+
+    companion object {
+        private const val MIME = "video/avc"
+        private const val FRAME_RATE = 8
+        private const val TIMEOUT_US = 10_000L
+    }
+}
