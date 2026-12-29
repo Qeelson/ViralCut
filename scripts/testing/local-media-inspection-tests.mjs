@@ -659,6 +659,8 @@ assert.equal(captionTrack.cues.at(-1).endMs, 2500);
 assert.ok(captionTrack.cues.every(cue => cue.startMs >= 0 && cue.endMs <= 2500 && cue.endMs > cue.startMs));
 assert.match(rendererSource, /buildCaptionTrack/);
 assert.match(rendererSource, /onCaptionsReady/);
+assert.match(rendererSource, /output:"burned-in-video-frames"/);
+assert.match(rendererSource, /drawCaptionCue\(context,opts\.captionTrack,timestampMs,width,height\)/);
 console.log("PASS: caption cues retain source timestamps and align to clip-relative time");
 
 
@@ -685,6 +687,8 @@ assert.match(captionEditorUi,/saveCaptionCue/);
 assert.match(captionEditorUi,/textInput\.value/);
 assert.doesNotMatch(captionEditorUi,/q\("data-caption-cue"\)/);
 assert.match(captionEditorUi,/captionPreviewStyle/);
+assert.match(captionEditorUi,/matching captions are burned into exported clips/);
+assert.doesNotMatch(captionEditorUi,/captions are not burned into video/);
 assert.match(captionEditorUi,/download-captions-vtt/);
 console.log("PASS: caption style presets, safe cue editing, source timeline mapping and SRT/WebVTT export wiring");
 
