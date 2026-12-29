@@ -119,7 +119,7 @@ internal class NativeMediaDemuxer {
                     .put("size", size)
                     .put("timeUs", timeUs)
                     .put("flags", flags)
-                val packetLine = (packet.toString() + "\\n").toByteArray(Charsets.UTF_8)
+                val packetLine = (packet.toString() + "\n").toByteArray(Charsets.UTF_8)
                 indexStreams[track]?.write(packetLine) ?: error("The packet index stream is missing.")
                 offsets[track] += size
                 byteCounts[track] += size
