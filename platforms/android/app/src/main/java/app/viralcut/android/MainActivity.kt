@@ -12,8 +12,6 @@ import android.webkit.WebViewClient
 import android.app.Activity
 import android.app.Activity.RESULT_OK
 import android.content.Intent
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
@@ -22,36 +20,12 @@ import java.io.ByteArrayInputStream
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var assetLoader: WebViewAssetLoader
-    private lateinit var sourcePicker: ActivityResultLauncher<Intent>
     private lateinit var sourceStore: NativeSourceStore
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sourceStore = NativeSourceStore(this)
-        sourcePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            if (result.resultCode == RESULT_OK) {
-                val uri = result.data?.data
-                if (uri != null) {
-                    Thread {
-                        try {
-                            val imported = sourceStore.copyFromUri(uri)
-                            val detail = JSONObject()
-                                .put("ok", true)
-                                .put("sourceId", imported.sourceId)
-                                .put("name", imported.displayName)
-                                .put("mimeType", imported.mimeType)
-                                .put("bytes", imported.byteSize)
-                            runOnUiThread { dispatchSourceResult(detail) }
-                        } catch (error: Exception) {
-                            val detail = JSONObject().put("ok", false)
-                                .put("error", error.message ?: "Could not import the selected video.")
-                            runOnUiThread { dispatchSourceResult(detail) }
-                        }
-                    }.start()
-                }
-            }
-        }
         assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
@@ -84,6 +58,29 @@ class MainActivity : Activity() {
         webView.loadUrl("https://$ASSET_HOST/assets/index.html")
     }
 
+    @Deprecated("Use Activity Result APIs when the host migrates to ComponentActivity.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_PICK_VIDEO || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        Thread {
+            try {
+                val imported = sourceStore.copyFromUri(uri)
+                val detail = JSONObject()
+                    .put("ok", true)
+                    .put("sourceId", imported.sourceId)
+                    .put("name", imported.displayName)
+                    .put("mimeType", imported.mimeType)
+                    .put("bytes", imported.byteSize)
+                runOnUiThread { dispatchSourceResult(detail) }
+            } catch (error: Exception) {
+                val detail = JSONObject().put("ok", false)
+                    .put("error", error.message ?: "Could not import the selected video.")
+                runOnUiThread { dispatchSourceResult(detail) }
+            }
+        }.start()
+    }
+
     private fun dispatchSourceResult(detail: JSONObject) {
         if (!::webView.isInitialized) return
         webView.evaluateJavascript(
@@ -107,7 +104,7 @@ class MainActivity : Activity() {
                     type = "video/*"
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                sourcePicker.launch(intent)
+                startActivityForResult(intent, REQUEST_PICK_VIDEO)
             }
             return true
         }
@@ -152,5 +149,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val ASSET_HOST = "appassets.androidplatform.net"
+        private const val REQUEST_PICK_VIDEO = 6101
     }
 }
