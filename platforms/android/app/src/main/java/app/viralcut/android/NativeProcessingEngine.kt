@@ -12,6 +12,7 @@ interface NativeProcessingEngine {
 
     interface Callbacks {
         fun onProgress(percent: Int, stage: String)
+        fun onCheckpoint(checkpointJson: String, stage: String, percent: Int)
         fun onCompleted()
         fun onFailed(message: String)
     }
