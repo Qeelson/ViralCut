@@ -8,7 +8,8 @@ import java.util.concurrent.Executors
 
 /**
  * Native Android preparation demuxes the source, decodes PCM, transcribes locally, and ranks
- * transcript-based highlight candidates. It pauses before video decoding/reframing and rendering.
+ * transcript-based highlights, samples decoded video frames, and creates a visual crop guide.
+ * It pauses before continuous clip decoding, reframing during render, and export.
  */
 interface NativeProcessingEngine {
     fun run(jobId: String, serializedJob: String, callbacks: Callbacks)
@@ -73,9 +74,22 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     job.optJSONObject("goals") ?: JSONObject()
                 )
                 val highlightSummary = JSONObject(highlightsFile.readText(Charsets.UTF_8))
+                val videoAnalysisFile = NativeVideoFrameAnalyzer().analyze(
+                    source,
+                    result.outputDirectory,
+                    job.optJSONObject("goals")?.optString("aspectRatio", "9:16") ?: "9:16",
+                    object : NativeVideoFrameAnalyzer.Callbacks {
+                        override fun onProgress(percent: Int, stage: String) {
+                            if (cancelled.contains(jobId)) throw InterruptedException("Video frame analysis was cancelled.")
+                            callbacks.onProgress(percent, stage)
+                        }
+                        override fun isCancelled(): Boolean = cancelled.contains(jobId) || Thread.currentThread().isInterrupted
+                    }
+                )
+                val videoSummary = JSONObject(videoAnalysisFile.readText(Charsets.UTF_8))
                 val checkpoint = JSONObject()
-                    .put("schemaVersion", 4)
-                    .put("stage", "native-highlights-ready")
+                    .put("schemaVersion", 5)
+                    .put("stage", "native-video-analysis-ready")
                     .put("sourceId", sourceId)
                     .put("outputDirectory", result.outputDirectory.absolutePath)
                     .put("indexFile", result.indexFile.absolutePath)
@@ -92,8 +106,13 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     .put("highlightsFile", highlightsFile.absolutePath)
                     .put("candidateCount", highlightSummary.optInt("candidateCount"))
                     .put("selectedCount", highlightSummary.optInt("selectedCount"))
-                callbacks.onCheckpoint(checkpoint.toString(), "Local highlight analysis completed", 100)
-                callbacks.onPaused("Local transcription and highlight suggestions are ready. Native video decoding, reframing and clip rendering are not yet integrated.")
+                    .put("videoAnalysisFile", videoAnalysisFile.absolutePath)
+                    .put("videoFrameCount", videoSummary.optInt("frameCount"))
+                    .put("sourceWidth", videoSummary.optInt("sourceWidth"))
+                    .put("sourceHeight", videoSummary.optInt("sourceHeight"))
+                    .put("reframeGuideFrames", videoSummary.optJSONObject("reframePlan")?.optJSONArray("frames")?.length() ?: 0)
+                callbacks.onCheckpoint(checkpoint.toString(), "Native video frame analysis completed", 100)
+                callbacks.onPaused("Local transcription, highlight suggestions and visual crop guides are ready. Continuous clip decoding, subject tracking, rendering and export are not yet integrated.")
             } catch (error: InterruptedException) {
                 callbacks.onFailed("Native media preparation was cancelled.")
             } catch (error: Exception) {
