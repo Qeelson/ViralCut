@@ -125,3 +125,10 @@ The Android bridge exposes a bounded recent-job query. It returns job ID, state,
 Paused, interrupted, and failed jobs can be submitted again using their saved payload. This action is explicitly labelled **Retry from beginning**: the service creates a fresh queued record and reruns preparation from its first stage. Existing checkpoint metadata is retained for diagnosis only until a stage-specific resume contract is implemented. This avoids pretending that a saved checkpoint is safe to resume when temporary outputs, codec state, or stage inputs may have changed.
 
 Queued or active jobs can be cancelled from the panel. Job history is local to the installed Android app and is not synchronized with the browser's IndexedDB jobs or another device. The panel and bridge have not been built into an APK or device-tested.
+
+
+## Native Android MP4 audio synchronization
+
+The Android processing pipeline now takes the decoded 16-bit PCM WAV and the source start/end timestamps for each selected highlight. It slices the matching PCM interval, encodes it locally as AAC-LC, and muxes that audio track with the crop-guided H.264 preview video into an MP4 file. The output manifest records the clip's source interval, byte size, H.264/AAC codecs, and audio-included state.
+
+This is a playable audio/video clip foundation, not yet the complete editing/export experience. Captions are not burned into these Android clips, the app does not yet expose the final MP4 files through its user-facing Clips library, and the engine intentionally remains paused after writing the outputs. AAC support is currently limited to mono/stereo 16-bit PCM WAV at supported sample rates. Device codec compatibility, A/V sync, and long-video resource use have not been verified on hardware.
