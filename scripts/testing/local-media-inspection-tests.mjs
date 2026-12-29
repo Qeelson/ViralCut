@@ -569,3 +569,24 @@ assert.match(rendererSource, /async function renderClip/);
 assert.match(rendererSource, /sourceTimestampMs/);
 assert.match(rendererSource, /selectedFrameCount/);
 console.log("PASS: clip timestamp boundaries, source-time mapping, and renderClip entry point are present");
+
+ 
+// Verify PCM audio is sliced on sample-frame boundaries for the same clip interval.
+const audioTestScope = {};
+vm.runInNewContext(rendererSource, { globalThis: audioTestScope, Blob, Float32Array, Uint8Array });
+const sourcePcm = new Float32Array(20 * 2);
+for (let i=0;i<sourcePcm.length;i++) sourcePcm[i]=i/100;
+const synchronizedAudio = await audioTestScope.ViralCutVideoRenderer.slicePcmForClip(
+  new Blob([sourcePcm.buffer], { type: "application/octet-stream" }),
+  { sampleRate: 10, channels: 2, frames: 20 }, 500, 1500
+);
+assert.equal(synchronizedAudio.metadata.frames, 10);
+assert.equal(synchronizedAudio.metadata.sourceStartMs, 500);
+assert.equal(synchronizedAudio.metadata.sourceEndMs, 1500);
+assert.equal(synchronizedAudio.metadata.clipStartMs, 0);
+assert.equal(synchronizedAudio.blob.size, 10 * 2 * 4);
+assert.equal(synchronizedAudio.metadata.synchronized, true);
+await assert.rejects(() => audioTestScope.ViralCutVideoRenderer.slicePcmForClip(
+  new Blob([sourcePcm.buffer]), { sampleRate: 10, channels: 2, frames: 19 }, 0, 500
+), /byte length does not match/);
+console.log("PASS: PCM audio is aligned to clip boundaries using sample-accurate frame offsets");
