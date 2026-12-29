@@ -70,13 +70,49 @@
       clipFrameIndex: index
     }));
   }
+  async function slicePcmForClip(pcmBlob, pcmMetadata, startMs, endMs) {
+    if (!(pcmBlob instanceof Blob)) throw new Error("Clip audio synchronization requires a local PCM Blob.");
+    const sampleRate = Number(pcmMetadata?.sampleRate), channels = Number(pcmMetadata?.channels);
+    const totalFrames = Number(pcmMetadata?.frames);
+    if (!Number.isInteger(sampleRate) || sampleRate < 1 || !Number.isInteger(channels) || channels < 1 ||
+        !Number.isSafeInteger(totalFrames) || totalFrames < 1) throw new Error("PCM audio metadata is incomplete or invalid.");
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs < 0 || endMs <= startMs) {
+      throw new Error("A valid clip time range is required to synchronize audio.");
+    }
+    const bytesPerFrame = channels * 4;
+    if (pcmBlob.size !== totalFrames * bytesPerFrame) throw new Error("PCM byte length does not match its Float32 frame metadata.");
+    const availableDurationMs = totalFrames / sampleRate * 1000;
+    const boundedEndMs = Math.min(endMs, availableDurationMs);
+    if (startMs >= boundedEndMs) throw new Error("The selected clip range does not overlap the extracted audio.");
+    const firstFrame = Math.min(totalFrames, Math.floor(startMs * sampleRate / 1000));
+    const endFrame = Math.min(totalFrames, Math.ceil(boundedEndMs * sampleRate / 1000));
+    if (endFrame <= firstFrame) throw new Error("The selected clip range contains no audio samples.");
+    const source = await pcmBlob.slice(firstFrame * bytesPerFrame, endFrame * bytesPerFrame).arrayBuffer();
+    const samples = new Float32Array(source);
+    for (let i=0;i<samples.length;i++) if (!Number.isFinite(samples[i])) throw new Error("PCM audio contains a non-finite sample.");
+    const alignedBlob = new Blob([source], { type: "application/x-viralcut-pcm-f32le" });
+    return {
+      blob: alignedBlob,
+      metadata: { format: "f32le-interleaved", sampleRate, channels, frames: endFrame-firstFrame,
+        bytes: alignedBlob.size, sourceStartMs: firstFrame/sampleRate*1000,
+        sourceEndMs: endFrame/sampleRate*1000, clipStartMs: 0,
+        durationSeconds: (endFrame-firstFrame)/sampleRate, synchronized: true,
+        alignment: "source-timeline-sample-boundary-v1" }
+    };
+  }
   async function renderClip(options) {
     const opts = options || {};
     const frames = selectFramesForClip(opts.frames, opts.startMs, opts.endMs);
     const result = await renderFrames(Object.assign({}, opts, { frames }));
+    let audio = null;
+    if (opts.audio?.blob && opts.audio?.metadata) {
+      audio = await slicePcmForClip(opts.audio.blob, opts.audio.metadata, opts.startMs, opts.endMs);
+      if (typeof opts.onAudioReady === "function") opts.onAudioReady(audio);
+    }
     return Object.assign({}, result, {
       clip: { startMs: opts.startMs, endMs: opts.endMs, durationMs: opts.endMs - opts.startMs,
-        selectedFrameCount: frames.length }
+        selectedFrameCount: frames.length },
+      audio: audio ? { metadata: audio.metadata, output: "synchronized-pcm-segment" } : null
     });
   }
   async function renderFrames(options) {
@@ -155,5 +191,5 @@
       if (typeof canvas.close === "function") canvas.close();
     }
   }
-  root.ViralCutVideoRenderer = Object.freeze({ getCapabilities, interpolateCrop, selectFramesForClip, renderClip, renderFrames });
+  root.ViralCutVideoRenderer = Object.freeze({ getCapabilities, interpolateCrop, selectFramesForClip, slicePcmForClip, renderClip, renderFrames });
 })(globalThis);
