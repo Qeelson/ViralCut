@@ -665,3 +665,19 @@ assert.match(mediaWorkerSource, /tracks\.videoIndex = inspectMp4VideoIndex\(moov
 assert.match(mediaWorkerSource, /Video sample-to-chunk table is truncated/);
 assert.match(mediaWorkerSource, /Video media timescale is missing/);
 console.log("PASS: MP4 video sample-table indexing and source-media inspection wiring are present");
+
+ 
+// Guard the MP4 video sample extraction pipeline and local workspace action.
+const videoWorkerSource = await readFile(new URL("../../app/processing/worker-runtime.js", import.meta.url), "utf8");
+const videoClientSource = await readFile(new URL("../../app/processing/worker-client.js", import.meta.url), "utf8");
+const videoAppSource = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(videoWorkerSource, /function extractMp4VideoPayload/);
+assert.match(videoWorkerSource, /inspectMp4VideoIndex\(moov,true\)/);
+assert.match(videoWorkerSource, /concatenated-mp4-video-samples/);
+assert.match(videoWorkerSource, /Video sync-sample table is truncated/);
+assert.match(videoWorkerSource, /video-sample-extract/);
+assert.match(videoClientSource, /extractVideoSamples/);
+assert.match(videoAppSource, /extractJobVideoSamples/);
+assert.match(videoAppSource, /data-action="extract-video-samples"/);
+assert.match(videoAppSource, /media\.videoSamples=/);
+console.log("PASS: local MP4 compressed video sample extraction and workspace persistence are wired");
