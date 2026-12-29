@@ -112,3 +112,8 @@ The workspace now provides a Cancel export action while a highlight is being exp
 ## Clip export reliability corrections
 
 The export renderer now avoids a duplicate captions declaration in renderClip, which previously caused a JavaScript parse error and prevented the renderer module from loading. The AVC decoder's decode-queue wait now uses both resolve and reject callbacks, rejects immediately on cancellation, and propagates decoder errors instead of referencing an undefined reject function. Source guardrails cover both regressions. These are source-level corrections only; browser playback and device export remain unverified.
+
+
+## WebM video codec fallback
+
+WebM export now prefers VP9 but also checks VP8 when the browser does not support the configured VP9 encoder. Both codecs are packaged with their matching WebM video track identifier. This broadens browser encoder compatibility without changing the exported container format. Actual codec support and playback still require browser/device testing.
