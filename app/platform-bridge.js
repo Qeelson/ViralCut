@@ -24,7 +24,7 @@
         nativeMediaEngine: value?.nativeMediaEngine === true,
         screenOffProcessing: value?.screenOffProcessing === true,
         message: value?.nativeMediaEngine === true
-          ? "Android native media preparation is available. AI analysis and clip rendering are not yet integrated."
+          ? "Android native media preparation and local Whisper transcription are implemented. Highlight analysis and clip rendering are not yet integrated."
           : "Android host detected. Native background processing is not available in this build."
       };
     } catch (error) {
