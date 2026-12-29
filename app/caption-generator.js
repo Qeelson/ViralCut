@@ -36,7 +36,7 @@ function buildCaptionTrack(transcription,clipStartMs,clipEndMs,options){
  cues.sort((a,b)=>a.startMs-b.startMs||a.endMs-b.endMs);cues.forEach((cue,i)=>cue.index=i);
  return {schemaVersion:1,method:"timestamped-transcript-caption-track-v1",timelineOrigin:"clip-start",sourceStartMs:clipStartMs,sourceEndMs:clipEndMs,durationMs:clipEndMs-clipStartMs,cueCount:cues.length,cues,maxWords,maxChars,style:createCaptionStyle(opts.style)};
 }
-function updateCaptionStyle(track,patch){if(!track||!Array.isArray(track.cues))throw new Error("A caption track is required.");return Object.assign({},track,{style:createCaptionStyle(Object.assign({},track.style||{},patch||{}))});}
+function updateCaptionStyle(track,patch){if(!track||!Array.isArray(track.cues))throw new Error("A caption track is required.");const p=patch||{},base=PRESETS[p.preset]?PRESETS[p.preset]:(track.style||{});return Object.assign({},track,{style:createCaptionStyle(Object.assign({},base,p))});}
 function editCaptionCue(track,index,patch){
  if(!track||!Array.isArray(track.cues)||!Number.isInteger(index)||!track.cues[index])throw new Error("The selected caption cue does not exist.");
  const old=track.cues[index],v=patch||{},text=typeof v.text==="string"?v.text.trim():old.text,start=v.startMs===undefined?old.startMs:Number(v.startMs),end=v.endMs===undefined?old.endMs:Number(v.endMs);
