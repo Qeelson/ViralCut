@@ -570,6 +570,23 @@ assert.match(rendererSource, /sourceTimestampMs/);
 assert.match(rendererSource, /selectedFrameCount/);
 console.log("PASS: clip timestamp boundaries, source-time mapping, and renderClip entry point are present");
 
+// Exercise local VP9 WebM packaging with synthetic encoded frame payloads.
+const webmScope = {};
+vm.runInNewContext(rendererSource, { globalThis: webmScope, Blob, Uint8Array, DataView, TextEncoder });
+const webmBlob = webmScope.ViralCutVideoRenderer.muxWebM([
+  { type: "key", timestamp: 0, data: new Uint8Array([0x10,0x20,0x30]) },
+  { type: "delta", timestamp: 33333, data: new Uint8Array([0x40,0x50]) }
+], { codec: "vp09.00.10.08", width: 720, height: 1280, fps: 30 });
+assert.equal(webmBlob.type, "video/webm");
+assert.ok(webmBlob.size > 100);
+const webmHeader = new Uint8Array(await webmBlob.slice(0,4).arrayBuffer());
+assert.deepEqual(Array.from(webmHeader), [0x1a,0x45,0xdf,0xa3]);
+assert.throws(() => webmScope.ViralCutVideoRenderer.muxWebM([], { codec: "vp09.00.10.08", width: 720, height: 1280 }), /at least one encoded video frame/);
+assert.throws(() => webmScope.ViralCutVideoRenderer.muxWebM([{type:"key",timestamp:0,data:new Uint8Array([1])}], {codec:"avc1.42001E",width:720,height:1280}), /requires VP8, VP9 or AV1/);
+assert.match(rendererSource, /outputFormat === "webm"/);
+assert.match(rendererSource, /audioIncluded: false/);
+console.log("PASS: VP9 WebM container packaging, file signature, invalid input handling and video-only export boundary");
+
  
 // Verify PCM audio is sliced on sample-frame boundaries for the same clip interval.
 const audioTestScope = {};
