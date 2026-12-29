@@ -665,7 +665,7 @@
         renderJobs().catch(()=>{});
       });
       if(!(result.videoPayload instanceof Blob)||result.videoPayload.size!==result.encodedBytes||result.format!=="concatenated-mp4-video-samples")throw new Error("The worker returned an incomplete compressed video payload.");
-      media.videoSamples={blob:result.videoPayload,codec:result.codec,sampleCount:result.sampleCount,sampleSizes:result.sampleSizes,sampleTimestampsMs:result.sampleTimestampsMs,sampleDurationsMs:result.sampleDurationsMs,keyframes:result.keyframes,encodedBytes:result.encodedBytes,timescale:result.timescale,durationSeconds:result.durationSeconds,format:result.format,timestampMode:result.timestampMode,extractedAt:new Date().toISOString()};
+      media.videoSamples={blob:result.videoPayload,codec:result.codec,videoConfig:result.videoConfig,sampleCount:result.sampleCount,sampleSizes:result.sampleSizes,sampleTimestampsMs:result.sampleTimestampsMs,sampleDurationsMs:result.sampleDurationsMs,keyframes:result.keyframes,encodedBytes:result.encodedBytes,timescale:result.timescale,durationSeconds:result.durationSeconds,format:result.format,timestampMode:result.timestampMode,extractedAt:new Date().toISOString()};
       await put(STORE_MEDIA,media);
       const {videoPayload,...summary}=result;
       state.videoSampleExtractions.set(id,summary);
