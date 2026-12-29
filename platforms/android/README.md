@@ -13,9 +13,9 @@ This is the first native Android host scaffold for the shared browser workspace.
 
 ## Current implementation boundary
 
-The Android service now imports and resolves a private source, demuxes compressed media, decodes audio to PCM WAV, downloads and verifies the pinned local Whisper Tiny model on first use, and runs native whisper.cpp inference through JNI. It writes a timestamped transcript into the job workspace and saves a checkpoint before pausing.
+The Android service now imports and resolves a private source, demuxes compressed media, decodes audio to PCM WAV, downloads and verifies the pinned local Whisper Tiny model on first use, runs native whisper.cpp inference through JNI, ranks transcript-based highlights, analyzes representative video frames, and samples decoded frames within selected highlights for local previews. It writes timestamped transcripts, highlight suggestions, visual crop guides and clip preview frame manifests into the job workspace.
 
-The Android native job path is not yet a complete clipping pipeline. Highlight analysis, native video decoding/reframing, rendering/export, a user-facing native job queue and recovery UI remain outstanding. The shared browser workspace does not yet provide a complete end-to-end native queue experience. This source implementation has not been built into or verified as an APK.
+The Android native job path is not yet a complete clipping pipeline. Continuous clip decoding, face/subject tracking, applying reframing during video encoding, rendering/export, a user-facing native job queue and recovery UI remain outstanding. The shared browser workspace does not yet provide a complete end-to-end native queue experience. This source implementation has not been built into or verified as an APK.
 
 The next Android integration work must implement a local native media engine, connect job checkpoints and progress to the shared job contract, and wire the workspace to this bridge. Android 15+ media-processing foreground services have OS-enforced time limits; force-stop, reboot, battery restrictions, and thermal pressure also affect execution. A foreground service improves continuity but cannot guarantee completion in every condition.
 
@@ -38,7 +38,7 @@ The Android workspace now has an Android-only import control backed by the Stora
 
 The Android module now has an NDK build that fetches the pinned whisper.cpp v1.9.6 source at build time and compiles a JNI inference library. On first transcription, the app downloads the pinned multilingual Whisper Tiny model into app-private storage, verifies its exact byte length and SHA-256, and reuses the verified cache thereafter. The processing service decodes the imported video's audio to PCM WAV, resamples and downmixes bounded chunks to mono 16 kHz, runs local Whisper inference, and writes timestamped `transcript.json` into that job's private workspace.
 
-The model download requires internet on the first run; inference and media processing run locally. This implementation is not yet verified by a Gradle/NDK build or on a physical device. Native highlight ranking, video decode/reframing, rendering, and a user-facing native job recovery screen remain separate work. Android foreground-service execution is still subject to OS limits and cannot survive force-stop guarantees.
+The model download requires internet on the first run; inference and media processing run locally. This implementation is not yet verified by a Gradle/NDK build or on a physical device. Android foreground-service execution is still subject to OS limits and cannot guarantee survival after force-stop.
 
 
 ### Native highlight ranking
@@ -49,3 +49,8 @@ After local Whisper transcription, the Android processing engine now runs `Nativ
 ### Native video frame analysis
 
 After transcript-based highlight ranking, Android now uses `MediaMetadataRetriever` to decode up to 24 representative source frames at 160×90 analysis resolution. It calculates brightness, contrast, colorfulness, scene-change scores, and five visual-saliency regions per frame. It writes `video-analysis.json` and generates a smoothed crop guide for the requested aspect ratio, then records checkpoint schema version 5 (`native-video-analysis-ready`). Android face detection is explicitly marked unsupported in this implementation; saliency is a visual heuristic, not face recognition. This is representative-frame analysis, not continuous per-frame clip decoding or rendered reframing. Clip rendering and export remain outstanding. The source has not been built or device-tested.
+
+
+### Native clip preview frame sampling
+
+After highlight ranking and visual crop-guide generation, Android now samples decoded source frames inside each selected highlight using `MediaMetadataRetriever`. Each preview is bounded to 120 JPEG frames, with a minimum 500 ms interval, and writes its timestamped frame manifest to `clip-previews.json` plus image files under the job workspace. The processing checkpoint records the preview manifest and frame counts. These are local preview assets only: they are not continuous video decoding, a playable clip, or an exported video. The source has not been built or device-tested.
