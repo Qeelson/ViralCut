@@ -117,3 +117,8 @@ The export renderer now avoids a duplicate captions declaration in renderClip, w
 ## WebM video codec fallback
 
 WebM export now prefers VP9 but also checks VP8 when the browser does not support the configured VP9 encoder. Both codecs are packaged with their matching WebM video track identifier. This broadens browser encoder compatibility without changing the exported container format. Actual codec support and playback still require browser/device testing.
+
+
+## Caption export status metadata and workspace messaging
+
+The `renderClip` result now identifies caption output as `burned-in-video-frames`, matching the renderer behavior: active caption cues are drawn onto each encoded frame. The caption editor explains that its preview is a style sample and that matching captions are included in exported clips. This clarifies the distinction between the editor's static style preview and the actual exported video. It does not imply that captions are burned into clips when no matching transcript or edited caption track is available.
