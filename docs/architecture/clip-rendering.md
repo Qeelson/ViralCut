@@ -152,3 +152,8 @@ The highlight list now renders its candidate markup with a single array join, an
 ## Original-audio export readiness
 
 The highlight list checks whether the source media has a saved Float32 PCM Blob and matching PCM metadata. The “Include original audio” option is disabled and explains “Original audio unavailable · decode audio first” until those local audio assets exist. This makes the video-only fallback visible before export rather than only after the file has been created. Audio remains optional; users can export silent clips when they do not need the original soundtrack.
+
+
+## Caption export readiness
+
+The highlight export controls check for timestamped transcript segments or saved edited caption cues. The burn-in option is disabled with the message “Captions unavailable · transcribe audio first” until one of those sources exists. This prevents the default checked option from implying that captions will appear when there is no caption data to render. Video export remains available without captions.
