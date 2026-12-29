@@ -113,9 +113,22 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     }
                 )
                 val encodedPreviewSummary = JSONObject(encodedPreviewFile.readText(Charsets.UTF_8))
+                val finalClipsFile = NativeClipAudioMuxer().muxAll(
+                    encodedPreviewFile,
+                    audio.pcmFile,
+                    result.outputDirectory,
+                    object : NativeClipAudioMuxer.Callbacks {
+                        override fun onProgress(percent: Int, stage: String) {
+                            if (cancelled.contains(jobId)) throw InterruptedException("AAC audio muxing was cancelled.")
+                            callbacks.onProgress(percent, stage)
+                        }
+                        override fun isCancelled(): Boolean = cancelled.contains(jobId) || Thread.currentThread().isInterrupted
+                    }
+                )
+                val finalClipsSummary = JSONObject(finalClipsFile.readText(Charsets.UTF_8))
                 val checkpoint = JSONObject()
-                    .put("schemaVersion", 6)
-                    .put("stage", "native-silent-mp4-previews-ready")
+                    .put("schemaVersion", 7)
+                    .put("stage", "native-aac-audio-muxed-mp4-clips-ready")
                     .put("sourceId", sourceId)
                     .put("outputDirectory", result.outputDirectory.absolutePath)
                     .put("indexFile", result.indexFile.absolutePath)
@@ -150,8 +163,14 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     .put("encodedPreviewCount", encodedPreviewSummary.optJSONArray("clips")?.length() ?: 0)
                     .put("encodedPreviewAudioIncluded", encodedPreviewSummary.optBoolean("audioIncluded"))
                     .put("encodedPreviewFinalExportReady", encodedPreviewSummary.optBoolean("finalExportReady"))
-                callbacks.onCheckpoint(checkpoint.toString(), "Silent H.264 MP4 clip previews encoded", 100)
-                callbacks.onPaused("Silent H.264 MP4 previews are ready. Original audio synchronization, caption burn-in, editing controls and final export packaging are not yet integrated.")
+                    .put("finalClipsManifest", finalClipsFile.absolutePath)
+                    .put("finalClipCount", finalClipsSummary.optJSONArray("clips")?.length() ?: 0)
+                    .put("finalClipAudioIncluded", finalClipsSummary.optBoolean("audioIncluded"))
+                    .put("finalClipVideoCodec", finalClipsSummary.optString("videoCodec"))
+                    .put("finalClipAudioCodec", finalClipsSummary.optString("audioCodec"))
+                    .put("finalExportReady", false)
+                callbacks.onCheckpoint(checkpoint.toString(), "H.264 MP4 clips with synchronized AAC audio ready", 100)
+                callbacks.onPaused("Playable MP4 clips with synchronized original audio are ready. Caption burn-in, editing controls and final export packaging are not yet integrated.")
             } catch (error: InterruptedException) {
                 callbacks.onFailed("Native media preparation was cancelled.")
             } catch (error: Exception) {
