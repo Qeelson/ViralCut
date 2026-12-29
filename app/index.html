@@ -14,6 +14,7 @@
   <script src="./video-frame-analysis.js" defer></script>
   <script src="./video-renderer.js" defer></script>
   <script src="./caption-generator.js" defer></script>
+  <script src="./platform-bridge.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -70,6 +71,8 @@
       </section>
 
       <section class="content-section" id="clips"><div class="section-heading"><div><div class="eyebrow">YOUR EXPORTS</div><h2>Clips library</h2></div><span class="subtle-label">Saved on this device</span></div><div id="clips-list" class="library-list"><div class="empty-state compact"><strong>No exported clips yet</strong><p>Finished WebM exports will be saved here.</p></div></div></section>
+
+      <section class="content-section" id="native-platform" aria-labelledby="native-platform-title"><div class="section-heading"><div><div class="eyebrow">PLATFORM CAPABILITIES</div><h2 id="native-platform-title">Background processing</h2></div><span class="subtle-label" id="native-platform-label">Checking platform…</span></div><div class="speech-model-card"><div class="speech-model-copy"><strong id="native-platform-title-text">Checking installed app capabilities</strong><p id="native-platform-message" role="status">ViralCut is checking whether a native processing host is available.</p></div></div></section>
 
       <section class="content-section" id="jobs">
         <div class="section-heading"><div><div class="eyebrow">YOUR PROJECTS</div><h2>Processing jobs</h2></div><span class="subtle-label">Saved locally</span></div>
