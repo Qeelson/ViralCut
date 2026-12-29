@@ -11,9 +11,11 @@ This is the first native Android host scaffold for the shared browser workspace.
 - Foreground service declaration and Android-version-aware foreground-service type selection.
 - Native processing engine interface, so the service can later run a real local decoder/encoder/AI implementation without depending on the WebView lifetime.
 
-## Important current limitation
+## Current implementation boundary
 
-There is **no native media engine implementation yet**. The engine provider intentionally returns unavailable, and the service records a clear blocked state rather than pretending that a WebView job continues after the screen turns off. The current browser workspace also does not call the bridge yet. Therefore this scaffold is not a working background-processing release and does not yet produce an APK verified on devices.
+The Android service now imports and resolves a private source, demuxes compressed media, decodes audio to PCM WAV, downloads and verifies the pinned local Whisper Tiny model on first use, and runs native whisper.cpp inference through JNI. It writes a timestamped transcript into the job workspace and saves a checkpoint before pausing.
+
+The Android native job path is not yet a complete clipping pipeline. Highlight analysis, native video decoding/reframing, rendering/export, a user-facing native job queue and recovery UI remain outstanding. The shared browser workspace does not yet provide a complete end-to-end native queue experience. This source implementation has not been built into or verified as an APK.
 
 The next Android integration work must implement a local native media engine, connect job checkpoints and progress to the shared job contract, and wire the workspace to this bridge. Android 15+ media-processing foreground services have OS-enforced time limits; force-stop, reboot, battery restrictions, and thermal pressure also affect execution. A foreground service improves continuity but cannot guarantee completion in every condition.
 
@@ -29,7 +31,7 @@ The SQLite job store now has a versioned migration for stage, progress, attempt 
 
 ## Native source import foundation
 
-The Android workspace now has an Android-only import control backed by the Storage Access Framework. It streams the selected video into app-private storage, hashes it, verifies the copy, and finalizes it under a content-addressed filename without loading the entire file into memory. The browser receives only source metadata and a stable source ID. This source is not yet connected to the native processing job or decoder; the native engine remains unavailable, so this is not background clip processing.
+The Android workspace now has an Android-only import control backed by the Storage Access Framework. It streams the selected video into app-private storage, hashes it, verifies the copy, and finalizes it under a content-addressed filename without loading the entire file into memory. The browser receives only source metadata and a stable source ID. The source is resolved by the native processing engine using its SHA-256 identifier. The engine currently processes audio and creates a local transcript, but does not yet render clips.
 
 
 ## Native offline Whisper transcription
