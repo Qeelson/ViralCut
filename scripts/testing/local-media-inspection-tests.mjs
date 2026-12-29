@@ -634,5 +634,8 @@ assert.equal(minimalStyle.style.fontSize,.044);
 const captionEditorUi=await readFile(new URL("../../app/app.js",import.meta.url),"utf8");
 assert.match(captionEditorUi,/buildCaptionEditor/);
 assert.match(captionEditorUi,/saveCaptionCue/);
+assert.match(captionEditorUi,/textInput\.value/);
+assert.doesNotMatch(captionEditorUi,/q\("data-caption-cue"\)/);
+assert.match(captionEditorUi,/captionPreviewStyle/);
 assert.match(captionEditorUi,/download-captions-vtt/);
 console.log("PASS: caption style presets, safe cue editing, source timeline mapping and SRT/WebVTT export wiring");
