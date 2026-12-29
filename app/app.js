@@ -602,6 +602,8 @@
         reframePlan:job.analysis?.videoFrameAnalysis?.reframePlan||null,
         audio:pcm,
         transcription:job.analysis?.transcription||null,
+        captionTrack:job.analysis?.captionEditor?.track?.sourceStartMs===candidate.sourceStartMs&&job.analysis?.captionEditor?.track?.sourceEndMs===candidate.sourceEndMs?job.analysis.captionEditor.track:null,
+        captionStyle:job.analysis?.captionEditor?.track?.style||null,
         onProgress:p=>{state.clipExports.set(key,{running:true,message:"Encoding video · "+p.percent+"%"});renderJobs().catch(()=>{});},
         onAudioProgress:p=>{state.clipExports.set(key,{running:true,message:"Encoding audio · "+p.percent+"%"});renderJobs().catch(()=>{});}
       });
@@ -609,8 +611,8 @@
       const url=URL.createObjectURL(rendered.video.blob),a=document.createElement("a");
       a.href=url;a.download="viralcut-"+id+"-clip-"+(candidateIndex+1)+".webm";
       document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-      state.clipExports.set(key,{ready:true,message:"WebM download prepared · "+bytes(rendered.video.bytes)+" · "+(rendered.video.audioIncluded?"video + Opus audio":"video only")+(rendered.captions?" · "+rendered.captions.cueCount+" caption cues prepared separately":"")});
-      toast(rendered.video.audioIncluded?"Clip export prepared with synchronized Opus audio. Captions are not burned into the video.":"Clip export prepared without audio because local decoded PCM is unavailable.");
+      state.clipExports.set(key,{ready:true,message:"WebM download prepared · "+bytes(rendered.video.bytes)+" · "+(rendered.video.audioIncluded?"video + Opus audio":"video only")+(rendered.captions?" · "+rendered.captions.cueCount+" captions burned in":"")});
+      toast((rendered.video.audioIncluded?"Clip exported with synchronized Opus audio. ":"Clip exported without audio because local decoded PCM is unavailable. ")+(rendered.captions?"Captions are burned into the video.":"No captions were available for this clip."));
     }catch(error){
       state.clipExports.set(key,{error:error.message||"Clip export failed."});
       throw error;
