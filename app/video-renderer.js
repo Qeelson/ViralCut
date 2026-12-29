@@ -211,11 +211,12 @@
           duration: Math.max(1, Math.round(durations[i] * 1000)),
           data: bytes
         }));
-        if (decoder.decodeQueueSize > 8) await new Promise(resolve => {
+        if (decoder.decodeQueueSize > 8) await new Promise((resolve, reject) => {
           const poll = () => {
-            if(options.signal?.aborted){reject(new Error("CANCELLED: Local video decoding was cancelled."));return;}
-            if(decoder.decodeQueueSize<=4||errors.length){resolve();return;}
-            setTimeout(poll,10);
+            if (options.signal?.aborted) { reject(new Error("CANCELLED: Local video decoding was cancelled.")); return; }
+            if (errors.length) { reject(new Error("Local AVC decoding failed: " + errors[0])); return; }
+            if (decoder.decodeQueueSize <= 4) { resolve(); return; }
+            setTimeout(poll, 10);
           };
           poll();
         });
@@ -318,7 +319,7 @@
     const renderOptions=Object.assign({},opts,{frames,captionTrack:captions});
     if(opts.outputFormat==="webm")renderOptions.onChunk=chunk=>{encodedChunks.push(chunk);if(typeof userChunk==="function")userChunk(chunk);};
     const result=await renderFrames(renderOptions);
-    let audio=null,audioEncoded=null,captions=null;
+    let audio=null,audioEncoded=null;
     if(opts.audio?.blob&&opts.audio?.metadata){
       audio=await slicePcmForClip(opts.audio.blob,opts.audio.metadata,opts.startMs,opts.endMs);
       if(typeof opts.onAudioReady==="function")opts.onAudioReady(audio);
