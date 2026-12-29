@@ -308,8 +308,8 @@
     const opts=options||{};
     const frames=selectFramesForClip(opts.frames,opts.startMs,opts.endMs);
     let captions=null;
-    if(opts.transcription&&root.ViralCutCaptions?.buildCaptionTrack)captions=root.ViralCutCaptions.buildCaptionTrack(opts.transcription,opts.startMs,opts.endMs,{style:opts.captionStyle||opts.captionTrack?.style});
-    else if(opts.captionTrack?.cues?.length)captions=opts.captionTrack;
+    if(opts.captionTrack?.cues?.length)captions=opts.captionTrack;
+    else if(opts.transcription&&root.ViralCutCaptions?.buildCaptionTrack)captions=root.ViralCutCaptions.buildCaptionTrack(opts.transcription,opts.startMs,opts.endMs,{style:opts.captionStyle});
     const encodedChunks=[],userChunk=opts.onChunk;
     const renderOptions=Object.assign({},opts,{frames,captionTrack:captions});
     if(opts.outputFormat==="webm")renderOptions.onChunk=chunk=>{encodedChunks.push(chunk);if(typeof userChunk==="function")userChunk(chunk);};
