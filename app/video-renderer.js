@@ -1,6 +1,6 @@
 (function (root) {
   "use strict";
-  const CODECS = ["avc1.42001E", "vp09.00.10.08", "av01.0.04M.08"];
+  const CODECS = ["avc1.42001E", "vp09.00.10.08", "av01.0.04M.08", "vp8"];
   function getCapabilities() {
     return {
       videoEncoder: typeof root.VideoEncoder === "function",
@@ -348,7 +348,7 @@
     if (width < 2 || height < 2 || width > 3840 || height > 2160) throw new Error("Output dimensions must be between 2 and 3840 by 2160 pixels.");
     if (!getCapabilities().supported) throw new Error("WebCodecs VideoEncoder and VideoFrame are required for offline local rendering in this browser.");
     const bitrate = Math.max(250000, Math.min(30000000, Number(opts.bitrate) || Math.round(width*height*fps*0.08)));
-    const allowedCodecs = opts.outputFormat === "webm" ? CODECS.filter(codec => /^vp09/.test(codec)) : CODECS;
+    const allowedCodecs = opts.outputFormat === "webm" ? CODECS.filter(codec => /^(vp09|vp8)/.test(codec)) : CODECS;
     const config = await supportedConfig(width, height, fps, bitrate, allowedCodecs);
     const { canvas, context } = makeCanvas(width, height);
     let encoderError = null, encodedCount = 0, byteCount = 0, closed = false;
