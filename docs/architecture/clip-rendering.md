@@ -127,3 +127,8 @@ The `renderClip` result now identifies caption output as `burned-in-video-frames
 ## Per-clip export quality
 
 Each suggested highlight now offers three local WebM video quality choices: Smaller file (economy), Balanced (default), and Higher quality. The selected choice maps to a bitrate target derived from the chosen output dimensions and 30 fps, then clamped to the renderer's existing 250 kbps to 30 Mbps safety range. The renderer reports the configured bitrate with its encoding summary. Higher bitrate can increase file size, processing time, memory pressure and heat; the final result remains dependent on browser codec support and source quality. These are bitrate targets, not guaranteed visual-quality levels, and have not been benchmarked on devices.
+
+
+## Export codec and bitrate reporting
+
+The exported WebM metadata now carries the actual selected video encoder codec and configured bitrate target. The workspace completion status identifies VP9 or VP8 and reports the target in kbps, alongside file size, audio inclusion and burned-in caption count. This makes codec fallback and quality selection visible rather than implying the preferred codec was always used. The bitrate is the encoder configuration target, not a measured average bitrate or a promise of visual quality.
