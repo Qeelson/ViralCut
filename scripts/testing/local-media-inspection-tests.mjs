@@ -691,3 +691,19 @@ assert.match(videoAppSource, /data-action="extract-video-samples"/);
 assert.match(videoAppSource, /videoSamples=/);
 assert.match(videoAppSource, /videoConfig:result\.videoConfig/);
 console.log("PASS: local MP4 compressed video sample extraction and workspace persistence are wired");
+
+
+// Guard WebCodecs AVC decoding and presentation-time output.
+const avcRendererSource = await readFile(new URL("../../app/video-renderer.js", import.meta.url), "utf8");
+assert.match(avcRendererSource, /async function decodeMp4VideoSamples/);
+assert.match(avcRendererSource, /VideoDecoder\.isConfigSupported/);
+assert.match(avcRendererSource, /new root\.EncodedVideoChunk/);
+assert.match(avcRendererSource, /timestamp: Math\.round\(pts\[i\] \* 1000\)/);
+assert.match(avcRendererSource, /decodeStartSample:keyIndex/);
+assert.match(avcRendererSource, /frame\.close\(\)/);
+assert.match(avcRendererSource, /webcodecs-avc-mp4-sample-decode-v1/);
+assert.match(avcRendererSource, /decodeTimestampsMs/);
+assert.match(avcRendererSource, /compositionOffsetsMs/);
+assert.match(avcRendererSource, /decodeMp4VideoSamples/);
+assert.match(videoAppSource, /decodeTimestampsMs:result\.decodeTimestampsMs/);
+console.log("PASS: local AVC decoding API, sync-frame seek, presentation timestamps and frame cleanup guardrails");
