@@ -132,3 +132,8 @@ Each suggested highlight now offers three local WebM video quality choices: Smal
 ## Export codec and bitrate reporting
 
 The exported WebM metadata now carries the actual selected video encoder codec and configured bitrate target. The workspace completion status identifies VP9 or VP8 and reports the target in kbps, alongside file size, audio inclusion and burned-in caption count. This makes codec fallback and quality selection visible rather than implying the preferred codec was always used. The bitrate is the encoder configuration target, not a measured average bitrate or a promise of visual quality.
+
+
+## Optional original audio per clip
+
+Each highlight export now includes an enabled-by-default “Include original audio” checkbox. When checked, the export uses the locally decoded PCM audio, slices it to the selected clip interval, encodes it to Opus and muxes it into WebM. When unchecked, the renderer omits the audio track. If audio is requested but local PCM is unavailable, export continues as video-only and reports that limitation. No external audio service is used.
