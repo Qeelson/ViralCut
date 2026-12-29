@@ -39,3 +39,8 @@ The Android workspace now has an Android-only import control backed by the Stora
 The Android module now has an NDK build that fetches the pinned whisper.cpp v1.9.6 source at build time and compiles a JNI inference library. On first transcription, the app downloads the pinned multilingual Whisper Tiny model into app-private storage, verifies its exact byte length and SHA-256, and reuses the verified cache thereafter. The processing service decodes the imported video's audio to PCM WAV, resamples and downmixes bounded chunks to mono 16 kHz, runs local Whisper inference, and writes timestamped `transcript.json` into that job's private workspace.
 
 The model download requires internet on the first run; inference and media processing run locally. This implementation is not yet verified by a Gradle/NDK build or on a physical device. Native highlight ranking, video decode/reframing, rendering, and a user-facing native job recovery screen remain separate work. Android foreground-service execution is still subject to OS limits and cannot survive force-stop guarantees.
+
+
+### Native highlight ranking
+
+After local Whisper transcription, the Android processing engine now runs `NativeHighlightAnalyzer` over the timestamped transcript. It writes `highlights.json` and records its path plus candidate counts in checkpoint schema version 4 (`native-highlights-ready`). The analyzer ports the browser's transcript-based heuristic categories and weighted ranking, but it is not a semantic AI model and does not inspect video frames. Native video decoding, reframing, rendering, and export remain outstanding. This source change has not been built or device-tested.
