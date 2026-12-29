@@ -40,6 +40,20 @@
     const mix = key => before[key] + (after[key]-before[key])*t;
     return { x: mix("x"), y: mix("y"), width: mix("width"), height: mix("height") };
   }
+  function drawCaptionCue(context,track,timestampMs,width,height){
+    if(!track||!Array.isArray(track.cues)||!track.cues.length)return false;
+    const cue=track.cues.find(item=>timestampMs>=item.startMs&&timestampMs<item.endMs);if(!cue)return false;
+    const style=track.style||{},fontSize=Math.max(18,Math.min(height*.12,height*(Number(style.fontSize)||.052)));
+    const text=style.uppercase?cue.text.toLocaleUpperCase():cue.text;context.save();context.font="700 "+fontSize+"px "+(style.fontFamily||"Arial, sans-serif");context.textAlign="center";context.textBaseline="middle";
+    const maxWidth=width*.88,words=text.split(/\s+/),lines=[];let line="";
+    for(const word of words){const next=line?line+" "+word:word;if(line&&context.measureText(next).width>maxWidth){lines.push(line);line=word;}else line=next;}if(line)lines.push(line);
+    const maxLines=Math.max(1,Math.min(4,Number(style.maxLines)||2)),shown=lines.slice(0,maxLines);if(lines.length>maxLines)shown[maxLines-1]=shown[maxLines-1].replace(/[.!?,;:]?$/,"")+"…";
+    const lineHeight=fontSize*1.18,padX=fontSize*.55,padY=fontSize*.28,widths=shown.map(value=>context.measureText(value).width),boxWidth=Math.min(maxWidth+padX*2,Math.max(...widths)+padX*2),boxHeight=shown.length*lineHeight+padY*2;
+    const position=style.position||"bottom",centerY=position==="top"?height*.14+boxHeight/2:position==="center"?height/2:height*.86-boxHeight/2,top=Math.max(0,Math.min(height-boxHeight,centerY-boxHeight/2)),opacity=Math.max(0,Math.min(1,Number(style.backgroundOpacity)||0));
+    if(opacity>0){context.globalAlpha=opacity;context.fillStyle=style.backgroundColor||"#111827";context.fillRect((width-boxWidth)/2,top,boxWidth,boxHeight);context.globalAlpha=1;}
+    context.lineJoin="round";context.lineWidth=Math.max(0,fontSize*(Number(style.outlineWidth)||0));context.strokeStyle=style.outlineColor||"#000000";context.fillStyle=style.textColor||"#ffffff";
+    shown.forEach((value,index)=>{const y=top+padY+lineHeight*(index+.5);if(context.lineWidth>0)context.strokeText(value,width/2,y,maxWidth);context.fillText(value,width/2,y,maxWidth);});context.restore();return true;
+  }
   function bytesJoin(parts) {
     const length=parts.reduce((sum,part)=>sum+part.length,0),out=new Uint8Array(length);let offset=0;
     for(const part of parts){out.set(part,offset);offset+=part.length;}return out;
@@ -293,8 +307,11 @@
   async function renderClip(options) {
     const opts=options||{};
     const frames=selectFramesForClip(opts.frames,opts.startMs,opts.endMs);
+    let captions=null;
+    if(opts.transcription&&root.ViralCutCaptions?.buildCaptionTrack)captions=root.ViralCutCaptions.buildCaptionTrack(opts.transcription,opts.startMs,opts.endMs,{style:opts.captionStyle||opts.captionTrack?.style});
+    else if(opts.captionTrack?.cues?.length)captions=opts.captionTrack;
     const encodedChunks=[],userChunk=opts.onChunk;
-    const renderOptions=Object.assign({},opts,{frames});
+    const renderOptions=Object.assign({},opts,{frames,captionTrack:captions});
     if(opts.outputFormat==="webm")renderOptions.onChunk=chunk=>{encodedChunks.push(chunk);if(typeof userChunk==="function")userChunk(chunk);};
     const result=await renderFrames(renderOptions);
     let audio=null,audioEncoded=null,captions=null;
@@ -308,10 +325,7 @@
         });
       }
     }
-    if(opts.transcription&&root.ViralCutCaptions?.buildCaptionTrack){
-      captions=root.ViralCutCaptions.buildCaptionTrack(opts.transcription,opts.startMs,opts.endMs,opts.captionOptions);
-      if(typeof opts.onCaptionsReady==="function")opts.onCaptionsReady(captions);
-    }
+    if(captions&&typeof opts.onCaptionsReady==="function")opts.onCaptionsReady(captions);
     const videoBlob=opts.outputFormat==="webm"?muxWebM(encodedChunks,result,audioEncoded):null;
     return Object.assign({},result,{
       clip:{startMs:opts.startMs,endMs:opts.endMs,durationMs:opts.endMs-opts.startMs,selectedFrameCount:frames.length},
@@ -371,6 +385,7 @@
         const ch = Math.max(1, Math.min(sh-sy, crop.height*sh));
         context.fillStyle = "#000"; context.fillRect(0,0,width,height);
         context.drawImage(source, sx, sy, cw, ch, 0, 0, width, height);
+        drawCaptionCue(context,opts.captionTrack,timestampMs,width,height);
         const videoFrame = new root.VideoFrame(canvas, { timestamp, duration: Math.round(1000000/fps) });
         encoder.encode(videoFrame, { keyFrame: index === 0 || index % Math.max(1, fps*2) === 0 });
         videoFrame.close();
@@ -397,5 +412,5 @@
       if (typeof canvas.close === "function") canvas.close();
     }
   }
-  root.ViralCutVideoRenderer = Object.freeze({ getCapabilities, interpolateCrop, selectFramesForClip, decodeMp4VideoSamples, encodePcmToOpus, slicePcmForClip, muxWebM, renderClip, renderFrames });
+  root.ViralCutVideoRenderer = Object.freeze({ getCapabilities, interpolateCrop, drawCaptionCue, selectFramesForClip, decodeMp4VideoSamples, encodePcmToOpus, slicePcmForClip, muxWebM, renderClip, renderFrames });
 })(globalThis);
