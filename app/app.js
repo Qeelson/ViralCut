@@ -993,7 +993,7 @@
     if (!label || !title || !message) return;
     label.textContent = capabilities.nativeHost ? "Android app detected" : "Browser mode";
     title.textContent = capabilities.nativeHost
-      ? (capabilities.nativeMediaEngine ? "Native processing engine available" : "Android host connected")
+      ? (capabilities.nativeMediaEngine ? "Native media preparation available" : "Android host connected")
       : "Browser-local workspace";
     message.textContent = capabilities.message || (capabilities.screenOffProcessing
       ? "Screen-off processing is supported by this installed app."
@@ -1078,7 +1078,7 @@
           androidImportButton.textContent = "Copying video to Android…";
           try {
             const source = await window.ViralCutPlatform.pickVideo();
-            toast("Copied " + source.name + " (" + bytes(source.bytes) + ") into private Android storage. Native job processing is not available yet.");
+            toast("Copied " + source.name + " (" + bytes(source.bytes) + ") into private Android storage. The native demux stage is available; full AI clipping is still in development.");
           } catch (error) {
             toast(error.message || "Android video import failed.");
           } finally {
