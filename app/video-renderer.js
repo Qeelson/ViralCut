@@ -104,15 +104,21 @@
     const opts = options || {};
     const frames = selectFramesForClip(opts.frames, opts.startMs, opts.endMs);
     const result = await renderFrames(Object.assign({}, opts, { frames }));
-    let audio = null;
+    let audio = null, captions = null;
     if (opts.audio?.blob && opts.audio?.metadata) {
       audio = await slicePcmForClip(opts.audio.blob, opts.audio.metadata, opts.startMs, opts.endMs);
       if (typeof opts.onAudioReady === "function") opts.onAudioReady(audio);
     }
+    if (opts.transcription && root.ViralCutCaptions?.buildCaptionTrack) {
+      captions = root.ViralCutCaptions.buildCaptionTrack(opts.transcription, opts.startMs, opts.endMs, opts.captionOptions);
+      if (typeof opts.onCaptionsReady === "function") opts.onCaptionsReady(captions);
+    }
     return Object.assign({}, result, {
       clip: { startMs: opts.startMs, endMs: opts.endMs, durationMs: opts.endMs - opts.startMs,
         selectedFrameCount: frames.length },
-      audio: audio ? { metadata: audio.metadata, output: "synchronized-pcm-segment" } : null
+      audio: audio ? { metadata: audio.metadata, output: "synchronized-pcm-segment" } : null,
+      captions: captions ? { schemaVersion: captions.schemaVersion, cueCount: captions.cueCount,
+        timelineOrigin: captions.timelineOrigin, output: "synchronized-caption-track", track: captions } : null
     });
   }
   async function renderFrames(options) {
