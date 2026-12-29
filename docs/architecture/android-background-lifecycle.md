@@ -99,3 +99,10 @@ The durable checkpoint now records the WAV path, sample rate, channel count, fra
 The Android WebView bridge exposes job-scoped PCM metadata and bounded byte-range reads. It accepts a validated job ID only, locates the unique `audio-pcm.wav` inside that job's private workspace, validates the RIFF/WAVE PCM16 header and file length, and returns at most 256 KiB per read as Base64. It does not expose arbitrary file paths.
 
 `ViralCutPlatform.readNativePcmChunks(jobId)` converts the PCM16 stream into bounded Float32 chunks with source-relative timestamps. `ViralCutPlatform.transcribeNativePcmChunks(jobId, callback)` defines the adapter contract for passing each chunk to an initialized local Whisper worker and merges timestamped segments while trimming overlap boundaries. The callback must return the worker's chunk result. The Android app still does not package or initialize the Whisper WebAssembly runtime, and the main workspace does not yet call this adapter. This is a bridge foundation, not a claim that Android transcription is currently running end to end.
+
+
+## Android local Whisper stage
+
+The Android NDK target now builds a JNI bridge against pinned whisper.cpp v1.9.6. The native runner downloads the pinned 77,691,713-byte multilingual Whisper Tiny model into app-private storage on first use, validates SHA-256 before atomic promotion, and uses only the verified local model for inference. It reads the native PCM WAV in 30-second chunks with overlap, downmixes and resamples to mono 16 kHz, merges timestamped segments, and writes `transcript.json` in the processing job directory. The processing service stores the transcript path in its checkpoint and pauses at `native-transcript-ready`.
+
+The first model download requires internet access. No audio is uploaded for inference. The JNI/NDK build and physical-device inference have not yet been run, so this is implemented source code, not a verified APK capability. The Android stage still stops before highlight analysis and video rendering.
