@@ -17,7 +17,7 @@ internal class NativeSourceStore(private val context: Context) {
         val localPath: String
     )
 
-    fun import(uri: Uri): ImportedSource {
+    fun copyFromUri(uri: Uri): ImportedSource {
         val resolver = context.contentResolver
         var displayName = "video"
         var declaredSize: Long? = null
