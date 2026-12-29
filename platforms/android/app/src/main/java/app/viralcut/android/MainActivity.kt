@@ -86,7 +86,7 @@ class MainActivity : Activity() {
                 action = ViralCutProcessingService.ACTION_CANCEL
                 putExtra(ViralCutProcessingService.EXTRA_JOB_ID, jobId)
             }
-            ContextCompat.startForegroundService(this@MainActivity, intent)
+            startService(intent)
             return JSONObject().put("accepted", true).put("jobId", jobId).toString()
         }
 
