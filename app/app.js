@@ -1046,6 +1046,7 @@
       $("close-dialog").addEventListener("click", () => $("project-dialog").close());
       $("cancel-project").addEventListener("click", () => $("project-dialog").close());
       $("library-list").addEventListener("click", handleAction);
+      $("clips-list").addEventListener("click", handleAction);
       $("speech-model-actions").addEventListener("click", handleAction);
       $("job-list").addEventListener("click", handleAction);
       $("job-list").addEventListener("change", event => saveCaptionStyle(event).catch(error => toast(error.message)));
