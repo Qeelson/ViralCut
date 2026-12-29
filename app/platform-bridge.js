@@ -146,9 +146,61 @@
         index, count: chunkCount, startFrame, endFrame, frameCount,
         startMs: Math.round(startFrame * 1000 / sampleRate),
         durationMs: Math.round(frameCount * 1000 / sampleRate),
-        sampleRate, channels, samples
+        sampleRate, channels, samples,
+        pcmBlob: new Blob([samples.buffer], { type: "application/octet-stream" }),
+        sourceStartMs: Math.round(startFrame * 1000 / sampleRate)
       };
     }
+  }
+
+  async function transcribeNativePcmChunks(jobId, transcribeChunk, options = {}) {
+    if (typeof transcribeChunk !== "function") throw new TypeError("A local Whisper chunk-transcription callback is required.");
+    const overlapMs = Math.max(0, Math.min(10, Number(options.overlapSeconds) || 3)) * 1000;
+    const segments = [];
+    let language = options.language === "auto" ? "auto" : (options.language || "en");
+    let durationMs = 0;
+    let chunkCount = 0;
+
+    for await (const chunk of readNativePcmChunks(jobId, options)) {
+      const result = await transcribeChunk({
+        pcmBlob: chunk.pcmBlob,
+        sampleRate: chunk.sampleRate,
+        channels: chunk.channels,
+        frames: chunk.frameCount,
+        sourceStartMs: chunk.sourceStartMs,
+        language,
+        threadCount: options.threadCount
+      });
+      if (!result || !Array.isArray(result.segments)) {
+        throw new Error("The local Whisper worker returned an invalid chunk transcript.");
+      }
+      if (result.language && language === "auto") language = result.language;
+      durationMs = Math.max(durationMs, chunk.startMs + chunk.durationMs);
+      chunkCount++;
+      for (const segment of result.segments) {
+        const midpoint = (Number(segment.startMs) + Number(segment.endMs)) / 2;
+        if (!Number.isFinite(midpoint)) continue;
+        if (chunk.index > 0 && midpoint < overlapMs / 2) continue;
+        if (chunk.index < chunk.count - 1 && midpoint >= chunk.durationMs - overlapMs / 2) continue;
+        segments.push({
+          ...segment,
+          index: segments.length,
+          sourceStartMs: chunk.startMs + Number(segment.startMs),
+          sourceEndMs: chunk.startMs + Number(segment.endMs)
+        });
+      }
+    }
+    segments.sort((left, right) => left.sourceStartMs - right.sourceStartMs);
+    segments.forEach((segment, index) => { segment.index = index; });
+    const text = segments.map(segment => segment.text).join(" ").replace(/\\s+/g, " ").trim();
+    if (!text) throw new Error("Local Whisper completed but did not detect speech in this native audio.");
+    return {
+      schemaVersion: 1, timebase: "milliseconds", timelineOrigin: "source-video",
+      engine: "whisper.cpp", modelId: "whisper-tiny", language,
+      sampleRate: 16000, channels: 1, durationMs, durationSeconds: durationMs / 1000,
+      chunkCount, segmentCount: segments.length, segments, text,
+      source: "android-native-pcm"
+    };
   }
 
   function cancelJob(jobId) {
@@ -166,6 +218,7 @@
     nativePcmAudioInfo,
     readNativePcmAudioChunk,
     readNativePcmChunks,
+    transcribeNativePcmChunks,
     cancelJob
   });
 })();
