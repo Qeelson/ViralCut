@@ -780,3 +780,18 @@ const captionBurnApp = await readFile(new URL("../../app/app.js", import.meta.ur
 assert.match(captionBurnApp, /captionTrack:job\.analysis\?\.captionEditor/);
 assert.match(captionBurnApp, /captions burned in/);
 console.log("PASS: edited caption track and visual style are applied during clip frame rendering");
+
+
+// Guard cancellation through the highlight export UI and codec queue waits.
+const cancelAppSource = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(cancelAppSource, /clipExportControllers: new Map\(\)/);
+assert.match(cancelAppSource, /new AbortController\(\)/);
+assert.match(cancelAppSource, /signal:controller\.signal/);
+assert.match(cancelAppSource, /data-action="cancel-highlight-export"/);
+assert.match(cancelAppSource, /state\.clipExportControllers\.get\(id\+":"\+Number\(button\.dataset\.index\)\)\?\.abort\(\)/);
+assert.match(cancelAppSource, /Export cancelled\./);
+const cancelRendererSource = await readFile(new URL("../../app/video-renderer.js", import.meta.url), "utf8");
+assert.match(cancelRendererSource, /opts\.signal\?\.aborted\).*Local video rendering was cancelled/);
+assert.match(cancelRendererSource, /options\.signal\?\.aborted\).*Local video decoding was cancelled/);
+assert.match(cancelRendererSource, /options\.signal\?\.aborted\).*Local audio encoding was cancelled/);
+console.log("PASS: local highlight export cancellation reaches decode, video encode and audio encode queue waits");
