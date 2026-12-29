@@ -1068,6 +1068,7 @@
       $("job-list").addEventListener("click", handleAction);
       $("job-list").addEventListener("change", event => saveCaptionStyle(event).catch(error => toast(error.message)));
       await migrateLegacyJobs();
+      await renderNativePlatformStatus();
       await render();
     } catch (error) {
       document.querySelector(".welcome").insertAdjacentHTML("beforeend", '<p class="storage-error">Local workspace could not start: ' + safeText(error.message) + '</p>');
