@@ -36,6 +36,34 @@
     }
   }
 
+  function pickVideo() {
+    if (!window.ViralCutNative || typeof window.ViralCutNative.pickVideo !== "function") {
+      return Promise.reject(new Error("Native Android video import is available only in the installed Android app."));
+    }
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        window.removeEventListener("viralcut-native-source-selected", onSelected);
+        reject(new Error("Android video import timed out."));
+      }, 15 * 60 * 1000);
+      function onSelected(event) {
+        clearTimeout(timeout);
+        window.removeEventListener("viralcut-native-source-selected", onSelected);
+        const result = event.detail || {};
+        if (result.ok) resolve(result);
+        else reject(new Error(result.error || "Android could not import this video."));
+      }
+      window.addEventListener("viralcut-native-source-selected", onSelected, { once: true });
+      try {
+        const accepted = window.ViralCutNative.pickVideo();
+        if (accepted !== true) throw new Error("Android did not open the video picker.");
+      } catch (error) {
+        clearTimeout(timeout);
+        window.removeEventListener("viralcut-native-source-selected", onSelected);
+        reject(error);
+      }
+    });
+  }
+
   function enqueueJob(job) {
     const capabilities = readCapabilities();
     if (!capabilities.nativeHost) throw new Error("Native Android processing is available only in the installed Android app.");
@@ -55,6 +83,7 @@
 
   window.ViralCutPlatform = Object.freeze({
     getCapabilities: readCapabilities,
+    pickVideo,
     enqueueJob,
     cancelJob
   });
