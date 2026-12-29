@@ -31,3 +31,12 @@ The video and audio are now prepared against the same clip interval, but this st
 - `renderClip` accepts `transcription`, attaches the generated track to its result, and optionally reports it through `onCaptionsReady`.
 
 This creates synchronized caption data, not burned-in text. Caption appearance, user editing, and final rendering into the video are separate later work.
+
+
+## Caption styling and editing
+
+The caption module provides four style presets: classic, bold, minimal and karaoke-style highlighting. Style configuration validates font family, colours, opacity, outline, vertical position, line count and normalized font size. Karaoke is a visual preset only; the current transcript has segment-level timing, not word-level timing.
+
+The workspace can create an editor for the top-ranked highlight, preview a style sample, edit each cue's text and clip-relative start/end milliseconds, and persist the edits in the local job. Edited source timestamps are recalculated from the clip's source start. Subtitle files can be exported as WebVTT or SRT.
+
+The preview is a style sample, not a live video preview. Subtitle files and style settings are not yet composited into the rendered video. Burned-in caption rendering remains future work.
