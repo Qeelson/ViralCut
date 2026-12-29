@@ -53,3 +53,10 @@ The renderer now exposes `ViralCutVideoRenderer.muxWebM(chunks, metadata)` and t
 - MP4 muxing is not implemented. If VP9 encoding is unavailable, WebM export fails with a capability error instead of silently selecting H.264 or producing a mislabeled file.
 
 The workspace does not yet connect its source-file demux/decode pipeline to this export API or expose a finished per-highlight download action. Full import-to-export integration is a separate workflow task. Tests are guardrails in source; no browser/device export test has been run.
+
+
+## MP4 source-video indexing foundation
+
+The local media worker now inspects the MP4 video track's sample description, sample sizes, chunk offsets, sample-to-chunk mapping and decode-time table. It reports the video codec identifier, sample count, encoded byte total, media timescale and duration, with bounds checks for truncated tables, excessive sample counts and unsafe 64-bit offsets. The index is attached to the existing media-inspection result as `tracks.videoIndex`.
+
+This is indexing metadata only. It does not yet extract compressed video samples, parse codec configuration records, decode frames with `VideoDecoder`, or connect source frames to `renderClip`. Composition offsets and sync-sample metadata are not yet applied. The end-to-end download action therefore remains unavailable.
