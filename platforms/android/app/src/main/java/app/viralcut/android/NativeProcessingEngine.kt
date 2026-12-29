@@ -49,17 +49,30 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     }
                     override fun isCancelled(): Boolean = cancelled.contains(jobId) || Thread.currentThread().isInterrupted
                 })
+                val audio = NativeAudioDecoder().decode(source, result.outputDirectory, object : NativeAudioDecoder.Callbacks {
+                    override fun onProgress(percent: Int, stage: String) {
+                        if (cancelled.contains(jobId)) throw InterruptedException("Audio decoding was cancelled.")
+                        callbacks.onProgress(percent, stage)
+                    }
+                    override fun isCancelled(): Boolean = cancelled.contains(jobId) || Thread.currentThread().isInterrupted
+                })
                 val checkpoint = JSONObject()
-                    .put("schemaVersion", 1)
-                    .put("stage", "native-demux-complete")
+                    .put("schemaVersion", 2)
+                    .put("stage", "native-audio-pcm-ready")
                     .put("sourceId", sourceId)
                     .put("outputDirectory", result.outputDirectory.absolutePath)
                     .put("indexFile", result.indexFile.absolutePath)
                     .put("packetCount", result.packetCount)
                     .put("packetBytes", result.byteCount)
                     .put("trackCount", result.tracks.size)
-                callbacks.onCheckpoint(checkpoint.toString(), "Compressed media extracted", 100)
-                callbacks.onPaused("Compressed media is ready. Native decoding, local AI analysis and clip rendering are not yet integrated.")
+                    .put("audioPcmFile", audio.pcmFile.absolutePath)
+                    .put("audioSampleRate", audio.sampleRate)
+                    .put("audioChannels", audio.channelCount)
+                    .put("audioFrames", audio.frames)
+                    .put("audioDurationUs", audio.durationUs)
+                    .put("audioPcmBytes", audio.pcmBytes)
+                callbacks.onCheckpoint(checkpoint.toString(), "Decoded audio to PCM WAV", 100)
+                callbacks.onPaused("Compressed media and decoded PCM audio are ready. Native Whisper inference, highlight analysis, video decoding and clip rendering are not yet integrated.")
             } catch (error: InterruptedException) {
                 callbacks.onFailed("Native media preparation was cancelled.")
             } catch (error: Exception) {
