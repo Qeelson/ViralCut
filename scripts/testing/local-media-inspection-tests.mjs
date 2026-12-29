@@ -495,3 +495,22 @@ assert.ok(visualSchema.properties.faceDetectionStatus);
 assert.ok(visualSchema.properties.frames.items.properties.faces);
 assert.ok(visualSchema.properties.frames.items.properties.salientRegions);
 console.log("PASS: local face-detection capability handling, normalized face boxes, visual saliency regions, and job persistence guardrails are present");
+
+
+// Temporal face and visual-region tracking guardrails.
+const trackingAnalyzer = await readFile(new URL("../../app/video-frame-analysis.js", import.meta.url), "utf8");
+assert.match(trackingAnalyzer, /function trackBoxes/);
+assert.match(trackingAnalyzer, /function trackSubjects/);
+assert.match(trackingAnalyzer, /boxIoU/);
+assert.match(trackingAnalyzer, /adjacent-frame-box-association-v1/);
+assert.match(trackingAnalyzer, /visual-region/);
+const trackingApp = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(trackingApp, /Review temporal tracks/);
+assert.match(trackingApp, /subjectTracks\?\.faceTracks/);
+assert.match(trackingApp, /subjectTracks\?\.visualRegionTracks/);
+const trackingContract = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
+assert.match(trackingContract, /Local subject tracking metadata is invalid/);
+const trackingSchema = JSON.parse(await readFile(new URL("../../docs/architecture/processing-job-v1.schema.json", import.meta.url), "utf8"));
+assert.ok(trackingSchema.$defs.trackObservation);
+assert.ok(trackingSchema.properties.analysis.properties.videoFrameAnalysis.oneOf[1].properties.subjectTracks);
+console.log("PASS: temporal tracking, persistence, review UI and schema guardrails are present");
