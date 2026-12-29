@@ -720,3 +720,16 @@ assert.match(exportAppSource, /a\.download="viralcut-"/);
 assert.match(exportAppSource, /for\(const item of decoded\?\.frames\|\|\[\]\)try\{item\.image\?\.close/);
 assert.match(exportAppSource, /audioIncluded:false/);
 console.log("PASS: highlight export action connects local AVC decoding, WebM rendering and download");
+
+
+// Guard local PCM-to-Opus encoding foundation.
+const opusRendererSource = await readFile(new URL("../../app/video-renderer.js", import.meta.url), "utf8");
+assert.match(opusRendererSource, /async function encodePcmToOpus/);
+assert.match(opusRendererSource, /AudioEncoder\.isConfigSupported/);
+assert.match(opusRendererSource, /codec:"opus"/);
+assert.match(opusRendererSource, /sampleRate:targetRate/);
+assert.match(opusRendererSource, /new root\.AudioData/);
+assert.match(opusRendererSource, /method:"webcodecs-opus-pcm-encode-v1"/);
+assert.match(opusRendererSource, /CANCELLED: Local audio encoding was cancelled/);
+assert.match(opusRendererSource, /Opus encoder returned no audio packets/);
+console.log("PASS: local PCM-to-Opus encoding guardrails");
