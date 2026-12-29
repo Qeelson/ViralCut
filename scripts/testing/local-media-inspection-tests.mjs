@@ -545,3 +545,27 @@ const rendererIndexSource = await readFile(new URL("../../app/index.html", impor
 assert.match(rendererIndexSource, /video-renderer\.js/);
 console.log("PASS: local frame rendering, crop application, encoder capability checks, and explicit unmuxed-output boundary are present");
 
+
+ 
+// Exercise timestamp-based clip frame selection without requiring an encoder.
+const rendererMessages = {};
+const rendererScope = {};
+vm.runInNewContext(rendererSource, { globalThis: rendererScope, setInterval, clearInterval });
+const selectedClipFrames = rendererScope.ViralCutVideoRenderer.selectFramesForClip([
+  { timestampMs: 0, image: { width: 10, height: 10 } },
+  { timestampMs: 500, image: { width: 10, height: 10 } },
+  { timestampMs: 1000, image: { width: 10, height: 10 } },
+  { timestampMs: 1500, image: { width: 10, height: 10 } },
+  { timestampMs: 2000, image: { width: 10, height: 10 } }
+], 500, 1500);
+assert.equal(selectedClipFrames.length, 2);
+assert.equal(selectedClipFrames[0].timestampMs, 0);
+assert.equal(selectedClipFrames[0].sourceTimestampMs, 500);
+assert.equal(selectedClipFrames[1].timestampMs, 500);
+assert.equal(selectedClipFrames[1].sourceTimestampMs, 1000);
+assert.throws(() => rendererScope.ViralCutVideoRenderer.selectFramesForClip([], 0, 1000), /decoded source frames/);
+assert.throws(() => rendererScope.ViralCutVideoRenderer.selectFramesForClip([{ timestampMs: 0 }], 10, 20), /No decoded video frames/);
+assert.match(rendererSource, /async function renderClip/);
+assert.match(rendererSource, /sourceTimestampMs/);
+assert.match(rendererSource, /selectedFrameCount/);
+console.log("PASS: clip timestamp boundaries, source-time mapping, and renderClip entry point are present");
