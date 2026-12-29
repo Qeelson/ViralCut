@@ -142,3 +142,8 @@ Each highlight export now includes an enabled-by-default “Include original aud
 ## Optional caption burn-in per clip
 
 Each highlight export now includes an enabled-by-default “Burn captions into video” checkbox. When selected, the export uses the saved edited caption track when it matches the clip interval, otherwise it builds captions from the job transcript. When unchecked, neither saved caption cues nor transcript-generated captions are passed to the renderer. The subtitle editing and SRT/WebVTT export features remain separate.
+
+
+## Highlight export controls rendering correction
+
+The highlight list now renders its candidate markup with a single array join, and the optional caption checkbox correctly interpolates its disabled state while an export is running. This prevents the highlight list renderer from failing on the duplicate join and keeps the caption checkbox available to the export action. Source guardrails were added; browser UI tests were not run.
