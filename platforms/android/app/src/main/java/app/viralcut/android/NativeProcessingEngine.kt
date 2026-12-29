@@ -76,5 +76,6 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
 }
 
 object NativeProcessingEngineProvider {
+    fun isAvailable(): Boolean = true
     fun create(context: Context): NativeProcessingEngine = AndroidDemuxProcessingEngine(context)
 }
