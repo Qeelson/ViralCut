@@ -58,13 +58,13 @@ internal class NativeClipFrameSampler {
             check(clipDir.mkdirs()) { "Could not create a decoded clip directory." }
             val frames = JSONArray()
             val decoded = decodeClip(source, startMs, endMs, clipDir, reframeFrames, frames, callbacks) { decodedSoFar ->
-                totalDecoded = totalDecoded.coerceAtLeast(decodedSoFar)
                 callbacks.onProgress(
                     ((clipIndex * 100L + decodedSoFar * 100L / max(1L, (endMs - startMs) * 30L / 1000L)) /
                         max(1, candidates.length())).toInt().coerceIn(0, 99),
                     "Decoding clip ${clipIndex + 1} video frames"
                 )
             }
+            totalDecoded += decoded
             totalFrames += frames.length()
             clips.put(JSONObject()
                 .put("candidateIndex", clipIndex)
