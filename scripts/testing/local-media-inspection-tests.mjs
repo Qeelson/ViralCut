@@ -889,3 +889,11 @@ assert.match(videoExportReadinessSource,/savedVideo\?\.blob instanceof Blob && !
 assert.match(videoExportReadinessSource,/exportState\?\.running\|\|!videoReady\?' disabled':''/);
 assert.match(videoExportReadinessSource,/Extract supported video samples first/);
 console.log("PASS: highlight export explains when decodable local video samples are unavailable");
+
+// Guard automatic local preparation from source inspection through clip suggestions.
+const workflowSource=await readFile(new URL("../../app/app.js",import.meta.url),"utf8");
+assert.match(workflowSource,/async function prepareJobForExport\(id\)/);
+assert.match(workflowSource,/Download Whisper Tiny once before automatic preparation/);
+for (const step of ["inspectJobMedia","extractJobAudioSamples","validateJobAudioSamples","decodeJobAudio","transcribeJobAudio","extractJobVideoSamples","analyzeJobHighlights"]) assert.ok(workflowSource.includes("await "+step+"(id)"),"missing workflow stage "+step);
+assert.match(workflowSource,/data-action="prepare-clip-workflow"/);
+console.log("PASS: guided local preparation connects media inspection through ranked clip suggestions");
