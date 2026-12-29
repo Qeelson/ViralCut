@@ -90,7 +90,7 @@ Platform implementations may depend on shared interfaces. Shared crates must not
 
 1. Add and validate the Rust and frontend workspace scaffolding without deleting the Device Lab.
 2. Define and test the shared processing-job schema.
-3. Add platform adapters incrementally, beginning with Android and desktop build checks.
+3. Add platform adapters incrementally. The Android host and foreground-service boundary are scaffolded under platforms/android; the native media engine and bridge integration remain outstanding.
 4. Move Device Lab diagnostics into a reusable diagnostics feature only after parity is verified.
 5. Change the GitHub Pages site only when its replacement is ready and the existing deployment remains testable.
 
