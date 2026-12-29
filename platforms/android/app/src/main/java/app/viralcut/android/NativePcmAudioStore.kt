@@ -10,6 +10,42 @@ import java.io.RandomAccessFile
  * The caller supplies only a validated job id, never an arbitrary filesystem path.
  */
 internal class NativePcmAudioStore(private val filesDirectory: File) {
+    internal data class WavInfo(
+        val sampleRate: Int,
+        val channels: Int,
+        val blockAlign: Int,
+        val dataBytes: Long
+    ) {
+        val frames: Long get() = dataBytes / blockAlign
+    }
+
+    internal fun openPcm(file: File): RandomAccessFile {
+        val safe = file.canonicalFile
+        val root = File(filesDirectory, "processing-jobs").canonicalFile
+        require(safe.path.startsWith(root.path + File.separator) && safe.isFile) { "PCM file is outside the private processing workspace." }
+        val random = RandomAccessFile(safe, "r")
+        try {
+            val header = ByteArray(WAV_HEADER_BYTES)
+            random.readFully(header)
+            val data = parseHeader(header)
+            require(data.dataBytes <= random.length() - WAV_HEADER_BYTES && data.dataBytes > 0L) { "The native PCM WAV file is incomplete." }
+            require(data.dataBytes % data.blockAlign == 0L) { "The native PCM WAV has an invalid frame boundary." }
+            return random
+        } catch (error: Exception) {
+            random.close()
+            throw error
+        }
+    }
+
+    internal fun infoFromFile(file: File): WavInfo {
+        openPcm(file).use { random ->
+            val header = ByteArray(WAV_HEADER_BYTES)
+            random.seek(0L)
+            random.readFully(header)
+            return parseHeader(header)
+        }
+    }
+
     fun info(jobId: String): JSONObject {
         val wav = findAudioFile(jobId)
         RandomAccessFile(wav, "r").use { file ->
@@ -70,13 +106,6 @@ internal class NativePcmAudioStore(private val filesDirectory: File) {
         require(wav.path.startsWith(root.path + File.separator)) { "The PCM audio path is outside the job workspace." }
         return wav
     }
-
-    private data class WavInfo(
-        val sampleRate: Int,
-        val channels: Int,
-        val blockAlign: Int,
-        val dataBytes: Long
-    )
 
     private fun parseHeader(header: ByteArray): WavInfo {
         require(header.size == WAV_HEADER_BYTES) { "The WAV header is incomplete." }
