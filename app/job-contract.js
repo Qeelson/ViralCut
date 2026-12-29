@@ -67,6 +67,22 @@
         }
       }
     }
+    if (job.analysis?.videoFrameAnalysis?.reframePlan != null) {
+      const plan = job.analysis.videoFrameAnalysis.reframePlan;
+      if (plan.schemaVersion !== 1 || plan.method !== "smoothed-saliency-reframe-guide-v1" ||
+          !["9:16", "1:1", "16:9"].includes(plan.targetAspectRatio) ||
+          !Number.isFinite(plan.sourceAspectRatio) || plan.sourceAspectRatio <= 0 ||
+          !Array.isArray(plan.frames) || plan.frames.length !== job.analysis.videoFrameAnalysis.frameCount ||
+          plan.frames.some((frame, index) => !frame || !Number.isSafeInteger(frame.timestampMs) ||
+            (index > 0 && frame.timestampMs <= plan.frames[index - 1].timestampMs) ||
+            ![frame.x, frame.y, frame.width, frame.height, frame.focusX, frame.focusY].every(Number.isFinite) ||
+            frame.x < 0 || frame.y < 0 || frame.width <= 0 || frame.height <= 0 ||
+            frame.x + frame.width > 1.001 || frame.y + frame.height > 1.001 ||
+            frame.focusX < 0 || frame.focusX > 1 || frame.focusY < 0 || frame.focusY > 1 ||
+            !["face-detection", "visual-saliency", "center"].includes(frame.focusSource))) {
+        errors.push("Automatic vertical reframe guide is invalid.");
+      }
+    }
     if (job.analysis?.videoFrameAnalysis?.subjectTracks != null) {
       const tracks=job.analysis.videoFrameAnalysis.subjectTracks;
       const valid=(items,kind,prefix)=>Array.isArray(items)&&items.every(t=>t&&t.kind===kind&&typeof t.id==="string"&&new RegExp("^"+prefix+"-[0-9]+$").test(t.id)&&Number.isSafeInteger(t.firstTimestampMs)&&Number.isSafeInteger(t.lastTimestampMs)&&t.firstTimestampMs>=0&&t.lastTimestampMs>=t.firstTimestampMs&&Number.isInteger(t.observationCount)&&t.observationCount>=1&&Array.isArray(t.observations)&&t.observations.length===t.observationCount&&Number.isFinite(t.persistence)&&t.persistence>0&&t.persistence<=1&&(t.averageSignal===null||Number.isFinite(t.averageSignal))&&t.observations.every((o,i)=>o&&Number.isSafeInteger(o.timestampMs)&&o.timestampMs>=t.firstTimestampMs&&o.timestampMs<=t.lastTimestampMs&&(!i||o.timestampMs>t.observations[i-1].timestampMs)&&o.box&&[o.box.x,o.box.y,o.box.width,o.box.height].every(Number.isFinite)&&o.box.x>=0&&o.box.y>=0&&o.box.width>0&&o.box.height>0&&o.box.x+o.box.width<=1.001&&o.box.y+o.box.height<=1.001&&(o.confidence===null||Number.isFinite(o.confidence))));
