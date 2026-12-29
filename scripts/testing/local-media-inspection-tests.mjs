@@ -590,3 +590,25 @@ await assert.rejects(() => audioTestScope.ViralCutVideoRenderer.slicePcmForClip(
   new Blob([sourcePcm.buffer]), { sampleRate: 10, channels: 2, frames: 19 }, 0, 500
 ), /byte length does not match/);
 console.log("PASS: PCM audio is aligned to clip boundaries using sample-accurate frame offsets");
+
+ 
+// Verify transcript captions preserve source timing and use a clip-relative timeline.
+const captionSource = await readFile(new URL("../../app/caption-generator.js", import.meta.url), "utf8");
+const captionScope = {};
+vm.runInNewContext(captionSource, { globalThis: captionScope });
+const captionTrack = captionScope.ViralCutCaptions.buildCaptionTrack({
+  sourceStartMs: 0,
+  segments: [
+    { startMs: 0, endMs: 3000, sourceStartMs: 0, sourceEndMs: 3000, text: "This is a useful example of synchronized captions." },
+    { startMs: 4000, endMs: 5000, sourceStartMs: 4000, sourceEndMs: 5000, text: "Outside the clip range." }
+  ]
+}, 1000, 3500, { maxWords: 3, maxChars: 30 });
+assert.ok(captionTrack.cueCount >= 2);
+assert.equal(captionTrack.timelineOrigin, "clip-start");
+assert.equal(captionTrack.cues[0].sourceStartMs, 1000);
+assert.equal(captionTrack.cues[0].startMs, 0);
+assert.equal(captionTrack.cues.at(-1).endMs, 2500);
+assert.ok(captionTrack.cues.every(cue => cue.startMs >= 0 && cue.endMs <= 2500 && cue.endMs > cue.startMs));
+assert.match(rendererSource, /buildCaptionTrack/);
+assert.match(rendererSource, /onCaptionsReady/);
+console.log("PASS: caption cues retain source timestamps and align to clip-relative time");
