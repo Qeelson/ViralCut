@@ -116,3 +116,12 @@ The Android native pipeline now continues from the Whisper transcript into `Nati
 ## Native representative-frame analysis
 
 The Android job now continues after highlight ranking and uses `MediaMetadataRetriever` to decode up to 24 representative frames. At 160×90, it computes luma-grid metrics, brightness, contrast, colorfulness, scene-change scores, and visual-saliency regions. It writes `video-analysis.json`, creates a smoothed crop guide for the job's requested aspect ratio, and stores checkpoint schema version 5 (`native-video-analysis-ready`). Face detection remains unsupported and is reported as such. This stage samples representative frames only. It does not yet decode every frame in selected clips, apply the crop during encoding, or render/export clips. Build and device verification are outstanding.
+
+
+## Native job history and explicit retry
+
+The Android bridge exposes a bounded recent-job query. It returns job ID, state, stage, progress, attempt count, update time, checkpoint presence, and the last error without exposing serialized source payloads or checkpoint contents to the WebView. The workspace displays these records in a native job-history panel and refreshes when the app regains focus.
+
+Paused, interrupted, and failed jobs can be submitted again using their saved payload. This action is explicitly labelled **Retry from beginning**: the service creates a fresh queued record and reruns preparation from its first stage. Existing checkpoint metadata is retained for diagnosis only until a stage-specific resume contract is implemented. This avoids pretending that a saved checkpoint is safe to resume when temporary outputs, codec state, or stage inputs may have changed.
+
+Queued or active jobs can be cancelled from the panel. Job history is local to the installed Android app and is not synchronized with the browser's IndexedDB jobs or another device. The panel and bridge have not been built into an APK or device-tested.
