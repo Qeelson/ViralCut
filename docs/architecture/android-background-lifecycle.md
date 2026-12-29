@@ -1,0 +1,51 @@
+# Android background processing lifecycle
+
+## Current native scaffold
+
+The Android source lives in `platforms/android/`. It contains a Kotlin Activity, a WebView that loads the existing `app/` workspace from packaged assets, a JavaScript bridge, a SQLite job metadata store, a foreground-service entry point, and a narrow `NativeProcessingEngine` interface.
+
+The bridge exposes:
+- `ViralCutNative.capabilities()`
+- `ViralCutNative.enqueueJob(serializedJob)`
+- `ViralCutNative.cancelJob(jobId)`
+
+The WebView is restricted to the app-assets HTTPS origin. Cross-origin isolation headers are attached to packaged resources so the local WASM runtime can use SharedArrayBuffer when the Android WebView supports the required features.
+
+## Deliberate implementation boundary
+
+The current `NativeProcessingEngineProvider` returns no engine. The service therefore persists a job as blocked with an explicit explanation and stops. This is intentional: a foreground notification is not itself a processing engine, and keeping a WebView alive does not guarantee that JavaScript will continue after the Activity is suspended or destroyed.
+
+The browser workspace does not yet invoke the native bridge. This scaffold must not be described as working Android background processing or as a verified APK.
+
+## Required native engine integration
+
+The next implementation work must supply a local `NativeProcessingEngine` and connect it to the shared job contract:
+
+1. Validate and migrate incoming job payloads against processing-job schema v1.
+2. Copy or open the source through Android's Storage Access Framework and persist a durable content URI/permission grant. Do not depend on a transient WebView Blob URL.
+3. Demux and decode locally, with bounded buffers and cancellation checks.
+4. Run local transcription and highlight analysis using the selected on-device model/runtime, or explicitly report unsupported capability.
+5. Render and mux clips locally, writing to app-private temporary storage before atomic finalization.
+6. Persist stage checkpoints, progress, output metadata, errors, and resumability in the native job store.
+7. Send progress/state events to the UI when it is present; the service must not require a live WebView.
+8. Add recovery for process death and reboot, plus explicit retry/cancel semantics.
+
+The interface callback is intentionally small: progress, completion, and failure. The implementation must not hold the entire source video or output in memory.
+
+## Foreground-service policy
+
+- Android 8.0 (API 26) is the initial minimum. The host requests a foreground service for user-initiated long-running work.
+- Android 10+ uses the declared `dataSync` foreground-service type for the compatibility path.
+- Android 15+ uses `mediaProcessing` for media transformation, with its corresponding manifest permission.
+- Android 13+ notification permission should be requested in the user-facing flow. A denied notification permission does not mean the app may hide ongoing work.
+- Respect Android's foreground-service start restrictions. Start from a clear user action while the app is visible.
+- Android 15 imposes a time budget on media-processing foreground services. Persist checkpoints and handle timeout callbacks; do not assume unlimited runtime.
+- Force-stop, device shutdown, battery restrictions, thermal throttling, storage exhaustion, and codec limitations can interrupt or prevent completion. A foreground service is best-effort continuity, not an unconditional guarantee.
+
+## Data and privacy
+
+All source media, model data, checkpoints, and rendered outputs remain on device. The native SQLite database stores job metadata and serialized job payloads, not large video or model blobs. Large media must use file/content-URI storage. No hosted processing endpoint or paid API is part of this design.
+
+## Build and verification status
+
+Gradle Kotlin DSL scaffold targets SDK 35, min SDK 26, Android Gradle Plugin 8.7.3, and Kotlin 2.0.21. The browser app folder is packaged as WebView assets. No APK has been built, installed, or tested as part of this change. Before release, build on JDK 17, install on Android 8 through current Android, test screen-off/resume/cancel/reboot scenarios, and benchmark low-, mid-, and high-range hardware including tablets.
