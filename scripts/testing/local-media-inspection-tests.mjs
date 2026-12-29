@@ -849,3 +849,12 @@ assert.match(audioChoiceApp,/includeAudio!==false&&media\.audioSamples/);
 assert.match(audioChoiceApp,/querySelector\("\[data-export-audio\]"\)\?\.checked!==false/);
 assert.match(audioChoiceApp,/Clip exported without audio as requested/);
 console.log("PASS: per-highlight export can include or omit locally decoded original audio");
+
+
+// Guard optional caption burn-in for individual highlight exports.
+const captionChoiceApp=await readFile(new URL("../../app/app.js",import.meta.url),"utf8");
+assert.match(captionChoiceApp,/data-export-captions checked/);
+assert.match(captionChoiceApp,/includeCaptions!==false\?job\.analysis\?\.transcription/);
+assert.match(captionChoiceApp,/includeCaptions!==false&&job\.analysis\?\.captionEditor/);
+assert.match(captionChoiceApp,/querySelector\("\[data-export-captions\]"\)\?\.checked!==false/);
+console.log("PASS: per-highlight export can include or omit burned-in captions");
