@@ -1,10 +1,15 @@
 package app.viralcut.android
 
 import android.content.Context
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 /**
- * Native media engines implement this boundary. The browser/WebView engine is deliberately
- * not treated as a background engine because it can be suspended with its Activity.
+ * First native background stage: demux the imported source into durable compressed packet files.
+ * This deliberately pauses after demux. Native audio/video decoding, Whisper inference,
+ * highlight analysis and clip rendering are separate stages and are not claimed as complete.
  */
 interface NativeProcessingEngine {
     fun run(jobId: String, serializedJob: String, callbacks: Callbacks)
@@ -13,15 +18,62 @@ interface NativeProcessingEngine {
     interface Callbacks {
         fun onProgress(percent: Int, stage: String)
         fun onCheckpoint(checkpointJson: String, stage: String, percent: Int)
+        fun onPaused(message: String)
         fun onCompleted()
         fun onFailed(message: String)
     }
 }
 
-/**
- * No native codec/AI engine is bundled yet. Returning null makes the service report that
- * background execution is unavailable instead of pretending a WebView task is continuing.
- */
+private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingEngine {
+    private val appContext = context.applicationContext
+    private val executor = Executors.newSingleThreadExecutor()
+    private val cancelled = ConcurrentHashMap.newKeySet<String>()
+
+    override fun run(jobId: String, serializedJob: String, callbacks: NativeProcessingEngine.Callbacks) {
+        executor.execute {
+            try {
+                val job = JSONObject(serializedJob)
+                val sourceId = job.optString("sourceId")
+                require(sourceId.matches(Regex("^[a-fA-F0-9]{64}$"))) {
+                    "This job must include the SHA-256 sourceId returned by Android video import."
+                }
+                val source = NativeSourceStore(appContext).findBySourceId(sourceId)
+                    ?: error("The imported source is not present in this app's private storage. Import the video again.")
+                val outputRoot = File(appContext.filesDir, "processing-jobs/$jobId")
+                check(outputRoot.exists() || outputRoot.mkdirs()) { "Could not create the job workspace." }
+                val result = NativeMediaDemuxer().demux(source, outputRoot, object : NativeMediaDemuxer.Callbacks {
+                    override fun onProgress(percent: Int, stage: String) {
+                        if (cancelled.contains(jobId)) throw InterruptedException("Processing was cancelled.")
+                        callbacks.onProgress(percent, stage)
+                    }
+                    override fun isCancelled(): Boolean = cancelled.contains(jobId) || Thread.currentThread().isInterrupted
+                })
+                val checkpoint = JSONObject()
+                    .put("schemaVersion", 1)
+                    .put("stage", "native-demux-complete")
+                    .put("sourceId", sourceId)
+                    .put("outputDirectory", result.outputDirectory.absolutePath)
+                    .put("indexFile", result.indexFile.absolutePath)
+                    .put("packetCount", result.packetCount)
+                    .put("packetBytes", result.byteCount)
+                    .put("trackCount", result.tracks.size)
+                callbacks.onCheckpoint(checkpoint.toString(), "Compressed media extracted", 100)
+                callbacks.onPaused("Compressed media is ready. Native decoding, local AI analysis and clip rendering are not yet integrated.")
+            } catch (error: InterruptedException) {
+                callbacks.onFailed("Native media preparation was cancelled.")
+            } catch (error: Exception) {
+                callbacks.onFailed(error.message ?: "Native media preparation failed.")
+            } finally {
+                cancelled.remove(jobId)
+            }
+        }
+    }
+
+    override fun cancel(jobId: String) {
+        cancelled.add(jobId)
+    }
+}
+
 object NativeProcessingEngineProvider {
-    fun create(context: Context): NativeProcessingEngine? = null
+    fun create(context: Context): NativeProcessingEngine = AndroidDemuxProcessingEngine(context)
 }
