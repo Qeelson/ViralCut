@@ -873,3 +873,11 @@ assert.match(audioReadinessUiSource,/const audioReady=mediaByJob\.get\(job\.id\)
 assert.match(audioReadinessUiSource,/exportState\?\.running\|\|!audioReady\?' disabled':''/);
 assert.match(audioReadinessUiSource,/Original audio unavailable · decode audio first/);
 console.log("PASS: highlight export UI explains when original audio must be decoded first");
+ 
+// Guard that caption burn-in is only offered when a transcript or edited caption cues exist.
+const captionReadinessUiSource=await readFile(new URL("../../app/app.js",import.meta.url),"utf8");
+assert.match(captionReadinessUiSource,/const captionsReady=!!transcription\?\.segments\?\.length \|\| !!job\.analysis\?\.captionEditor\?\.track\?\.cues\?\.length/);
+assert.match(captionReadinessUiSource,/exportState\?\.running\|\|!captionsReady\?' disabled':''/);
+assert.match(captionReadinessUiSource,/Captions unavailable · transcribe audio first/);
+console.log("PASS: highlight export UI explains when caption data is unavailable");
+
