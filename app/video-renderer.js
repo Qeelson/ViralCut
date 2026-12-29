@@ -212,7 +212,11 @@
           data: bytes
         }));
         if (decoder.decodeQueueSize > 8) await new Promise(resolve => {
-          const poll = () => decoder.decodeQueueSize <= 4 || errors.length ? resolve() : setTimeout(poll, 10);
+          const poll = () => {
+            if(options.signal?.aborted){reject(new Error("CANCELLED: Local video decoding was cancelled."));return;}
+            if(decoder.decodeQueueSize<=4||errors.length){resolve();return;}
+            setTimeout(poll,10);
+          };
           poll();
         });
         if (typeof options.onProgress === "function" && (i%16===0 || i===lastNeeded)) options.onProgress({completed:i-keyIndex+1,total:lastNeeded-keyIndex+1,percent:Math.round((i-keyIndex+1)/(lastNeeded-keyIndex+1)*100)});
@@ -295,7 +299,7 @@
         for(let i=0;i<count;i++)for(let ch=0;ch<channels;ch++)interleaved[i*channels+ch]=planes[ch][i];
         const audioData=new root.AudioData({format:"f32",sampleRate:targetRate,numberOfFrames:count,numberOfChannels:channels,timestamp:Math.round(offset*1000000/targetRate),data:interleaved});
         encoder.encode(audioData);audioData.close();
-        if(encoder.encodeQueueSize>8)await new Promise(resolve=>{const poll=()=>encoder.encodeQueueSize<=4||errors.length?resolve():setTimeout(poll,10);poll();});
+        if(encoder.encodeQueueSize>8)await new Promise(resolve=>{const poll=()=>{if(options.signal?.aborted){reject(new Error("CANCELLED: Local audio encoding was cancelled."));return;}if(encoder.encodeQueueSize<=4||errors.length){resolve();return;}setTimeout(poll,10);};poll();});
         if(typeof options.onProgress==="function")options.onProgress({completed:Math.min(offset+count,targetFrames),total:targetFrames,percent:Math.round(Math.min(offset+count,targetFrames)/targetFrames*100)});
       }
       abort();await encoder.flush();abort();
@@ -392,7 +396,8 @@
         if (encoder.encodeQueueSize > 4) {
           await new Promise((resolve, reject) => {
             const timer = setInterval(() => {
-              if (encoderError) { clearInterval(timer); reject(encoderError); }
+              if (opts.signal?.aborted) { clearInterval(timer); reject(new Error("CANCELLED: Local video rendering was cancelled.")); }
+              else if (encoderError) { clearInterval(timer); reject(encoderError); }
               else if (encoder.encodeQueueSize <= 2) { clearInterval(timer); resolve(); }
             }, 10);
           });
