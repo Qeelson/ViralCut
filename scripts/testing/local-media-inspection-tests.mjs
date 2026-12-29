@@ -795,3 +795,12 @@ assert.match(cancelRendererSource, /opts\.signal\?\.aborted\).*Local video rende
 assert.match(cancelRendererSource, /options\.signal\?\.aborted\).*Local video decoding was cancelled/);
 assert.match(cancelRendererSource, /options\.signal\?\.aborted\).*Local audio encoding was cancelled/);
 console.log("PASS: local highlight export cancellation reaches decode, video encode and audio encode queue waits");
+
+
+// Guard export renderer syntax and decoder cancellation queue rejection handling.
+const exportReliabilitySource = await readFile(new URL("../../app/video-renderer.js", import.meta.url), "utf8");
+assert.doesNotMatch(exportReliabilitySource, /let audio=null,audioEncoded=null,captions=null/);
+assert.match(exportReliabilitySource, /new Promise\(\(resolve, reject\) => \{/);
+assert.match(exportReliabilitySource, /if \(options\.signal\?\.aborted\) \{ reject\(new Error\("CANCELLED: Local video decoding was cancelled\.")\)/);
+assert.match(exportReliabilitySource, /if \(errors\.length\) \{ reject\(new Error\("Local AVC decoding failed:/);
+console.log("PASS: clip renderer declaration and decoder cancellation error-path guardrails");
