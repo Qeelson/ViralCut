@@ -44,3 +44,8 @@ The model download requires internet on the first run; inference and media proce
 ### Native highlight ranking
 
 After local Whisper transcription, the Android processing engine now runs `NativeHighlightAnalyzer` over the timestamped transcript. It writes `highlights.json` and records its path plus candidate counts in checkpoint schema version 4 (`native-highlights-ready`). The analyzer ports the browser's transcript-based heuristic categories and weighted ranking, but it is not a semantic AI model and does not inspect video frames. Native video decoding, reframing, rendering, and export remain outstanding. This source change has not been built or device-tested.
+
+
+### Native video frame analysis
+
+After transcript-based highlight ranking, Android now uses `MediaMetadataRetriever` to decode up to 24 representative source frames at 160×90 analysis resolution. It calculates brightness, contrast, colorfulness, scene-change scores, and five visual-saliency regions per frame. It writes `video-analysis.json` and generates a smoothed crop guide for the requested aspect ratio, then records checkpoint schema version 5 (`native-video-analysis-ready`). Android face detection is explicitly marked unsupported in this implementation; saliency is a visual heuristic, not face recognition. This is representative-frame analysis, not continuous per-frame clip decoding or rendered reframing. Clip rendering and export remain outstanding. The source has not been built or device-tested.
