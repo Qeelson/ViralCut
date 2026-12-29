@@ -81,3 +81,10 @@ This is an API foundation, not yet a connected workspace export action. It curre
 The workspace now displays an `Export this clip (WebM)` action under each ranked transcript highlight. The action loads the locally saved video sample payload and its AVC configuration/timing metadata, decodes the selected source interval through `decodeMp4VideoSamples`, passes presentation-ordered frames and the saved automatic crop plan to `renderClip`, muxes the encoded video-only chunks into WebM, and triggers a local browser download. Decoded VideoFrames are closed after rendering, including when export fails.
 
 This is an initial connected export path for supported AVC MP4/MOV sources and browsers with compatible WebCodecs decoding and VP9 encoding. It requires the user to extract video samples first. The output is silent video only: extracted audio is not muxed, captions are not burned in, and MP4 output is not supported. The browser may suspend or terminate long exports, and no persistent background export queue is connected yet. Treat the feature as implementation in progress until tested against real files and devices.
+
+
+## Local Opus audio encoding foundation
+
+The video renderer now exposes `encodePcmToOpus(pcmBlob, pcmMetadata, options)`. It validates interleaved Float32 PCM, supports mono and stereo, linearly resamples to 48 kHz, and encodes 20 ms packets with WebCodecs `AudioEncoder` using Opus. The result contains timestamped encoded audio chunks and encoding metadata. It supports progress callbacks and AbortSignal cancellation.
+
+This is not yet muxed into the exported WebM. The WebM muxer currently writes a video track only, and the workspace export action has not yet connected the extracted PCM to this encoder. The next integration step must add a valid Opus audio track and interleave its timestamped blocks with video blocks in the WebM container. Browser support for WebCodecs Opus encoding varies.
