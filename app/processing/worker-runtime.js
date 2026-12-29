@@ -180,6 +180,45 @@
   }
 
 
+  function parseMp4AvcConfig(bytes, stsd) {
+    try {
+      const view = fullBoxView(bytes, stsd);
+      if (view.byteLength < 8 || view.getUint32(4, false) < 1) return { available: false, reason: "Video sample description has no entries." };
+      const entries = mp4Boxes(bytes, stsd.dataStart + 8, stsd.end);
+      const entry = entries[0];
+      if (!entry || (entry.type !== "avc1" && entry.type !== "avc3")) return { available: false, reason: "Only AVC/H.264 avc1 and avc3 sample entries are currently supported." };
+      if (entry.end - entry.start < 86) return { available: false, reason: "AVC visual sample entry is truncated." };
+      const sampleView = new DataView(bytes.buffer, bytes.byteOffset + entry.dataStart, entry.end - entry.dataStart);
+      const width = sampleView.getUint16(24, false), height = sampleView.getUint16(26, false);
+      const children = mp4Boxes(bytes, entry.dataStart + 78, entry.end);
+      const avcC = children.find(box => box.type === "avcC");
+      if (!avcC || avcC.end - avcC.dataStart < 7) return { available: false, reason: "AVC decoder configuration (avcC) is missing or truncated." };
+      const config = bytes.slice(avcC.dataStart, avcC.end);
+      if (config[0] !== 1) return { available: false, reason: "Unsupported AVCDecoderConfigurationRecord version." };
+      const spsCount = config[5] & 0x1f;
+      let p = 6;
+      for (let i = 0; i < spsCount; i++) {
+        if (p + 2 > config.length) return { available: false, reason: "AVC sequence-parameter-set length is truncated." };
+        const n = (config[p] << 8) | config[p + 1]; p += 2;
+        if (!n || p + n > config.length) return { available: false, reason: "AVC sequence-parameter-set payload is truncated." };
+        p += n;
+      }
+      if (p >= config.length) return { available: false, reason: "AVC picture-parameter-set count is missing." };
+      const ppsCount = config[p++];
+      for (let i = 0; i < ppsCount; i++) {
+        if (p + 2 > config.length) return { available: false, reason: "AVC picture-parameter-set length is truncated." };
+        const n = (config[p] << 8) | config[p + 1]; p += 2;
+        if (!n || p + n > config.length) return { available: false, reason: "AVC picture-parameter-set payload is truncated." };
+        p += n;
+      }
+      if (!spsCount || !ppsCount || !width || !height) return { available: false, reason: "AVC configuration is missing parameter sets or valid dimensions." };
+      const hex = value => value.toString(16).padStart(2, "0").toUpperCase();
+      return { available: true, codec: entry.type + "." + hex(config[1]) + hex(config[2]) + hex(config[3]), description: config, width, height, spsCount, ppsCount, nalLengthSize: (config[4] & 3) + 1, format: "avcC" };
+    } catch (error) {
+      return { available: false, reason: error.message || "AVC decoder configuration could not be parsed." };
+    }
+  }
+
   function inspectMp4VideoIndex(moov, includeRanges = false) {
     const tracks = mp4Boxes(moov, 0, moov.length).filter(box => box.type === "trak");
     for (const trak of tracks) {
@@ -196,6 +235,7 @@
       const sd=fullBoxView(moov,stsd),sz=fullBoxView(moov,stsz),sc=fullBoxView(moov,stsc),co=fullBoxView(moov,stco),ts=fullBoxView(moov,stts);
       const entryCount=sd.getUint32(4,false), entryStart=stsd.dataStart+8;
       const codec=entryCount?ascii(moov,entryStart+4,4):"unknown";
+      const videoConfig=parseMp4AvcConfig(moov,stsd);
       const defaultSize=sz.getUint32(4,false),sampleCount=sz.getUint32(8,false);
       if(!sampleCount||sampleCount>1000000)return {available:false,reason:"Video sample count is empty or exceeds the one-million-sample safety limit."};
       const sizes=new Uint32Array(sampleCount);
@@ -246,7 +286,7 @@
       }
       if(sample!==sampleCount)return {available:false,reason:"Video chunk table does not map every sample."};
       let timescale=null;if(mdhd){const mv=fullBoxView(moov,mdhd),pos=mv.getUint8(0)===1?20:12;if(mv.byteLength>=pos+4)timescale=mv.getUint32(pos,false);}
-      return {available:!!timescale,codec,sampleCount,chunkCount,encodedBytes:totalBytes,timescale,durationSeconds:timescale?totalDuration/timescale:null,reason:timescale?null:"Video media timescale is missing.",...(sampleRanges?{sampleRanges:sampleRanges.map(item=>({...item,timestampMs:item.presentationTime/timescale*1000,decodeTimestampMs:item.decodeTime/timescale*1000,compositionOffsetMs:item.compositionOffset/timescale*1000,durationMs:item.duration/timescale*1000}))}:{})};
+      return {available:!!timescale,codec,sampleCount,chunkCount,encodedBytes:totalBytes,timescale,durationSeconds:timescale?totalDuration/timescale:null,videoConfig,...(sampleRanges?{sampleRanges:sampleRanges.map(item=>({...item,timestampMs:item.presentationTime/timescale*1000,decodeTimestampMs:item.decodeTime/timescale*1000,compositionOffsetMs:item.compositionOffset/timescale*1000,durationMs:item.duration/timescale*1000}))}:{})};
     }
     return {available:false,reason:"No MP4 video track was found in movie metadata."};
   }
@@ -351,7 +391,7 @@
       if(i%32===0||i+1===index.sampleRanges.length)send({type:"progress",requestId,percent:10+Math.round((i+1)/index.sampleRanges.length*85),stage:"Reading video samples "+(i+1)+" of "+index.sampleRanges.length});
     }
     if(extracted!==index.encodedBytes)throw new Error("Extracted video byte count does not match the MP4 sample index.");
-    return {videoPayload:new Blob(parts,{type:"application/octet-stream"}),codec:index.codec,sampleCount:index.sampleCount,sampleSizes:index.sampleRanges.map(item=>item.size),sampleTimestampsMs:index.sampleRanges.map(item=>item.timestampMs),decodeTimestampsMs:index.sampleRanges.map(item=>item.decodeTimestampMs),compositionOffsetsMs:index.sampleRanges.map(item=>item.compositionOffsetMs),sampleDurationsMs:index.sampleRanges.map(item=>item.durationMs),keyframes:index.sampleRanges.map(item=>item.keyframe),encodedBytes:extracted,timescale:index.timescale,durationSeconds:index.durationSeconds,format:"concatenated-mp4-video-samples",timestampMode:"presentation-time-with-decode-order-samples"};
+    return {videoPayload:new Blob(parts,{type:"application/octet-stream"}),codec:index.codec,videoConfig:index.videoConfig,sampleCount:index.sampleCount,sampleSizes:index.sampleRanges.map(item=>item.size),sampleTimestampsMs:index.sampleRanges.map(item=>item.timestampMs),decodeTimestampsMs:index.sampleRanges.map(item=>item.decodeTimestampMs),compositionOffsetsMs:index.sampleRanges.map(item=>item.compositionOffsetMs),sampleDurationsMs:index.sampleRanges.map(item=>item.durationMs),keyframes:index.sampleRanges.map(item=>item.keyframe),encodedBytes:extracted,timescale:index.timescale,durationSeconds:index.durationSeconds,format:"concatenated-mp4-video-samples",timestampMode:"presentation-time-with-decode-order-samples"};
   }
 
   async function extractMp4AudioPayload(blob, requestId) {
