@@ -595,18 +595,22 @@
       await renderJobs();
       const ratio=job.goals.aspectRatio;
       const dimensions=ratio==="1:1"?{width:1080,height:1080}:ratio==="16:9"?{width:1280,height:720}:{width:720,height:1280};
+      const pcm=media.audioSamples?.pcmBlob instanceof Blob&&media.audioSamples?.pcmMetadata?{blob:media.audioSamples.pcmBlob,metadata:media.audioSamples.pcmMetadata}:null;
       const rendered=await window.ViralCutVideoRenderer.renderClip({
         frames:decoded.frames,startMs:candidate.sourceStartMs,endMs:candidate.sourceEndMs,
         width:dimensions.width,height:dimensions.height,fps:30,outputFormat:"webm",
         reframePlan:job.analysis?.videoFrameAnalysis?.reframePlan||null,
-        onProgress:p=>{state.clipExports.set(key,{running:true,message:"Encoding clip · "+p.percent+"%"});renderJobs().catch(()=>{});}
+        audio:pcm,
+        transcription:job.analysis?.transcription||null,
+        onProgress:p=>{state.clipExports.set(key,{running:true,message:"Encoding video · "+p.percent+"%"});renderJobs().catch(()=>{});},
+        onAudioProgress:p=>{state.clipExports.set(key,{running:true,message:"Encoding audio · "+p.percent+"%"});renderJobs().catch(()=>{});}
       });
       if(!(rendered.video?.blob instanceof Blob)||!rendered.video.blob.size)throw new Error("The renderer did not produce a playable video file.");
       const url=URL.createObjectURL(rendered.video.blob),a=document.createElement("a");
       a.href=url;a.download="viralcut-"+id+"-clip-"+(candidateIndex+1)+".webm";
       document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-      state.clipExports.set(key,{ready:true,message:"WebM download prepared · "+bytes(rendered.video.bytes)+" · silent video"});
-      toast("Clip export prepared. This WebM contains video only, without audio or burned-in captions.");
+      state.clipExports.set(key,{ready:true,message:"WebM download prepared · "+bytes(rendered.video.bytes)+" · "+(rendered.video.audioIncluded?"video + Opus audio":"video only")+(rendered.captions?" · "+rendered.captions.cueCount+" caption cues prepared separately":"")});
+      toast(rendered.video.audioIncluded?"Clip export prepared with synchronized Opus audio. Captions are not burned into the video.":"Clip export prepared without audio because local decoded PCM is unavailable.");
     }catch(error){
       state.clipExports.set(key,{error:error.message||"Clip export failed."});
       throw error;
