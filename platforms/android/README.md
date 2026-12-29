@@ -26,3 +26,7 @@ No APK is checked into Git.
 ## Durable job state update
 
 The SQLite job store now has a versioned migration for stage, progress, attempt count, and optional checkpoint JSON. Jobs left running when the process ends are marked interrupted, and the native engine callback contract can persist checkpoints. Recoverable records are queryable in update order. This is groundwork only: automatic resume, a recovery UI, reboot scheduling, and the native processing engine are not implemented.
+
+## Native source import foundation
+
+The Android workspace now has an Android-only import control backed by the Storage Access Framework. It streams the selected video into app-private storage, hashes it, verifies the copy, and finalizes it under a content-addressed filename without loading the entire file into memory. The browser receives only source metadata and a stable source ID. This source is not yet connected to the native processing job or decoder; the native engine remains unavailable, so this is not background clip processing.
