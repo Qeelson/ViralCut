@@ -162,6 +162,7 @@ class MainActivity : Activity() {
             .put("sourcePicker", true)
             .put("nativeMediaEngine", NativeProcessingEngineProvider.isAvailable())
             .put("nativeMediaDemux", true)
+            .put("nativePcmAudioRead", true)
             .put("screenOffProcessing", false)
             .toString()
     }
