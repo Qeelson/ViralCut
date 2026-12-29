@@ -80,6 +80,77 @@
     return typeof result === "string" ? JSON.parse(result) : result;
   }
 
+  function nativePcmAudioInfo(jobId) {
+    if (!window.ViralCutNative || typeof window.ViralCutNative.nativePcmAudioInfo !== "function") {
+      throw new Error("Native PCM audio access is available only in the installed Android app.");
+    }
+    const raw = window.ViralCutNative.nativePcmAudioInfo(String(jobId));
+    const result = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!result?.ok) throw new Error(result?.error || "Could not read native PCM audio information.");
+    return result;
+  }
+
+  function readNativePcmAudioChunk(jobId, byteOffset, byteLength) {
+    if (!window.ViralCutNative || typeof window.ViralCutNative.readNativePcmAudioChunk !== "function") {
+      throw new Error("Native PCM audio access is available only in the installed Android app.");
+    }
+    const raw = window.ViralCutNative.readNativePcmAudioChunk(String(jobId), Number(byteOffset), Number(byteLength));
+    const result = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!result?.ok || typeof result.base64 !== "string") {
+      throw new Error(result?.error || "Could not read a native PCM audio chunk.");
+    }
+    const binary = atob(result.base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    if (bytes.byteLength !== result.byteLength || result.byteOffset !== byteOffset) {
+      throw new Error("The native PCM audio chunk did not match the requested byte range.");
+    }
+    return bytes;
+  }
+
+  async function* readNativePcmChunks(jobId, options = {}) {
+    const info = nativePcmAudioInfo(jobId);
+    if (info.bitsPerSample !== 16 || !Number.isSafeInteger(info.frames) || info.frames <= 0) {
+      throw new Error("The native PCM audio format is not supported for transcription.");
+    }
+    const sampleRate = info.sampleRate;
+    const channels = info.channels;
+    const blockAlign = channels * 2;
+    const chunkSeconds = Math.max(10, Math.min(60, Number(options.chunkSeconds) || 45));
+    const overlapSeconds = Math.max(0, Math.min(10, Number(options.overlapSeconds) || 3));
+    const chunkFrames = Math.max(1, Math.floor(sampleRate * chunkSeconds));
+    const overlapFrames = Math.floor(sampleRate * overlapSeconds);
+    const stepFrames = Math.max(1, chunkFrames - overlapFrames);
+    const chunkCount = Math.max(1, Math.ceil(Math.max(0, info.frames - overlapFrames) / stepFrames));
+    const maxReadBytes = Math.floor(256 * 1024 / blockAlign) * blockAlign;
+
+    for (let index = 0; index < chunkCount; index++) {
+      const startFrame = index * stepFrames;
+      const endFrame = Math.min(info.frames, startFrame + chunkFrames);
+      const frameCount = endFrame - startFrame;
+      const totalBytes = frameCount * blockAlign;
+      const pcmBytes = new Uint8Array(totalBytes);
+      let copied = 0;
+      while (copied < totalBytes) {
+        const length = Math.min(maxReadBytes, totalBytes - copied);
+        const part = readNativePcmAudioChunk(jobId, startFrame * blockAlign + copied, length);
+        pcmBytes.set(part, copied);
+        copied += part.byteLength;
+      }
+      const samples = new Float32Array(frameCount * channels);
+      const view = new DataView(pcmBytes.buffer, pcmBytes.byteOffset, pcmBytes.byteLength);
+      for (let sample = 0; sample < samples.length; sample++) {
+        samples[sample] = view.getInt16(sample * 2, true) / 32768;
+      }
+      yield {
+        index, count: chunkCount, startFrame, endFrame, frameCount,
+        startMs: Math.round(startFrame * 1000 / sampleRate),
+        durationMs: Math.round(frameCount * 1000 / sampleRate),
+        sampleRate, channels, samples
+      };
+    }
+  }
+
   function cancelJob(jobId) {
     if (!window.ViralCutNative || typeof window.ViralCutNative.cancelJob !== "function") {
       throw new Error("Android native job controls are unavailable in this browser.");
@@ -92,6 +163,9 @@
     getCapabilities: readCapabilities,
     pickVideo,
     enqueueJob,
+    nativePcmAudioInfo,
+    readNativePcmAudioChunk,
+    readNativePcmChunks,
     cancelJob
   });
 })();
