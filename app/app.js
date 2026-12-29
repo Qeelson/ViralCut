@@ -1069,6 +1069,24 @@
       $("job-list").addEventListener("change", event => saveCaptionStyle(event).catch(error => toast(error.message)));
       await migrateLegacyJobs();
       await renderNativePlatformStatus();
+      const nativeCapabilities = window.ViralCutPlatform?.getCapabilities?.();
+      const androidImportButton = $("android-import-button");
+      if (androidImportButton && nativeCapabilities?.nativeHost && nativeCapabilities?.sourcePicker) {
+        androidImportButton.hidden = false;
+        androidImportButton.addEventListener("click", async () => {
+          androidImportButton.disabled = true;
+          androidImportButton.textContent = "Copying video to Android…";
+          try {
+            const source = await window.ViralCutPlatform.pickVideo();
+            toast("Copied " + source.name + " (" + bytes(source.bytes) + ") into private Android storage. Native job processing is not available yet.");
+          } catch (error) {
+            toast(error.message || "Android video import failed.");
+          } finally {
+            androidImportButton.disabled = false;
+            androidImportButton.textContent = "Import to Android storage";
+          }
+        });
+      }
       await render();
     } catch (error) {
       document.querySelector(".welcome").insertAdjacentHTML("beforeend", '<p class="storage-error">Local workspace could not start: ' + safeText(error.message) + '</p>');
