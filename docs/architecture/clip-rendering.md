@@ -88,3 +88,10 @@ This is an initial connected export path for supported AVC MP4/MOV sources and b
 The video renderer now exposes `encodePcmToOpus(pcmBlob, pcmMetadata, options)`. It validates interleaved Float32 PCM, supports mono and stereo, linearly resamples to 48 kHz, and encodes 20 ms packets with WebCodecs `AudioEncoder` using Opus. The result contains timestamped encoded audio chunks and encoding metadata. It supports progress callbacks and AbortSignal cancellation.
 
 This is not yet muxed into the exported WebM. The WebM muxer currently writes a video track only, and the workspace export action has not yet connected the extracted PCM to this encoder. The next integration step must add a valid Opus audio track and interleave its timestamped blocks with video blocks in the WebM container. Browser support for WebCodecs Opus encoding varies.
+
+
+## Synchronized Opus audio in WebM exports
+
+The selected-highlight export path now passes saved local PCM audio into `renderClip`. The renderer slices PCM to the exact clip source interval, encodes it as 48 kHz mono or stereo Opus with WebCodecs, then muxes the timestamped Opus packets alongside VP9 video packets in a WebM file. The WebM includes an Opus audio track, OpusHead codec private data, channel count, 48 kHz sampling metadata, codec delay and seek preroll. Audio and video blocks share the same cluster timeline. The workspace reports whether the exported file includes Opus audio.
+
+If local PCM has not been decoded and saved, export remains video-only and says so. Captions are still returned as a separate synchronized caption track; they are not burned into the video or muxed as subtitles. WebCodecs Opus support varies by browser. This implementation has not been runtime-tested against real MP4 files or media players, so container playback and A/V synchronization remain unverified.
