@@ -107,3 +107,8 @@ This remains a source-level implementation. Rendering, font availability, subtit
 ## Highlight export cancellation
 
 The workspace now provides a Cancel export action while a highlight is being exported. An AbortController is passed through local AVC decoding, VP9 video encoding and Opus audio encoding. The decoder and encoders check cancellation while processing and while waiting for codec queues to drain. The workspace releases decoded VideoFrames in the export cleanup path and reports when an export was cancelled. Cancellation is cooperative: a browser codec operation already executing may take time to return control, and this does not create a persistent background job.
+
+
+## Clip export reliability corrections
+
+The export renderer now avoids a duplicate captions declaration in renderClip, which previously caused a JavaScript parse error and prevented the renderer module from loading. The AVC decoder's decode-queue wait now uses both resolve and reject callbacks, rejects immediately on cancellation, and propagates decoder errors instead of referencing an undefined reject function. Source guardrails cover both regressions. These are source-level corrections only; browser playback and device export remain unverified.
