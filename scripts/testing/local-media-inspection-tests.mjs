@@ -584,8 +584,39 @@ assert.deepEqual(Array.from(webmHeader), [0x1a,0x45,0xdf,0xa3]);
 assert.throws(() => webmScope.ViralCutVideoRenderer.muxWebM([], { codec: "vp09.00.10.08", width: 720, height: 1280 }), /at least one encoded video frame/);
 assert.throws(() => webmScope.ViralCutVideoRenderer.muxWebM([{type:"key",timestamp:0,data:new Uint8Array([1])}], {codec:"avc1.42001E",width:720,height:1280}), /requires VP8, VP9 or AV1/);
 assert.match(rendererSource, /outputFormat === "webm"/);
-assert.match(rendererSource, /audioIncluded: false/);
+assert.match(rendererSource, /audioIncluded:!!audioEncoded/);
 console.log("PASS: VP9 WebM container packaging, file signature, invalid input handling and video-only export boundary");
+
+const opusPackets = {
+  codec: "opus", sampleRate: 48000, channels: 2,
+  chunks: [
+    { type: "key", timestamp: 0, duration: 20000, data: new Uint8Array([0xf8,0xff,0xfe]) },
+    { type: "key", timestamp: 20000, duration: 20000, data: new Uint8Array([0xf8,0xff,0xfd]) }
+  ]
+};
+const avWebm = await webmScope.ViralCutVideoRenderer.muxWebM([
+  { type: "key", timestamp: 0, data: new Uint8Array([0x10,0x20]) },
+  { type: "delta", timestamp: 33333, data: new Uint8Array([0x30,0x40]) }
+], { codec: "vp09.00.10.08", width: 720, height: 1280, fps: 30 }, opusPackets);
+const avBytes = new Uint8Array(await avWebm.arrayBuffer());
+const avText = new TextDecoder().decode(avBytes);
+assert.equal(avWebm.type, "video/webm");
+assert.ok(avText.includes("A_OPUS"));
+assert.ok(avText.includes("OpusHead"));
+assert.ok(avText.includes("V_VP9"));
+assert.ok(avBytes.length > webmBlob.size);
+assert.throws(() => webmScope.ViralCutVideoRenderer.muxWebM(
+  [{type:"key",timestamp:0,data:new Uint8Array([1])}],
+  {codec:"vp09.00.10.08",width:720,height:1280},
+  {codec:"opus",sampleRate:44100,channels:2,chunks:[{timestamp:0,data:new Uint8Array([1])}]}
+), /48 kHz/);
+assert.match(rendererSource, /encodePcmToOpus\(audio\.blob,audio\.metadata/);
+assert.match(rendererSource, /muxWebM\(encodedChunks,result,audioEncoded\)/);
+assert.match(rendererSource, /audioIncluded:!!audioEncoded/);
+assert.match(exportAppSource, /audio:pcm/);
+assert.match(exportAppSource, /onAudioProgress/);
+console.log("PASS: WebM Opus track metadata, interleaved audio packets, and PCM-to-WebM export connection");
+
 
  
 // Verify PCM audio is sliced on sample-frame boundaries for the same clip interval.
@@ -718,7 +749,7 @@ assert.match(exportAppSource, /outputFormat:"webm"/);
 assert.match(exportAppSource, /data-action="export-highlight"/);
 assert.match(exportAppSource, /a\.download="viralcut-"/);
 assert.match(exportAppSource, /for\(const item of decoded\?\.frames\|\|\[\]\)try\{item\.image\?\.close/);
-assert.match(exportAppSource, /audioIncluded:false/);
+assert.match(exportAppSource, /audio:pcm/);
 console.log("PASS: highlight export action connects local AVC decoding, WebM rendering and download");
 
 
