@@ -612,3 +612,25 @@ assert.ok(captionTrack.cues.every(cue => cue.startMs >= 0 && cue.endMs <= 2500 &
 assert.match(rendererSource, /buildCaptionTrack/);
 assert.match(rendererSource, /onCaptionsReady/);
 console.log("PASS: caption cues retain source timestamps and align to clip-relative time");
+
+
+// Caption styles, immutable cue edits, source-time mapping and subtitle exports.
+const captionStyleScope={};vm.runInNewContext(captionSource,{globalThis:captionStyleScope});
+const captionApi=captionStyleScope.ViralCutCaptions;
+const styledTrack=captionApi.buildCaptionTrack({segments:[{sourceStartMs:1000,sourceEndMs:5000,text:"A sample caption line for editing."}]},1000,5000);
+assert.equal(styledTrack.style.preset,"classic");
+assert.equal(captionApi.createCaptionStyle({preset:"bold",fontSize:99}).fontSize,.12);
+assert.equal(captionApi.createCaptionStyle({preset:"bold",position:"unknown"}).position,"center");
+const editedTrack=captionApi.editCaptionCue(styledTrack,0,{text:"Edited caption",startMs:250,endMs:1800});
+assert.equal(editedTrack.cues[0].sourceStartMs,1250);
+assert.equal(editedTrack.cues[0].sourceEndMs,2800);
+assert.equal(styledTrack.cues[0].text,"A sample caption line for editing.");
+assert.throws(()=>captionApi.editCaptionCue(styledTrack,0,{startMs:-1}),/inside the clip/);
+assert.match(captionApi.toWebVtt(editedTrack),/^WEBVTT/);
+assert.match(captionApi.toSrt(editedTrack),/00:00:00,250 --> 00:00:01,800/);
+assert.equal(captionApi.updateCaptionStyle(styledTrack,{preset:"minimal"}).style.preset,"minimal");
+const captionEditorUi=await readFile(new URL("../../app/app.js",import.meta.url),"utf8");
+assert.match(captionEditorUi,/buildCaptionEditor/);
+assert.match(captionEditorUi,/saveCaptionCue/);
+assert.match(captionEditorUi,/download-captions-vtt/);
+console.log("PASS: caption style presets, safe cue editing, source timeline mapping and SRT/WebVTT export wiring");
