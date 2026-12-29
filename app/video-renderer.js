@@ -227,6 +227,48 @@
         alignment: "source-timeline-sample-boundary-v1" }
     };
   }
+  async function encodePcmToOpus(pcmBlob, pcmMetadata, options = {}) {
+    if (!(pcmBlob instanceof Blob)) throw new Error("Opus encoding requires a local PCM Blob.");
+    const sampleRate=Number(pcmMetadata?.sampleRate),channels=Number(pcmMetadata?.channels),frames=Number(pcmMetadata?.frames);
+    if(!Number.isInteger(sampleRate)||sampleRate<8000||sampleRate>192000||![1,2].includes(channels)||!Number.isSafeInteger(frames)||frames<1)throw new Error("PCM metadata must describe mono or stereo Float32 audio.");
+    if(pcmBlob.size!==frames*channels*4)throw new Error("PCM byte length does not match its frame metadata.");
+    if(typeof root.AudioEncoder!=="function"||typeof root.AudioData!=="function")throw new Error("This browser does not support WebCodecs AudioEncoder and AudioData.");
+    const source=new Float32Array(await pcmBlob.arrayBuffer());
+    for(let i=0;i<source.length;i++)if(!Number.isFinite(source[i]))throw new Error("PCM audio contains a non-finite sample.");
+    const targetRate=48000,targetFrames=Math.max(1,Math.round(frames*targetRate/sampleRate));
+    const planar=Array.from({length:channels},()=>new Float32Array(targetFrames));
+    for(let i=0;i<targetFrames;i++){
+      const position=i*sampleRate/targetRate,lo=Math.min(frames-1,Math.floor(position)),hi=Math.min(frames-1,lo+1),mix=position-lo;
+      for(let ch=0;ch<channels;ch++)planar[ch][i]=source[lo*channels+ch]*(1-mix)+source[hi*channels+ch]*mix;
+    }
+    const config={codec:"opus",sampleRate:targetRate,numberOfChannels:channels,bitrate:Number(options.bitrate)||96000,opus:{application:"audio"}};
+    const support=await root.AudioEncoder.isConfigSupported(config);
+    if(!support?.supported)throw new Error("This browser does not support local Opus audio encoding.");
+    const chunks=[],errors=[];let encodedBytes=0;
+    const encoder=new root.AudioEncoder({
+      output(chunk,metadata){const data=new Uint8Array(chunk.byteLength);chunk.copyTo(data);chunks.push({type:chunk.type,timestamp:chunk.timestamp,duration:chunk.duration??null,data,decoderConfig:metadata?.decoderConfig||null});encodedBytes+=data.byteLength;},
+      error(error){errors.push(error?.message||"Opus encoding failed.");}
+    });
+    const abort=()=>{if(options.signal?.aborted)throw new Error("CANCELLED: Local audio encoding was cancelled.");if(errors.length)throw new Error(errors[0]);};
+    try{
+      encoder.configure(support.config||config);
+      const frameSize=960;
+      for(let offset=0;offset<targetFrames;offset+=frameSize){
+        abort();
+        const count=Math.min(frameSize,targetFrames-offset),planes=planar.map(plane=>plane.slice(offset,offset+count));
+        const interleaved=new Float32Array(count*channels);
+        for(let i=0;i<count;i++)for(let ch=0;ch<channels;ch++)interleaved[i*channels+ch]=planes[ch][i];
+        const audioData=new root.AudioData({format:"f32",sampleRate:targetRate,numberOfFrames:count,numberOfChannels:channels,timestamp:Math.round(offset*1000000/targetRate),data:interleaved});
+        encoder.encode(audioData);audioData.close();
+        if(encoder.encodeQueueSize>8)await new Promise(resolve=>{const poll=()=>encoder.encodeQueueSize<=4||errors.length?resolve():setTimeout(poll,10);poll();});
+        if(typeof options.onProgress==="function")options.onProgress({completed:Math.min(offset+count,targetFrames),total:targetFrames,percent:Math.round(Math.min(offset+count,targetFrames)/targetFrames*100)});
+      }
+      abort();await encoder.flush();abort();
+      if(!chunks.length)throw new Error("Opus encoder returned no audio packets.");
+      return {codec:"opus",sampleRate:targetRate,channels,frameCount:targetFrames,durationMs:targetFrames/targetRate*1000,encodedBytes,chunks,codecPrivate:null,method:"webcodecs-opus-pcm-encode-v1"};
+    }finally{try{encoder.close();}catch(_){}}
+  }
+
   async function renderClip(options) {
     const opts = options || {};
     const frames = selectFramesForClip(opts.frames, opts.startMs, opts.endMs);
@@ -331,5 +373,5 @@
       if (typeof canvas.close === "function") canvas.close();
     }
   }
-  root.ViralCutVideoRenderer = Object.freeze({ getCapabilities, interpolateCrop, selectFramesForClip, decodeMp4VideoSamples, slicePcmForClip, muxWebM, renderClip, renderFrames });
+  root.ViralCutVideoRenderer = Object.freeze({ getCapabilities, interpolateCrop, selectFramesForClip, decodeMp4VideoSamples, encodePcmToOpus, slicePcmForClip, muxWebM, renderClip, renderFrames });
 })(globalThis);
