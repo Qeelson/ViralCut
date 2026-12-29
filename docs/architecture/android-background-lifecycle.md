@@ -15,7 +15,7 @@ The WebView is restricted to the app-assets HTTPS origin. Cross-origin isolation
 
 The current `NativeProcessingEngineProvider` returns no engine. The service therefore persists a job as blocked with an explicit explanation and stops. This is intentional: a foreground notification is not itself a processing engine, and keeping a WebView alive does not guarantee that JavaScript will continue after the Activity is suspended or destroyed.
 
-The browser workspace does not yet invoke the native bridge. This scaffold must not be described as working Android background processing or as a verified APK.
+The browser workspace now loads app/platform-bridge.js, reads native capabilities, and displays whether it is running in browser mode or inside the Android host. The adapter exposes getCapabilities(), enqueueJob(job), and cancelJob(jobId), but refuses to submit jobs unless nativeMediaEngine is explicitly true. Since the current native provider returns no engine, the workspace reports that background processing is unavailable and does not start a foreground service. This is bridge integration and capability reporting, not working Android background processing or a verified APK.
 
 ## Required native engine integration
 
@@ -49,3 +49,12 @@ All source media, model data, checkpoints, and rendered outputs remain on device
 ## Build and verification status
 
 Gradle Kotlin DSL scaffold targets SDK 35, min SDK 26, Android Gradle Plugin 8.7.3, and Kotlin 2.0.21. The browser app folder is packaged as WebView assets. No APK has been built, installed, or tested as part of this change. Before release, build on JDK 17, install on Android 8 through current Android, test screen-off/resume/cancel/reboot scenarios, and benchmark low-, mid-, and high-range hardware including tablets.
+
+
+## Browser workspace bridge integration
+
+The shared workspace now detects the packaged Android JavaScript bridge and reads its capability response. Browser mode is handled without throwing. In Android mode, the UI reports the host and whether a native media engine is available. The adapter provides getCapabilities(), enqueueJob(job), and cancelJob(jobId).
+
+Enqueue is deliberately gated on an explicit nativeMediaEngine: true capability. The current native provider returns no engine, so jobs remain in the browser workspace and no foreground service is started. This avoids presenting a blocked service launch as background processing. When the native engine is implemented, the same adapter can submit the shared serialized job contract and issue cancellation requests.
+
+The UI status is informational; native queue state and progress events are not yet bridged back into the browser. Source-video transfer from IndexedDB/WebView Blob storage to durable Android content URIs is also still outstanding.
