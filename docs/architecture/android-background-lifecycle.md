@@ -106,3 +106,8 @@ The Android WebView bridge exposes job-scoped PCM metadata and bounded byte-rang
 The Android NDK target now builds a JNI bridge against pinned whisper.cpp v1.9.6. The native runner downloads the pinned 77,691,713-byte multilingual Whisper Tiny model into app-private storage on first use, validates SHA-256 before atomic promotion, and uses only the verified local model for inference. It reads the native PCM WAV in 30-second chunks with overlap, downmixes and resamples to mono 16 kHz, merges timestamped segments, and writes `transcript.json` in the processing job directory. The processing service stores the transcript path in its checkpoint and pauses at `native-transcript-ready`.
 
 The first model download requires internet access. No audio is uploaded for inference. The JNI/NDK build and physical-device inference have not yet been run, so this is implemented source code, not a verified APK capability. The Android stage still stops before highlight analysis and video rendering.
+
+
+## Native highlight checkpoint
+
+The Android native pipeline now continues from the Whisper transcript into `NativeHighlightAnalyzer`, writing a local `highlights.json` file. The checkpoint advances to schema version 4 and `native-highlights-ready`, including the candidate count and selected count. This is a deterministic transcript heuristic port, not semantic model inference. Native video decoding, subject-aware reframing, clip rendering, and export are still not integrated. Build and device verification remain outstanding.
