@@ -410,7 +410,7 @@
       abortCheck();
       closed = true;
       return { schemaVersion: 1, method: "webcodecs-canvas-frame-render-v1", codec: config.codec,
-        width, height, fps, frameCount: encodedCount, encodedBytes: byteCount,
+        width, height, fps, bitrate, frameCount: encodedCount, encodedBytes: byteCount,
         output: "encoded-video-chunks", muxed: false };
     } finally {
       if (!closed) { try { await encoder.flush(); } catch (_) {} }
