@@ -23,6 +23,7 @@ internal class NativeClipFrameSampler {
     fun sample(
         source: File,
         highlightsFile: File,
+        videoAnalysisFile: File,
         outputDirectory: File,
         callbacks: Callbacks
     ): File {
@@ -30,6 +31,9 @@ internal class NativeClipFrameSampler {
         val highlights = JSONObject(highlightsFile.readText(Charsets.UTF_8))
         val candidates = highlights.optJSONArray("candidates") ?: JSONArray()
         require(candidates.length() > 0) { "No selected highlight candidates are available for preview sampling." }
+        val videoAnalysis = JSONObject(videoAnalysisFile.readText(Charsets.UTF_8))
+        val reframeFrames = videoAnalysis.optJSONObject("reframePlan")?.optJSONArray("frames") ?: JSONArray()
+        require(reframeFrames.length() > 0) { "A visual crop guide is required before clip previews can be generated." }
 
         val previewRoot = File(outputDirectory, "clip-previews")
         if (previewRoot.exists()) check(previewRoot.deleteRecursively()) { "Could not clear old clip preview frames." }
@@ -60,21 +64,32 @@ internal class NativeClipFrameSampler {
                     val timestampMs = min(endMs, startMs + frameIndex * intervalMs)
                     val bitmap = retriever.getFrameAtTime(timestampMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)
                         ?: continue
+                    var cropped: Bitmap? = null
                     try {
+                        val guide = nearestGuide(reframeFrames, timestampMs)
+                        val left = (guide.optDouble("x", 0.0) * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
+                        val top = (guide.optDouble("y", 0.0) * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
+                        val cropWidth = (guide.optDouble("width", 1.0) * bitmap.width).toInt().coerceIn(1, bitmap.width - left)
+                        val cropHeight = (guide.optDouble("height", 1.0) * bitmap.height).toInt().coerceIn(1, bitmap.height - top)
+                        cropped = Bitmap.createBitmap(bitmap, left, top, cropWidth, cropHeight)
                         val frameFile = File(clipDirectory, "frame-${frameIndex.toString().padStart(4, '0')}.jpg")
                         FileOutputStream(frameFile).use { stream ->
-                            check(bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)) {
-                                "Could not encode a clip preview frame."
+                            check(cropped.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)) {
+                                "Could not encode a crop-guided clip preview frame."
                             }
                             stream.fd.sync()
                         }
                         frames.put(JSONObject()
                             .put("timestampMs", timestampMs)
                             .put("relativePath", "clip-previews/clip-${clipIndex + 1}/${frameFile.name}")
-                            .put("bytes", frameFile.length()))
+                            .put("bytes", frameFile.length())
+                            .put("crop", JSONObject().put("x", left).put("y", top)
+                                .put("width", cropWidth).put("height", cropHeight))
+                            .put("cropGuideTimestampMs", guide.optLong("timestampMs")))
                         saved++
                         totalFrames++
                     } finally {
+                        if (cropped != null && cropped !== bitmap) cropped.recycle()
                         bitmap.recycle()
                     }
                     val progress = ((clipIndex * 100L + (frameIndex + 1L) * 100L / max(1, expectedFrames)) /
@@ -101,6 +116,7 @@ internal class NativeClipFrameSampler {
             .put("schemaVersion", 1)
             .put("method", "android-media-metadata-retriever-clip-preview-sampling-v1")
             .put("continuousVideoDecode", false)
+            .put("cropGuideAppliedToPreviewFrames", true)
             .put("videoExportReady", false)
             .put("totalFrameCount", totalFrames)
             .put("clips", clips)
@@ -108,6 +124,20 @@ internal class NativeClipFrameSampler {
         output.writeText(result.toString(), Charsets.UTF_8)
         callbacks.onProgress(100, "Clip preview frame sampling complete")
         return output
+    }
+
+    private fun nearestGuide(frames: JSONArray, timestampMs: Long): JSONObject {
+        var nearest = frames.getJSONObject(0)
+        var distance = kotlin.math.abs(nearest.optLong("timestampMs") - timestampMs)
+        for (index in 1 until frames.length()) {
+            val candidate = frames.getJSONObject(index)
+            val nextDistance = kotlin.math.abs(candidate.optLong("timestampMs") - timestampMs)
+            if (nextDistance < distance) {
+                nearest = candidate
+                distance = nextDistance
+            }
+        }
+        return nearest
     }
 
     companion object {
