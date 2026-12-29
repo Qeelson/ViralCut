@@ -88,6 +88,7 @@ Java_app_viralcut_android_NativeWhisper_transcribe(JNIEnv * env, jobject,
             if (ch == '\\' || ch == '"') { escaped.push_back('\\'); escaped.push_back(ch); }
             else if (ch == '\n') escaped += "\\n";
             else if (ch == '\r') escaped += "\\r";
+            else if (ch == '\t') escaped += "\\t";
             else if (static_cast<unsigned char>(ch) >= 0x20) escaped.push_back(ch);
         }
         const long long startMs = whisper_full_get_segment_t0(g_context.get(), i) * 10LL;
