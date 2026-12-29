@@ -882,3 +882,10 @@ assert.match(captionReadinessUiSource,/Captions unavailable · transcribe audio 
 assert.match(captionReadinessUiSource,/data-export-captions\' \+ \(captionsReady\?\' checked\'\:\'\'\) \+ \' data-id/);
 console.log("PASS: highlight export UI explains when caption data is unavailable");
 
+// Guard that per-highlight export stays disabled until decodable local video samples exist.
+const videoExportReadinessSource=await readFile(new URL("../../app/app.js",import.meta.url),"utf8");
+assert.match(videoExportReadinessSource,/const savedVideo=mediaByJob\.get\(job\.id\)\?\.videoSamples/);
+assert.match(videoExportReadinessSource,/savedVideo\?\.blob instanceof Blob && !!savedVideo\.decodeTimestampsMs\?\.length && savedVideo\.videoConfig\?\.available===true/);
+assert.match(videoExportReadinessSource,/exportState\?\.running\|\|!videoReady\?' disabled':''/);
+assert.match(videoExportReadinessSource,/Extract supported video samples first/);
+console.log("PASS: highlight export explains when decodable local video samples are unavailable");
