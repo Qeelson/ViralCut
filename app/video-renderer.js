@@ -59,7 +59,7 @@
     if(/^av01/.test(codec))return "V_AV1";
     throw new Error("WebM export requires VP8, VP9 or AV1 video encoding. This browser selected an unsupported codec.");
   }
-  function muxWebM(chunks, metadata) {
+  function muxWebM(chunks, metadata, audioTrack = null) {
     if(!Array.isArray(chunks)||!chunks.length)throw new Error("WebM export requires at least one encoded video frame.");
     const codecId=webmCodec(metadata.codec),width=Number(metadata.width),height=Number(metadata.height);
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1)throw new Error("WebM export dimensions are invalid.");
@@ -73,21 +73,42 @@
       ebmlElement("5741",ebmlText("ViralCut local WebM muxer"))
     ]));
     const video=ebmlElement("E0",bytesJoin([ebmlElement("B0",ebmlUint(width,2)),ebmlElement("BA",ebmlUint(height,2))]));
-    const track=ebmlElement("AE",bytesJoin([
+    const videoTrack=ebmlElement("AE",bytesJoin([
       ebmlElement("D7",ebmlUint(1,1)),ebmlElement("73C5",ebmlUint(1,1)),
-      ebmlElement("83",ebmlUint(1,1)),ebmlElement("86",ebmlText(codecId)),ebmlElement("23E383",ebmlUint(Math.round(1000000000/(Number(metadata.fps)||30)),4)),video
+      ebmlElement("83",ebmlUint(1,1)),ebmlElement("86",ebmlText(codecId)),
+      ebmlElement("23E383",ebmlUint(Math.round(1000000000/(Number(metadata.fps)||30)),4)),video
     ]));
-    const tracks=ebmlElement("1654AE6B",track);
-    const ordered=chunks.slice().sort((a,b)=>a.timestamp-b.timestamp);
+    const trackEntries=[videoTrack];
+    if(audioTrack){
+      if(audioTrack.codec!=="opus"||!Array.isArray(audioTrack.chunks)||!audioTrack.chunks.length)throw new Error("WebM audio track must contain encoded Opus packets.");
+      const channels=Number(audioTrack.channels);
+      if(![1,2].includes(channels)||audioTrack.sampleRate!==48000)throw new Error("WebM Opus track must be mono or stereo at 48 kHz.");
+      const head=new Uint8Array(19);head.set(ebmlText("OpusHead"),0);head[8]=1;head[9]=channels;
+      head[10]=0x38;head[11]=0x01;head[12]=0x80;head[13]=0xbb;head[14]=0;head[15]=0;head[16]=0;head[17]=0;head[18]=0;
+      const audio=ebmlElement("E1",bytesJoin([ebmlElement("B5",ebmlFloat(48000)),ebmlElement("9F",ebmlUint(channels,1))]));
+      trackEntries.push(ebmlElement("AE",bytesJoin([
+        ebmlElement("D7",ebmlUint(2,1)),ebmlElement("73C5",ebmlUint(2,1)),
+        ebmlElement("83",ebmlUint(2,1)),ebmlElement("86",ebmlText("A_OPUS")),
+        ebmlElement("63A2",head),ebmlElement("56AA",ebmlUint(6500000,4)),
+        ebmlElement("56BB",ebmlUint(80000000,4)),audio
+      ])));
+    }
+    const tracks=ebmlElement("1654AE6B",bytesJoin(trackEntries));
+    const ordered=[
+      ...chunks.map(chunk=>({chunk,track:1})),
+      ...(audioTrack?audioTrack.chunks.map(chunk=>({chunk,track:2})):[])
+    ].sort((a,b)=>a.chunk.timestamp-b.chunk.timestamp);
     const clusters=[];let clusterStart=null,blocks=[];
     function flushCluster(){if(clusterStart===null)return;const payload=[ebmlElement("E7",ebmlUint(clusterStart,4)),...blocks];clusters.push(ebmlElement("1F43B675",bytesJoin(payload)));blocks=[];}
-    for(const chunk of ordered){
-      if(!chunk||!(chunk.data instanceof Uint8Array)||!Number.isFinite(chunk.timestamp)||chunk.timestamp<0)throw new Error("An encoded WebM frame has invalid data or timestamp.");
+    for(const item of ordered){
+      const chunk=item.chunk;
+      if(!chunk||!(chunk.data instanceof Uint8Array)||!Number.isFinite(chunk.timestamp)||chunk.timestamp<0)throw new Error("An encoded WebM packet has invalid data or timestamp.");
       const timeMs=Math.round(chunk.timestamp/1000);
       if(clusterStart===null||timeMs-clusterStart>30000){flushCluster();clusterStart=timeMs;}
       const relative=timeMs-clusterStart;
       if(relative>32767)throw new Error("WebM cluster timestamp overflow.");
-      const block=bytesJoin([new Uint8Array([0x81]),ebmlUint(relative,2),new Uint8Array([chunk.type==="key"?0x80:0]),chunk.data]);
+      const trackNumber=item.track===1?0x81:0x82;
+      const block=bytesJoin([new Uint8Array([trackNumber]),ebmlUint(relative,2),new Uint8Array([item.track===1&&chunk.type==="key"?0x80:0]),chunk.data]);
       blocks.push(ebmlElement("A3",block));
     }
     flushCluster();
@@ -270,30 +291,33 @@
   }
 
   async function renderClip(options) {
-    const opts = options || {};
-    const frames = selectFramesForClip(opts.frames, opts.startMs, opts.endMs);
-    const encodedChunks = [];
-    const userChunk = opts.onChunk;
-    const renderOptions = Object.assign({}, opts, { frames });
-    if (opts.outputFormat === "webm") renderOptions.onChunk = chunk => { encodedChunks.push(chunk); if(typeof userChunk==="function")userChunk(chunk); };
-    const result = await renderFrames(renderOptions);
-    const videoBlob = opts.outputFormat === "webm" ? muxWebM(encodedChunks,result) : null;
-    let audio = null, captions = null;
-    if (opts.audio?.blob && opts.audio?.metadata) {
-      audio = await slicePcmForClip(opts.audio.blob, opts.audio.metadata, opts.startMs, opts.endMs);
-      if (typeof opts.onAudioReady === "function") opts.onAudioReady(audio);
+    const opts=options||{};
+    const frames=selectFramesForClip(opts.frames,opts.startMs,opts.endMs);
+    const encodedChunks=[],userChunk=opts.onChunk;
+    const renderOptions=Object.assign({},opts,{frames});
+    if(opts.outputFormat==="webm")renderOptions.onChunk=chunk=>{encodedChunks.push(chunk);if(typeof userChunk==="function")userChunk(chunk);};
+    const result=await renderFrames(renderOptions);
+    let audio=null,audioEncoded=null,captions=null;
+    if(opts.audio?.blob&&opts.audio?.metadata){
+      audio=await slicePcmForClip(opts.audio.blob,opts.audio.metadata,opts.startMs,opts.endMs);
+      if(typeof opts.onAudioReady==="function")opts.onAudioReady(audio);
+      if(opts.outputFormat==="webm"){
+        audioEncoded=await encodePcmToOpus(audio.blob,audio.metadata,{
+          signal:opts.signal,bitrate:opts.audio.bitrate,
+          onProgress:opts.onAudioProgress
+        });
+      }
     }
-    if (opts.transcription && root.ViralCutCaptions?.buildCaptionTrack) {
-      captions = root.ViralCutCaptions.buildCaptionTrack(opts.transcription, opts.startMs, opts.endMs, opts.captionOptions);
-      if (typeof opts.onCaptionsReady === "function") opts.onCaptionsReady(captions);
+    if(opts.transcription&&root.ViralCutCaptions?.buildCaptionTrack){
+      captions=root.ViralCutCaptions.buildCaptionTrack(opts.transcription,opts.startMs,opts.endMs,opts.captionOptions);
+      if(typeof opts.onCaptionsReady==="function")opts.onCaptionsReady(captions);
     }
-    return Object.assign({}, result, {
-      clip: { startMs: opts.startMs, endMs: opts.endMs, durationMs: opts.endMs - opts.startMs,
-        selectedFrameCount: frames.length },
-      video: videoBlob ? { format: "webm", mimeType: "video/webm", bytes: videoBlob.size, blob: videoBlob, audioIncluded: false } : null,
-      audio: audio ? { metadata: audio.metadata, output: "synchronized-pcm-segment" } : null,
-      captions: captions ? { schemaVersion: captions.schemaVersion, cueCount: captions.cueCount,
-        timelineOrigin: captions.timelineOrigin, output: "synchronized-caption-track", track: captions } : null
+    const videoBlob=opts.outputFormat==="webm"?muxWebM(encodedChunks,result,audioEncoded):null;
+    return Object.assign({},result,{
+      clip:{startMs:opts.startMs,endMs:opts.endMs,durationMs:opts.endMs-opts.startMs,selectedFrameCount:frames.length},
+      video:videoBlob?{format:"webm",mimeType:"video/webm",bytes:videoBlob.size,blob:videoBlob,audioIncluded:!!audioEncoded,audioCodec:audioEncoded?.codec||null}:null,
+      audio:audio?{metadata:audio.metadata,output:audioEncoded?"opus-audio-track-in-webm":"synchronized-pcm-segment"}:null,
+      captions:captions?{schemaVersion:captions.schemaVersion,cueCount:captions.cueCount,timelineOrigin:captions.timelineOrigin,output:"synchronized-caption-track",track:captions}:null
     });
   }
   async function renderFrames(options) {
