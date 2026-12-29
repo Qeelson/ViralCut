@@ -20,6 +20,7 @@ class ViralCutProcessingService : Service() {
         store = ProcessingJobStore(this)
         createNotificationChannel()
         engine = NativeProcessingEngineProvider.create(this)
+        store.markInterrupted()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -39,7 +40,7 @@ class ViralCutProcessingService : Service() {
             return
         }
 
-        store.upsert(jobId, payload, "queued")
+        store.enqueue(jobId, payload)
         startForegroundCompat(notification("Preparing local processing", "Saving job $jobId"))
         val processor = engine
         if (processor == null) {
@@ -51,10 +52,15 @@ class ViralCutProcessingService : Service() {
             return
         }
 
-        store.updateState(jobId, "running")
+        store.beginAttempt(jobId)
         processor.run(jobId, payload, object : NativeProcessingEngine.Callbacks {
             override fun onProgress(percent: Int, stage: String) {
+                store.updateProgress(jobId, percent, stage)
                 updateNotification(notification("Processing $percent%", stage))
+            }
+
+            override fun onCheckpoint(checkpointJson: String, stage: String, percent: Int) {
+                store.saveCheckpoint(jobId, checkpointJson, stage, percent)
             }
 
             override fun onCompleted() {
