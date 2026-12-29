@@ -953,3 +953,23 @@ const nativeLifecycleDocs=await readFile(new URL("../../docs/architecture/androi
 assert.match(nativeLifecycleDocs,/Native job history and explicit retry/);
 assert.match(nativeLifecycleDocs,/Retry from beginning/);
 console.log("PASS: Android native job history is visible and retry is explicitly a restart, not checkpoint resume");
+
+
+// Guard native Android AAC source-audio slicing and H.264/AAC MP4 mux integration.
+const nativeAudioMuxerSource=await readFile(new URL("../../platforms/android/app/src/main/java/app/viralcut/android/NativeClipAudioMuxer.kt",import.meta.url),"utf8");
+assert.match(nativeAudioMuxerSource,/private fun readWavInfo/);
+assert.match(nativeAudioMuxerSource,/private fun encodeAudioInterval/);
+assert.match(nativeAudioMuxerSource,/MediaCodec\.createEncoderByType\(AAC_MIME\)/);
+assert.match(nativeAudioMuxerSource,/private fun muxTracks/);
+assert.match(nativeAudioMuxerSource,/MediaMuxer\.OutputFormat\.MUXER_OUTPUT_MPEG_4/);
+const nativeVideoEncoderSource=await readFile(new URL("../../platforms/android/app/src/main/java/app/viralcut/android/NativeClipVideoEncoder.kt",import.meta.url),"utf8");
+assert.match(nativeVideoEncoderSource,/\.put\("startMs", clip\.optLong\("startMs"\)\)/);
+assert.match(nativeVideoEncoderSource,/\.put\("endMs", clip\.optLong\("endMs"\)\)/);
+const nativeEngineAudioSource=await readFile(new URL("../../platforms/android/app/src/main/java/app/viralcut/android/NativeProcessingEngine.kt",import.meta.url),"utf8");
+assert.match(nativeEngineAudioSource,/NativeClipAudioMuxer\(\)\.muxAll/);
+assert.match(nativeEngineAudioSource,/finalClipAudioIncluded/);
+assert.match(nativeEngineAudioSource,/H\.264 MP4 clips with synchronized AAC audio ready/);
+const nativeAudioDocs=await readFile(new URL("../../docs/architecture/android-background-lifecycle.md",import.meta.url),"utf8");
+assert.match(nativeAudioDocs,/Native Android MP4 audio synchronization/);
+assert.match(nativeAudioDocs,/AAC-LC/);
+console.log("PASS: Android native pipeline encodes source-timestamped AAC and muxes it with H.264 MP4 clips");
