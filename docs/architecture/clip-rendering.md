@@ -60,3 +60,10 @@ The workspace does not yet connect its source-file demux/decode pipeline to this
 The local media worker now inspects the MP4 video track's sample description, sample sizes, chunk offsets, sample-to-chunk mapping and decode-time table. It reports the video codec identifier, sample count, encoded byte total, media timescale and duration, with bounds checks for truncated tables, excessive sample counts and unsafe 64-bit offsets. The index is attached to the existing media-inspection result as `tracks.videoIndex`.
 
 This is indexing metadata only. It does not yet extract compressed video samples, parse codec configuration records, decode frames with `VideoDecoder`, or connect source frames to `renderClip`. Composition offsets and sync-sample metadata are not yet applied. The end-to-end download action therefore remains unavailable.
+
+
+## Compressed MP4 video sample extraction
+
+The local worker can now extract the compressed samples from the MP4 video track. It reads the sample-size, chunk-offset, sample-to-chunk, decode-time and optional sync-sample tables, checks each byte range against the source file, and stores the concatenated payload plus per-sample sizes, decode timestamps, durations and keyframe flags in the local media record. Extraction is limited to MP4/MOV layouts understood by the current parser and 256 MiB of compressed video payload. The workspace exposes an explicit **Extract video samples** action and reports progress.
+
+This does not decode frames yet. The current sample index uses decode timestamps and does not yet apply composition-time offsets, so files with B-frame reordering are not ready for accurate presentation-time clipping. The worker also does not yet parse all codec configuration records needed by WebCodecs. Unsupported codecs or layouts must be reported rather than passed to the renderer. The next stage must decode from a preceding sync sample, map frames onto the source presentation timeline, then feed selected frames to the renderer.
