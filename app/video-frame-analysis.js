@@ -110,6 +110,51 @@
     return tracks.map(t=>{const v=t.observations.map(o=>o.confidence).filter(Number.isFinite);return{id:t.id,kind:t.kind,firstTimestampMs:t.firstTimestampMs,lastTimestampMs:t.lastTimestampMs,observationCount:t.observations.length,persistence:Math.round(t.observations.length/frames.length*100)/100,averageSignal:v.length?Math.round(v.reduce((x,y)=>x+y,0)/v.length*100)/100:null,observations:t.observations};});
   }
   function trackSubjects(frames){if(!Array.isArray(frames)||!frames.length)throw new Error("Subject tracking requires analyzed frames.");return{method:"adjacent-frame-box-association-v1",faceTracks:trackBoxes(frames,"faces","face","face"),visualRegionTracks:trackBoxes(frames,"salientRegions","visual-region","visual-region")};}
+  function createReframePlan(summary, targetAspectRatio) {
+    const ratioParts = String(targetAspectRatio || "").split(":").map(Number);
+    if (ratioParts.length !== 2 || !ratioParts.every(value => Number.isFinite(value) && value > 0)) {
+      throw new Error("A supported target aspect ratio is required for reframing.");
+    }
+    const sourceWidth = summary.sourceWidth, sourceHeight = summary.sourceHeight;
+    if (!Number.isFinite(sourceWidth) || !Number.isFinite(sourceHeight) || sourceWidth <= 0 || sourceHeight <= 0) {
+      throw new Error("Source dimensions are required to calculate a crop.");
+    }
+    const targetRatio = ratioParts[0] / ratioParts[1];
+    const sourceRatio = sourceWidth / sourceHeight;
+    const cropWidth = sourceRatio > targetRatio ? targetRatio / sourceRatio : 1;
+    const cropHeight = sourceRatio > targetRatio ? 1 : sourceRatio / targetRatio;
+    const maxX = 1 - cropWidth, maxY = 1 - cropHeight;
+    const frames = [];
+    let previous = { x: maxX / 2, y: maxY / 2 };
+    for (const frame of summary.frames) {
+      const faces = Array.isArray(frame.faces) ? frame.faces : [];
+      const regions = Array.isArray(frame.salientRegions) ? frame.salientRegions : [];
+      let focusX = 0.5, focusY = 0.5, focusSource = "center";
+      if (faces.length) {
+        const weights = faces.map(face => Math.max(0.1, face.width * face.height));
+        const total = weights.reduce((sum, value) => sum + value, 0);
+        focusX = faces.reduce((sum, face, index) => sum + (face.x + face.width / 2) * weights[index], 0) / total;
+        focusY = faces.reduce((sum, face, index) => sum + (face.y + face.height / 2) * weights[index], 0) / total;
+        focusSource = "face-detection";
+      } else if (regions.length) {
+        const region = regions.slice().sort((a, b) => b.score - a.score)[0];
+        focusX = region.x + region.width / 2;
+        focusY = region.y + region.height / 2;
+        focusSource = "visual-saliency";
+      }
+      const desired = { x: Math.max(0, Math.min(maxX, focusX - cropWidth / 2)), y: Math.max(0, Math.min(maxY, focusY - cropHeight / 2)) };
+      const smoothed = { x: previous.x * 0.55 + desired.x * 0.45, y: previous.y * 0.55 + desired.y * 0.45 };
+      smoothed.x = Math.max(0, Math.min(maxX, smoothed.x));
+      smoothed.y = Math.max(0, Math.min(maxY, smoothed.y));
+      previous = smoothed;
+      frames.push({ timestampMs: frame.timestampMs, x: Math.round(smoothed.x * 10000) / 10000,
+        y: Math.round(smoothed.y * 10000) / 10000, width: Math.round(cropWidth * 10000) / 10000,
+        height: Math.round(cropHeight * 10000) / 10000, focusX: Math.round(focusX * 10000) / 10000,
+        focusY: Math.round(focusY * 10000) / 10000, focusSource });
+    }
+    return { schemaVersion: 1, method: "smoothed-saliency-reframe-guide-v1", targetAspectRatio,
+      sourceAspectRatio: Math.round(sourceRatio * 10000) / 10000, frames };
+  }
   function summarize(frames) {
     if (!Array.isArray(frames) || !frames.length) throw new Error("No video frames were analyzed.");
     const changes = frames.slice(1).map(frame => frame.sceneChangeScore);
@@ -127,5 +172,5 @@
       subjectTracks: trackSubjects(frames)
     };
   }
-  root.ViralCutVideoFrameAnalysis = Object.freeze({ analyzePixels, detectSalientRegions, detectFaces, trackSubjects, summarize });
+  root.ViralCutVideoFrameAnalysis = Object.freeze({ analyzePixels, detectSalientRegions, detectFaces, trackSubjects, createReframePlan, summarize });
 })(globalThis);
