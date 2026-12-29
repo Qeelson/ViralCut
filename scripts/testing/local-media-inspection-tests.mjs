@@ -707,3 +707,16 @@ assert.match(avcRendererSource, /compositionOffsetsMs/);
 assert.match(avcRendererSource, /decodeMp4VideoSamples/);
 assert.match(videoAppSource, /decodeTimestampsMs:result\.decodeTimestampsMs/);
 console.log("PASS: local AVC decoding API, sync-frame seek, presentation timestamps and frame cleanup guardrails");
+
+
+// Guard the selected-highlight export path from local MP4 samples to WebM download.
+const exportAppSource = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(exportAppSource, /async function exportJobHighlight/);
+assert.match(exportAppSource, /decodeMp4VideoSamples\(saved,candidate\.sourceStartMs,candidate\.sourceEndMs/);
+assert.match(exportAppSource, /renderClip\(/);
+assert.match(exportAppSource, /outputFormat:"webm"/);
+assert.match(exportAppSource, /data-action="export-highlight"/);
+assert.match(exportAppSource, /a\.download="viralcut-"/);
+assert.match(exportAppSource, /for\(const item of decoded\?\.frames\|\|\[\]\)try\{item\.image\?\.close/);
+assert.match(exportAppSource, /audioIncluded:false/);
+console.log("PASS: highlight export action connects local AVC decoding, WebM rendering and download");
