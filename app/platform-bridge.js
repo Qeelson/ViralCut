@@ -72,7 +72,7 @@
   function enqueueJob(job) {
     const capabilities = readCapabilities();
     if (!capabilities.nativeHost) throw new Error("Native Android processing is available only in the installed Android app.");
-    if (!capabilities.nativeMediaEngine) throw new Error("The Android native media engine is not installed yet. This job remains saved locally and has not been queued for background processing.");
+    if (!capabilities.nativeMediaEngine) throw new Error("The Android native media-preparation stage is unavailable in this build. This job has not been queued for background processing.");
     if (!job || typeof job.id !== "string" || !job.id) throw new Error("A valid ViralCut processing job is required.");
     const sourceId = job.sourceId || lastImportedSourceId;
     if (!sourceId) throw new Error("Import a video in this Android session before queueing its native media preparation.");
