@@ -9,7 +9,7 @@ import java.util.concurrent.Executors
 /**
  * Native Android preparation demuxes the source, decodes PCM, transcribes locally, and ranks
  * transcript-based highlights, samples source video, creates a visual crop guide, and sequentially decodes selected highlights.
- * It pauses after crop-guided frame-sequence decoding; playable video encoding, audio muxing, and export remain outstanding.
+ * It produces crop-guided H.264 MP4 clips and muxes source-timestamped AAC audio. Caption burn-in, editing controls, user-facing clip management, and final release packaging remain outstanding.
  */
 interface NativeProcessingEngine {
     fun run(jobId: String, serializedJob: String, callbacks: Callbacks)
