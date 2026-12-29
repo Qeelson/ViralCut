@@ -30,7 +30,7 @@ The next implementation work must supply a local `NativeProcessingEngine` and co
 7. Send progress/state events to the UI when it is present; the service must not require a live WebView.
 8. Add recovery for process death and reboot, plus explicit retry/cancel semantics.
 
-The interface callback is intentionally small: progress, completion, and failure. The implementation must not hold the entire source video or output in memory.
+The interface callback reports progress, checkpoints, pause, completion and failure. The implementation must not hold the entire source video or output in memory.
 
 ## Foreground-service policy
 
@@ -55,7 +55,7 @@ Gradle Kotlin DSL scaffold targets SDK 35, min SDK 26, Android Gradle Plugin 8.7
 
 The shared workspace now detects the packaged Android JavaScript bridge and reads its capability response. Browser mode is handled without throwing. In Android mode, the UI reports the host and whether a native media engine is available. The adapter provides getCapabilities(), enqueueJob(job), and cancelJob(jobId).
 
-Enqueue is deliberately gated on an explicit nativeMediaEngine: true capability. The current native provider returns no engine, so jobs remain in the browser workspace and no foreground service is started. This avoids presenting a blocked service launch as background processing. When the native engine is implemented, the same adapter can submit the shared serialized job contract and issue cancellation requests.
+Enqueue is deliberately gated on an explicit nativeMediaEngine: true capability. The native provider now reports an available demux-only engine. The adapter requires a source imported during the current WebView session, adds its SHA-256 sourceId to the job payload, and submits the job to the foreground service. The service demuxes the local source, stores its output paths and track counts in the SQLite checkpoint, then pauses the job because decoding, Whisper inference, highlight analysis and rendering are not yet integrated.
 
 The UI status is informational; native queue state and progress events are not yet bridged back into the browser. Source-video transfer from IndexedDB/WebView Blob storage to durable Android content URIs is also still outstanding.
 
@@ -75,7 +75,7 @@ The installed Android host now exposes a document-picker action through the WebV
 
 The workspace shows an Android-only import control when the native host advertises source-picker support. On completion it reports the copied file name and size. The private copy is durable across WebView reloads and does not depend on a temporary browser Blob URL or an open document-picker grant.
 
-Important boundary: this is source acquisition only. The imported native file is not yet added to the browser IndexedDB video library, linked to a processing job, or consumed by a native decoder. The native engine and job-to-sourceId contract still need implementation. The import runs on a background thread, but there is no transfer progress UI yet. No APK build or device test has been run.
+Important boundary: this is source acquisition only. The imported native file is not yet added to the browser IndexedDB video library, linked to a processing job, or consumed by a native decoder. The job-to-sourceId contract is now connected for the current WebView session. A future source-library lookup is still needed to queue imported media after a WebView reload. The import runs on a background thread, but there is no transfer progress UI yet. No APK build or device test has been run.
 
 
 ## Native Android compressed-media demux foundation
@@ -84,4 +84,4 @@ A native `NativeMediaDemuxer` now uses Android `MediaExtractor` against the app-
 
 The demux operation reports duration-based progress where the container exposes track duration, checks cancellation between samples, rejects empty/unreadable samples and declared sample buffers above 32 MiB, syncs output streams, and deletes partial output on failure. The result includes track MIME types, packet counts, byte counts, duration, packet files, and packet-index files.
 
-This is the first native media-pipeline component, not the complete Android engine. It currently is not invoked by the foreground service or workspace job flow, does not decode video/audio, does not run Whisper or highlight analysis, and does not render clips. The next integration must call it from a real engine worker, persist its output directory in a job checkpoint, then feed supported compressed tracks into native decoders. Large packet indexes are stored as JSONL specifically to avoid keeping one JSON object per sample in RAM.
+The native engine now invokes this demuxer from a worker thread after resolving the SHA-256 sourceId to an app-private file. It persists the resulting output directory, index path, packet count, byte count and track count in the durable SQLite checkpoint, then marks the job paused rather than succeeded. It still does not decode video/audio, run Whisper or highlight analysis, or render clips. The next integration must call it from a real engine worker, persist its output directory in a job checkpoint, then feed supported compressed tracks into native decoders. Large packet indexes are stored as JSONL specifically to avoid keeping one JSON object per sample in RAM.
