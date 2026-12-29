@@ -90,6 +90,26 @@
       return { status: "error", faces: [], error: error?.message || "Face detector failed." };
     }
   }
+  function boxIoU(a,b){const l=Math.max(a.x,b.x),t=Math.max(a.y,b.y),r=Math.min(a.x+a.width,b.x+b.width),bt=Math.min(a.y+a.height,b.y+b.height),i=Math.max(0,r-l)*Math.max(0,bt-t),u=a.width*a.height+b.width*b.height-i;return u>0?i/u:0;}
+  function boxCenterDistance(a,b){return Math.hypot(a.x+a.width/2-b.x-b.width/2,a.y+a.height/2-b.y-b.height/2);}
+  function trackBoxes(frames,field,prefix,kind){
+    const tracks=[];let nextId=1;
+    for(let fi=0;fi<frames.length;fi++){
+      const frame=frames[fi],detections=Array.isArray(frame[field])?frame[field]:[],active=tracks.filter(t=>t.lastFrameIndex===fi-1),pairs=[];
+      for(const track of active){const prev=track.observations[track.observations.length-1].box;
+        for(let di=0;di<detections.length;di++){const box=detections[di],iou=boxIoU(prev,box),dist=boxCenterDistance(prev,box),pa=prev.width*prev.height,na=box.width*box.height,ratio=Math.max(pa,na)/Math.max(.000001,Math.min(pa,na));
+          if(ratio>3.5||(iou<.02&&dist>.22))continue;pairs.push({track,detectionIndex:di,score:iou*.65+Math.max(0,1-dist/.32)*.35});}}
+      pairs.sort((x,y)=>y.score-x.score);const usedTracks=new Set(),used=new Set();
+      for(const pair of pairs){if(usedTracks.has(pair.track.id)||used.has(pair.detectionIndex))continue;const b=detections[pair.detectionIndex];
+        pair.track.observations.push({timestampMs:frame.timestampMs,box:{x:b.x,y:b.y,width:b.width,height:b.height},confidence:kind==="face"?(Number.isFinite(b.confidence)?b.confidence:null):b.score});
+        pair.track.lastFrameIndex=fi;usedTracks.add(pair.track.id);used.add(pair.detectionIndex);}
+      detections.forEach((b,di)=>{if(used.has(di))return;tracks.push({id:prefix+"-"+nextId++,kind,firstTimestampMs:frame.timestampMs,lastTimestampMs:frame.timestampMs,lastFrameIndex:fi,
+        observations:[{timestampMs:frame.timestampMs,box:{x:b.x,y:b.y,width:b.width,height:b.height},confidence:kind==="face"?(Number.isFinite(b.confidence)?b.confidence:null):b.score}]});});
+      tracks.filter(t=>t.lastFrameIndex===fi).forEach(t=>t.lastTimestampMs=frame.timestampMs);
+    }
+    return tracks.map(t=>{const v=t.observations.map(o=>o.confidence).filter(Number.isFinite);return{id:t.id,kind:t.kind,firstTimestampMs:t.firstTimestampMs,lastTimestampMs:t.lastTimestampMs,observationCount:t.observations.length,persistence:Math.round(t.observations.length/frames.length*100)/100,averageSignal:v.length?Math.round(v.reduce((x,y)=>x+y,0)/v.length*100)/100:null,observations:t.observations};});
+  }
+  function trackSubjects(frames){if(!Array.isArray(frames)||!frames.length)throw new Error("Subject tracking requires analyzed frames.");return{method:"adjacent-frame-box-association-v1",faceTracks:trackBoxes(frames,"faces","face","face"),visualRegionTracks:trackBoxes(frames,"salientRegions","visual-region","visual-region")};}
   function summarize(frames) {
     if (!Array.isArray(frames) || !frames.length) throw new Error("No video frames were analyzed.");
     const changes = frames.slice(1).map(frame => frame.sceneChangeScore);
@@ -103,8 +123,9 @@
       averageColorfulness: Math.round(frames.reduce((sum, f) => sum + f.colorfulness, 0) / frames.length * 100) / 100,
       strongestSceneChanges: frames.slice(1).map(frame => ({ timestampMs: frame.timestampMs, score: frame.sceneChangeScore }))
         .sort((a, b) => b.score - a.score).slice(0, 8),
-      frames
+      frames,
+      subjectTracks: trackSubjects(frames)
     };
   }
-  root.ViralCutVideoFrameAnalysis = Object.freeze({ analyzePixels, detectSalientRegions, detectFaces, summarize });
+  root.ViralCutVideoFrameAnalysis = Object.freeze({ analyzePixels, detectSalientRegions, detectFaces, trackSubjects, summarize });
 })(globalThis);
