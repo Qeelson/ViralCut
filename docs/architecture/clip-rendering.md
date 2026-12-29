@@ -95,3 +95,10 @@ This is not yet muxed into the exported WebM. The WebM muxer currently writes a 
 The selected-highlight export path now passes saved local PCM audio into `renderClip`. The renderer slices PCM to the exact clip source interval, encodes it as 48 kHz mono or stereo Opus with WebCodecs, then muxes the timestamped Opus packets alongside VP9 video packets in a WebM file. The WebM includes an Opus audio track, OpusHead codec private data, channel count, 48 kHz sampling metadata, codec delay and seek preroll. Audio and video blocks share the same cluster timeline. The workspace reports whether the exported file includes Opus audio.
 
 If local PCM has not been decoded and saved, export remains video-only and says so. Captions are still returned as a separate synchronized caption track; they are not burned into the video or muxed as subtitles. WebCodecs Opus support varies by browser. This implementation has not been runtime-tested against real MP4 files or media players, so container playback and A/V synchronization remain unverified.
+
+
+## Burned-in caption rendering
+
+The WebM clip renderer now draws the active timed caption cue onto each output frame before encoding. It wraps text to the configured line limit and applies the saved font family, size, text colour, outline, background opacity/colour, uppercase setting and top/centre/bottom placement. The export action passes the saved caption-editor track when its source interval matches the selected highlight, preserving edited cue text and timing; otherwise it builds a fresh track from the local transcription and applies the saved style preset. Captions are therefore burned into the video pixels rather than only supplied as a separate subtitle file. WebVTT and SRT downloads remain available separately.
+
+This remains a source-level implementation. Rendering, font availability, subtitle timing, readability across aspect ratios, and actual player playback have not been tested on devices. The current caption cue timing is estimated from Whisper segment durations rather than word-level alignment.
