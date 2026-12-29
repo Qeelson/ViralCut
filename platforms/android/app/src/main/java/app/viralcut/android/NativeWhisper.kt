@@ -107,10 +107,14 @@ internal class NativeWhisperRunner(private val context: Context) {
         val info = NativePcmAudioStore(context.filesDir).infoFromFile(wavFile)
         val model = NativeWhisperModelStore(context).ensureModel(callbacks::isCancelled, callbacks::onProgress)
         check(!callbacks.isCancelled()) { "Whisper transcription cancelled." }
-        val runtime = NativeWhisper()
+        val runtime = try {
+            NativeWhisper()
+        } catch (error: LinkageError) {
+            throw IllegalStateException("The Android Whisper native library is not packaged in this build. Build the app with the Android NDK enabled.", error)
+        }
         check(runtime.loadModel(model.absolutePath)) { "whisper.cpp could not initialize the verified local model." }
         val allSegments = JSONArray()
-        var detectedLanguage = language
+        var detectedLanguage = if (language == "auto" || language.matches(Regex("^[a-z]{2,3}$"))) language else "auto"
         val chunkSeconds = 30
         val overlapSeconds = 3
         val chunkFrames = info.sampleRate.toLong() * chunkSeconds
