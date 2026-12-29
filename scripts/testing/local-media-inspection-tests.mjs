@@ -804,3 +804,11 @@ assert.match(exportReliabilitySource, /new Promise\(\(resolve, reject\) => \{/);
 assert.match(exportReliabilitySource, /if \(options\.signal\?\.aborted\) \{ reject\(new Error\("CANCELLED: Local video decoding was cancelled\.")\)/);
 assert.match(exportReliabilitySource, /if \(errors\.length\) \{ reject\(new Error\("Local AVC decoding failed:/);
 console.log("PASS: clip renderer declaration and decoder cancellation error-path guardrails");
+
+
+// Guard WebM encoder fallback: prefer VP9, but allow VP8 where VP9 is unavailable.
+const webmCodecFallbackSource = await readFile(new URL("../../app/video-renderer.js", import.meta.url), "utf8");
+assert.match(webmCodecFallbackSource, /"vp09\.00\.10\.08".*"av01\.0\.04M\.08".*"vp8"/);
+assert.match(webmCodecFallbackSource, /CODECS\.filter\(codec => \/\^\(\?\:vp09\|vp8\)\/\.test\(codec\)\)/);
+assert.match(webmCodecFallbackSource, /if\(\/\^vp8\/\.test\(codec\)\)return "V_VP8"/);
+console.log("PASS: WebM export supports VP9 with VP8 encoder fallback");
