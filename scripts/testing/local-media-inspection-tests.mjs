@@ -764,3 +764,19 @@ assert.match(opusRendererSource, /method:"webcodecs-opus-pcm-encode-v1"/);
 assert.match(opusRendererSource, /CANCELLED: Local audio encoding was cancelled/);
 assert.match(opusRendererSource, /Opus encoder returned no audio packets/);
 console.log("PASS: local PCM-to-Opus encoding guardrails");
+
+
+// Guard styled caption burn-in in the actual video frame rendering path.
+const captionBurnSource = await readFile(new URL("../../app/video-renderer.js", import.meta.url), "utf8");
+assert.match(captionBurnSource, /function drawCaptionCue/);
+assert.match(captionBurnSource, /drawCaptionCue\(context,opts\.captionTrack,timestampMs,width,height\)/);
+assert.match(captionBurnSource, /context\.strokeText/);
+assert.match(captionBurnSource, /context\.fillText/);
+assert.match(captionBurnSource, /position==="top"/);
+assert.match(captionBurnSource, /backgroundOpacity/);
+assert.match(captionBurnSource, /captionTrack:captions/);
+assert.match(captionBurnSource, /if\(opts\.captionTrack\?\.cues\?\.length\)captions=opts\.captionTrack/);
+const captionBurnApp = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(captionBurnApp, /captionTrack:job\.analysis\?\.captionEditor/);
+assert.match(captionBurnApp, /captions burned in/);
+console.log("PASS: edited caption track and visual style are applied during clip frame rendering");
