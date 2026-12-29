@@ -22,8 +22,8 @@
         nativeMediaEngine: value?.nativeMediaEngine === true,
         screenOffProcessing: value?.screenOffProcessing === true,
         message: value?.nativeMediaEngine === true
-          ? "Android native processing engine is available."
-          : "Android host detected. The native media engine is not installed yet, so background processing cannot start."
+          ? "Android native media preparation is available. AI analysis and clip rendering are not yet integrated."
+          : "Android host detected. Native background processing is not available in this build."
       };
     } catch (error) {
       return {
