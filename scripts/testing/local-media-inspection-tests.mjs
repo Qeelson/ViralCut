@@ -928,3 +928,28 @@ const platformHtmlSource=await readFile(new URL("../../app/index.html",import.me
 assert.match(platformHtmlSource,/platform-bridge\.js/);
 assert.match(platformHtmlSource,/id="native-platform-message"/);
 console.log("PASS: Android bridge is capability-gated and workspace reports honest background-processing availability");
+
+
+// Guard Android native job history, explicit restart semantics, and workspace recovery controls.
+const nativeStoreSource=await readFile(new URL("../../platforms/android/app/src/main/java/app/viralcut/android/ProcessingJobStore.kt",import.meta.url),"utf8");
+assert.match(nativeStoreSource,/fun recentJobs\(limit: Int = 50\)/);
+assert.match(nativeStoreSource,/updated_at DESC/);
+const nativeActivitySource=await readFile(new URL("../../platforms/android/app/src/main/java/app/viralcut/android/MainActivity.kt",import.meta.url),"utf8");
+assert.match(nativeActivitySource,/fun nativeJobs\(\): String/);
+assert.match(nativeActivitySource,/fun retryNativeJob\(jobId: String\): String/);
+assert.match(nativeActivitySource,/retryMode", "restart-from-beginning"/);
+const nativeBridgeSource=await readFile(new URL("../../app/platform-bridge.js",import.meta.url),"utf8");
+assert.match(nativeBridgeSource,/function getNativeJobs\(\)/);
+assert.match(nativeBridgeSource,/function retryNativeJob\(jobId\)/);
+const nativeJobsUi=await readFile(new URL("../../app/native-jobs.js",import.meta.url),"utf8");
+assert.match(nativeJobsUi,/Retry from beginning/);
+assert.match(nativeJobsUi,/getNativeJobs\(\)/);
+assert.match(nativeJobsUi,/retryNativeJob\(jobId\)/);
+assert.match(nativeJobsUi,/visibilitychange/);
+const nativeJobsHtml=await readFile(new URL("../../app/index.html",import.meta.url),"utf8");
+assert.match(nativeJobsHtml,/native-jobs\.js/);
+assert.match(nativeJobsHtml,/id="native-job-list"/);
+const nativeLifecycleDocs=await readFile(new URL("../../docs/architecture/android-background-lifecycle.md",import.meta.url),"utf8");
+assert.match(nativeLifecycleDocs,/Native job history and explicit retry/);
+assert.match(nativeLifecycleDocs,/Retry from beginning/);
+console.log("PASS: Android native job history is visible and retry is explicitly a restart, not checkpoint resume");
