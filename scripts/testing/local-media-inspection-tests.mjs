@@ -897,3 +897,16 @@ assert.match(workflowSource,/Download Whisper Tiny once before automatic prepara
 for (const step of ["inspectJobMedia","extractJobAudioSamples","validateJobAudioSamples","decodeJobAudio","transcribeJobAudio","extractJobVideoSamples","analyzeJobHighlights"]) assert.ok(workflowSource.includes("await "+step+"(id)"),"missing workflow stage "+step);
 assert.match(workflowSource,/data-action="prepare-clip-workflow"/);
 console.log("PASS: guided local preparation connects media inspection through ranked clip suggestions");
+
+// Guard persistent exported clip library, playback, and download lifecycle.
+const clipLibrarySource=await readFile(new URL("../../app/app.js",import.meta.url),"utf8");
+assert.match(clipLibrarySource,/const STORE_CLIPS = "clips"/);
+assert.match(clipLibrarySource,/const DB_VERSION = 3/);
+assert.match(clipLibrarySource,/async function renderClips\(\)/);
+assert.match(clipLibrarySource,/await put\(STORE_CLIPS,savedClip\)/);
+assert.match(clipLibrarySource,/data-action="download-saved-clip"/);
+assert.match(clipLibrarySource,/data-action="delete-saved-clip"/);
+assert.match(clipLibrarySource,/async function downloadSavedClip\(id\)/);
+assert.match(clipLibrarySource,/clip-library-row/);
+assert.match(clipLibrarySource,/\+ '<button class="small-action" data-action="extract-video-samples"/);
+console.log("PASS: exported clips are persisted and exposed through a local playback and download library");
