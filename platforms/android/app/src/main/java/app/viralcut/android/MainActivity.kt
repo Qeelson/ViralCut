@@ -163,6 +163,7 @@ class MainActivity : Activity() {
             .put("nativeMediaEngine", NativeProcessingEngineProvider.isAvailable())
             .put("nativeMediaDemux", true)
             .put("nativePcmAudioRead", true)
+            .put("nativeWhisper", true)
             .put("screenOffProcessing", false)
             .toString()
     }
