@@ -514,3 +514,19 @@ const trackingSchema = JSON.parse(await readFile(new URL("../../docs/architectur
 assert.ok(trackingSchema.$defs.trackObservation);
 assert.ok(trackingSchema.properties.analysis.properties.videoFrameAnalysis.oneOf[1].properties.subjectTracks);
 console.log("PASS: temporal tracking, persistence, review UI and schema guardrails are present");
+
+
+// Automatic vertical reframing guide guardrails.
+const reframeAnalyzer = await readFile(new URL("../../app/video-frame-analysis.js", import.meta.url), "utf8");
+assert.match(reframeAnalyzer, /function createReframePlan/);
+assert.match(reframeAnalyzer, /smoothed-saliency-reframe-guide-v1/);
+assert.match(reframeAnalyzer, /face-detection/);
+assert.match(reframeAnalyzer, /visual-saliency/);
+const reframeApp = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(reframeApp, /createReframePlan\(summary, job.goals.aspectRatio\)/);
+assert.match(reframeApp, /Review automatic /);
+const reframeContract = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
+assert.match(reframeContract, /Automatic vertical reframe guide is invalid/);
+const reframeSchema = JSON.parse(await readFile(new URL("../../docs/architecture/processing-job-v1.schema.json", import.meta.url), "utf8"));
+assert.ok(reframeSchema.properties.analysis.properties.videoFrameAnalysis.oneOf[1].properties.reframePlan);
+console.log("PASS: aspect-ratio crop guide, smoothed focus positions, UI review, and schema guardrails are present");
