@@ -24,7 +24,7 @@
         nativeMediaEngine: value?.nativeMediaEngine === true,
         screenOffProcessing: value?.screenOffProcessing === true,
         message: value?.nativeMediaEngine === true
-          ? "Android native media preparation and local Whisper transcription are implemented. Highlight analysis and clip rendering are not yet integrated."
+          ? "Android native preparation now produces H.264 MP4 clips with source-synchronized AAC audio. Caption burn-in and user-facing final clip management are still outstanding."
           : "Android host detected. Native background processing is not available in this build."
       };
     } catch (error) {
