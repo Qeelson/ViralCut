@@ -20,3 +20,14 @@ When `renderClip` receives `audio: { blob, metadata }`, it also calls `slicePcmF
 - The optional `onAudioReady` callback receives the local PCM Blob and alignment metadata so a later muxing stage can consume it.
 
 The video and audio are now prepared against the same clip interval, but this step does not yet mux audio into the encoded video. Audio is returned as a separate synchronized PCM segment; final container packaging remains future work.
+
+## Caption generation and synchronization
+
+`ViralCutCaptions.buildCaptionTrack(transcription, clipStartMs, clipEndMs, options)` converts the local timestamped Whisper transcript into a caption track for a selected clip.
+
+- Each cue is clipped to the selected source-video interval and retains both source timestamps and clip-relative timestamps.
+- Long transcript segments are divided into readable word/character-limited cues. Their timing is distributed proportionally across the original segment interval because Whisper's current transcript is segment-timed, not word-timed.
+- Captions use a clip-start time origin, so the first selected moment begins at zero.
+- `renderClip` accepts `transcription`, attaches the generated track to its result, and optionally reports it through `onCaptionsReady`.
+
+This creates synchronized caption data, not burned-in text. Caption appearance, user editing, and final rendering into the video are separate later work.
