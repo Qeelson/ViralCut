@@ -35,3 +35,11 @@
 .job-row .row-actions{min-width:0}.job-row .row-actions>small{flex-basis:100%}
 
 .caption-editor{flex-basis:100%;display:grid;gap:9px;margin-top:12px;padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);min-width:0}.caption-editor>strong{font-size:13px}.caption-editor label{display:grid;gap:5px;font-size:10px;color:var(--muted);font-weight:700}.caption-editor select,.caption-editor textarea,.caption-editor input{width:100%;min-width:0;padding:8px;border:1px solid #354658;border-radius:8px;background:#0e151e;color:var(--text);font:inherit;font-size:11px}.caption-preview{min-height:76px;display:grid;place-items:center;text-align:center;padding:14px;border-radius:9px;background:#080d14;color:#fff;font-weight:900;font-size:clamp(14px,3vw,22px);text-shadow:0 2px 3px #000;overflow-wrap:anywhere}.caption-bold{text-transform:uppercase;font-size:1.15em}.caption-minimal{background:#080d14;text-shadow:0 2px 5px #000}.caption-karaoke{border:1px solid #4ade80}.caption-cue{display:grid;gap:6px;padding:9px;border:1px solid var(--line);border-radius:9px}.caption-cue textarea{resize:vertical}.caption-time-fields{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end}@media(max-width:520px){.caption-time-fields{grid-template-columns:1fr 1fr}.caption-time-fields button{grid-column:1/-1}}
+
+
+/* Native Android job history and recovery controls */
+.native-job-card { display: grid; gap: 10px; }
+.native-job-card progress { width: 100%; accent-color: var(--accent, #8b7cff); }
+.native-job-stage, .native-job-meta, .native-job-error { margin: 0; overflow-wrap: anywhere; }
+.native-job-meta { color: var(--muted, #9298a8); }
+.native-job-error { color: #d98b8b; font-size: .9rem; }
