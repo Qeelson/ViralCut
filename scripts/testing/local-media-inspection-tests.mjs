@@ -840,3 +840,12 @@ assert.match(exportMetadataApp,/rendered\.video\.codec==="vp8"\?"VP8"/);
 assert.match(exportMetadataApp,/rendered\.video\.codec\?\.startsWith\("vp09"\)\?"VP9"/);
 assert.match(exportMetadataApp,/rendered\.video\.bitrate\|\|0/);
 console.log("PASS: selected WebM codec and bitrate target are exposed in export result and status");
+
+
+// Guard optional original-audio inclusion for individual highlight exports.
+const audioChoiceApp=await readFile(new URL("../../app/app.js",import.meta.url),"utf8");
+assert.match(audioChoiceApp,/data-export-audio checked/);
+assert.match(audioChoiceApp,/includeAudio!==false&&media\.audioSamples/);
+assert.match(audioChoiceApp,/querySelector\("\[data-export-audio\]"\)\?\.checked!==false/);
+assert.match(audioChoiceApp,/Clip exported without audio as requested/);
+console.log("PASS: per-highlight export can include or omit locally decoded original audio");
