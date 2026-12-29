@@ -22,3 +22,7 @@ The next Android integration work must implement a local native media engine, co
 Open this directory in Android Studio with JDK 17 and Android SDK Platform 35 installed. The project uses Gradle Kotlin DSL, Android Gradle Plugin 8.7.3, Kotlin 2.0.21, AndroidX Core 1.15.0, and WebKit 1.12.1. The app module includes the repository's existing `app/` folder as packaged WebView assets.
 
 No APK is checked into Git.
+
+## Durable job state update
+
+The SQLite job store now has a versioned migration for stage, progress, attempt count, and optional checkpoint JSON. Jobs left running when the process ends are marked interrupted, and the native engine callback contract can persist checkpoints. Recoverable records are queryable in update order. This is groundwork only: automatic resume, a recovery UI, reboot scheduling, and the native processing engine are not implemented.
