@@ -85,3 +85,10 @@ A native `NativeMediaDemuxer` now uses Android `MediaExtractor` against the app-
 The demux operation reports duration-based progress where the container exposes track duration, checks cancellation between samples, rejects empty/unreadable samples and declared sample buffers above 32 MiB, syncs output streams, and deletes partial output on failure. The result includes track MIME types, packet counts, byte counts, duration, packet files, and packet-index files.
 
 The native engine now invokes this demuxer from a worker thread after resolving the SHA-256 sourceId to an app-private file. It persists the resulting output directory, index path, packet count, byte count and track count in the durable SQLite checkpoint, then marks the job paused rather than succeeded. It still does not decode video/audio, run Whisper or highlight analysis, or render clips. The next integration must call it from a real engine worker, persist its output directory in a job checkpoint, then feed supported compressed tracks into native decoders. Large packet indexes are stored as JSONL specifically to avoid keeping one JSON object per sample in RAM.
+
+
+## Native Android audio decoding
+
+The demux job now continues into a local audio decode stage using Android `MediaExtractor` and `MediaCodec`. It selects the first audio track, feeds compressed samples to the platform decoder, and writes signed 16-bit little-endian PCM inside a WAV container. PCM float and 8-bit decoder output are converted to 16-bit; unsupported output encodings fail with a clear job error. The WAV header is finalized only after a successful decode, and incomplete output is deleted on cancellation or failure.
+
+The durable checkpoint now records the WAV path, sample rate, channel count, frame count, duration and PCM byte count. The service pauses after this stage. The browser Whisper model is not yet connected to this native WAV output, and native video decoding, highlight analysis and clip rendering remain outstanding. This implementation has not been Gradle-built or tested on physical Android devices.
