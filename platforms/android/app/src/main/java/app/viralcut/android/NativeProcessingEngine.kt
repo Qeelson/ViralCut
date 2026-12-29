@@ -101,9 +101,21 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     }
                 )
                 val clipPreviewSummary = JSONObject(clipPreviewFile.readText(Charsets.UTF_8))
+                val encodedPreviewFile = NativeClipVideoEncoder().encodeAll(
+                    clipPreviewFile,
+                    result.outputDirectory,
+                    object : NativeClipVideoEncoder.Callbacks {
+                        override fun onProgress(percent: Int, stage: String) {
+                            if (cancelled.contains(jobId)) throw InterruptedException("MP4 preview encoding was cancelled.")
+                            callbacks.onProgress(percent, stage)
+                        }
+                        override fun isCancelled(): Boolean = cancelled.contains(jobId) || Thread.currentThread().isInterrupted
+                    }
+                )
+                val encodedPreviewSummary = JSONObject(encodedPreviewFile.readText(Charsets.UTF_8))
                 val checkpoint = JSONObject()
                     .put("schemaVersion", 6)
-                    .put("stage", "native-clip-frames-decoded")
+                    .put("stage", "native-silent-mp4-previews-ready")
                     .put("sourceId", sourceId)
                     .put("outputDirectory", result.outputDirectory.absolutePath)
                     .put("indexFile", result.indexFile.absolutePath)
@@ -134,8 +146,12 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     .put("decodedVideoFrameCount", clipPreviewSummary.optLong("totalDecodedFrameCount"))
                     .put("savedPreviewFrameCount", clipPreviewSummary.optInt("totalSavedFrameCount"))
                     .put("previewFrameRateLimit", clipPreviewSummary.optInt("savedPreviewFrameRate"))
-                callbacks.onCheckpoint(checkpoint.toString(), "Selected highlights continuously decoded and reframed", 100)
-                callbacks.onPaused("Local transcription, highlight suggestions, visual crop guides and sequentially decoded crop-guided frame sequences are ready. Playable video encoding, audio synchronization and export are not yet integrated.")
+                    .put("encodedPreviewManifest", encodedPreviewFile.absolutePath)
+                    .put("encodedPreviewCount", encodedPreviewSummary.optJSONArray("clips")?.length() ?: 0)
+                    .put("encodedPreviewAudioIncluded", encodedPreviewSummary.optBoolean("audioIncluded"))
+                    .put("encodedPreviewFinalExportReady", encodedPreviewSummary.optBoolean("finalExportReady"))
+                callbacks.onCheckpoint(checkpoint.toString(), "Silent H.264 MP4 clip previews encoded", 100)
+                callbacks.onPaused("Silent H.264 MP4 previews are ready. Original audio synchronization, caption burn-in, editing controls and final export packaging are not yet integrated.")
             } catch (error: InterruptedException) {
                 callbacks.onFailed("Native media preparation was cancelled.")
             } catch (error: Exception) {
