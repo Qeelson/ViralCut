@@ -133,6 +133,32 @@ internal class ProcessingJobStore(context: Context) :
             }
         }
 
+    /** Recent native jobs for the on-device recovery panel. Large checkpoint payloads are omitted. */
+    fun recentJobs(limit: Int = 50): List<StoredProcessingJob> =
+        readableDatabase.query(
+            "jobs",
+            arrayOf("job_id", "payload", "state", "stage", "progress", "updated_at", "attempt_count", "checkpoint_json", "last_error"),
+            null, null, null, null, "updated_at DESC", limit.coerceIn(1, 100).toString()
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(
+                        StoredProcessingJob(
+                            jobId = cursor.getString(0),
+                            payload = cursor.getString(1),
+                            state = cursor.getString(2),
+                            stage = cursor.getString(3),
+                            progress = cursor.getInt(4),
+                            updatedAt = cursor.getLong(5),
+                            attemptCount = cursor.getInt(6),
+                            checkpointJson = if (cursor.isNull(7)) null else cursor.getString(7),
+                            lastError = if (cursor.isNull(8)) null else cursor.getString(8)
+                        )
+                    )
+                }
+            }
+        }
+
     fun payload(jobId: String): String? =
         readableDatabase.query(
             "jobs", arrayOf("payload"), "job_id=?", arrayOf(jobId),
