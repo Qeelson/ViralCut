@@ -530,3 +530,20 @@ assert.match(reframeContract, /Automatic vertical reframe guide is invalid/);
 const reframeSchema = JSON.parse(await readFile(new URL("../../docs/architecture/processing-job-v1.schema.json", import.meta.url), "utf8"));
 assert.ok(reframeSchema.properties.analysis.properties.videoFrameAnalysis.oneOf[1].properties.reframePlan);
 console.log("PASS: aspect-ratio crop guide, smoothed focus positions, UI review, and schema guardrails are present");
+
+
+// Guardrails for the local WebCodecs video renderer foundation.
+const rendererSource = await readFile(new URL("../../app/video-renderer.js", import.meta.url), "utf8");
+assert.match(rendererSource, /async function renderFrames/);
+assert.match(rendererSource, /VideoEncoder\.isConfigSupported/);
+assert.match(rendererSource, /new root\.VideoFrame/);
+assert.match(rendererSource, /context\.drawImage\(source, sx, sy, cw, ch, 0, 0, width, height\)/);
+assert.match(rendererSource, /opts\.reframePlan/);
+assert.match(rendererSource, /CANCELLED: Local video rendering was cancelled/);
+assert.match(rendererSource, /muxed: false/);
+assert.match(indexSourceForRenderer(), /video-renderer\.js/);
+console.log("PASS: local frame rendering, crop application, encoder capability checks, and explicit unmuxed-output boundary are present");
+
+function indexSourceForRenderer() {
+  return readFile(new URL("../../app/index.html", import.meta.url), "utf8");
+}
