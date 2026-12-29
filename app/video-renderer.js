@@ -125,6 +125,78 @@
       clipFrameIndex: index
     }));
   }
+  async function decodeMp4VideoSamples(saved, startMs, endMs, options = {}) {
+    if (!saved || !(saved.blob instanceof Blob)) throw new Error("Decoding requires locally saved compressed MP4 video samples.");
+    if (saved.format !== "concatenated-mp4-video-samples" || !saved.videoConfig?.available) throw new Error("The saved video samples do not include a supported AVC decoder configuration.");
+    if (typeof root.VideoDecoder !== "function" || typeof root.EncodedVideoChunk !== "function") throw new Error("This browser does not support WebCodecs VideoDecoder and EncodedVideoChunk.");
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs < 0 || endMs <= startMs) throw new Error("A valid ascending clip timestamp range is required.");
+    const sizes = saved.sampleSizes, pts = saved.sampleTimestampsMs, dts = saved.decodeTimestampsMs, durations = saved.sampleDurationsMs, keys = saved.keyframes;
+    const count = Number(saved.sampleCount);
+    if (![sizes,pts,dts,durations,keys].every(list => Array.isArray(list) && list.length === count) || !Number.isInteger(count) || count < 1) throw new Error("The saved MP4 sample index is incomplete. Extract the video samples again.");
+    const keyIndex = keys.reduce((found,isKey,index) => isKey && pts[index] <= startMs ? index : found, -1);
+    if (keyIndex < 0) throw new Error("No preceding MP4 sync frame was found for this clip. The file may have an unsupported sync-sample index.");
+    const totalBytes = sizes.reduce((sum,value)=>sum+value,0);
+    if (totalBytes !== saved.blob.size) throw new Error("Compressed sample sizes do not match the saved video payload.");
+    const config = { codec: saved.videoConfig.codec, description: saved.videoConfig.description,
+      codedWidth: saved.videoConfig.width, codedHeight: saved.videoConfig.height,
+      optimizeForLatency: true, hardwareAcceleration: "no-preference" };
+    const support = await root.VideoDecoder.isConfigSupported(config);
+    if (!support?.supported) throw new Error("This browser cannot decode the source AVC profile locally.");
+    const output = [], errors = [];
+    let decoder;
+    const maxFrames = Math.max(1, Math.min(18000, Number(options.maxFrames) || 18000));
+    const abort = () => { if (options.signal?.aborted) throw new Error("CANCELLED: Local video decoding was cancelled."); };
+    decoder = new root.VideoDecoder({
+      output(frame) {
+        const timestampMs = frame.timestamp / 1000;
+        if (timestampMs >= startMs && timestampMs < endMs) {
+          if (output.length >= maxFrames) { frame.close(); errors.push("Decoded clip exceeds the safe frame limit. Shorten the clip or lower its frame rate."); return; }
+          output.push({ image: frame, timestampMs, sourceTimestampMs: timestampMs });
+        } else frame.close();
+      },
+      error(error) { errors.push(error?.message || "AVC video decoding failed."); }
+    });
+    try {
+      decoder.configure(support.config || config);
+      let offset = 0;
+      const offsets = new Array(count);
+      for (let i=0;i<count;i++) { offsets[i]=offset; offset+=sizes[i]; }
+      let lastNeeded = count - 1;
+      const decodeLimit = endMs + 10000;
+      for (let i=keyIndex;i<count;i++) {
+        if (dts[i] > decodeLimit) { lastNeeded=i-1; break; }
+      }
+      for (let i=keyIndex;i<=lastNeeded;i++) {
+        abort();
+        const bytes = new Uint8Array(await saved.blob.slice(offsets[i], offsets[i]+sizes[i]).arrayBuffer());
+        if (bytes.byteLength !== sizes[i]) throw new Error("A compressed AVC sample could not be read completely.");
+        decoder.decode(new root.EncodedVideoChunk({
+          type: keys[i] ? "key" : "delta",
+          timestamp: Math.round(pts[i] * 1000),
+          duration: Math.max(1, Math.round(durations[i] * 1000)),
+          data: bytes
+        }));
+        if (decoder.decodeQueueSize > 8) await new Promise(resolve => {
+          const poll = () => decoder.decodeQueueSize <= 4 || errors.length ? resolve() : setTimeout(poll, 10);
+          poll();
+        });
+        if (typeof options.onProgress === "function" && (i%16===0 || i===lastNeeded)) options.onProgress({completed:i-keyIndex+1,total:lastNeeded-keyIndex+1,percent:Math.round((i-keyIndex+1)/(lastNeeded-keyIndex+1)*100)});
+      }
+      abort();
+      await decoder.flush();
+      if (errors.length) throw new Error("Local AVC decoding failed: "+errors[0]);
+      output.sort((a,b)=>a.timestampMs-b.timestampMs);
+      if (!output.length) throw new Error("The decoder produced no frames inside the selected clip range.");
+      return {frames:output,codec:saved.videoConfig.codec,width:saved.videoConfig.width,height:saved.videoConfig.height,
+        decodedFrameCount:output.length,firstTimestampMs:output[0].timestampMs,lastTimestampMs:output[output.length-1].timestampMs,
+        decodeStartSample:keyIndex,decodeEndSample:lastNeeded,method:"webcodecs-avc-mp4-sample-decode-v1"};
+    } catch (error) {
+      for (const item of output) item.image.close();
+      throw error;
+    } finally {
+      try { decoder.close(); } catch (_) {}
+    }
+  }
   async function slicePcmForClip(pcmBlob, pcmMetadata, startMs, endMs) {
     if (!(pcmBlob instanceof Blob)) throw new Error("Clip audio synchronization requires a local PCM Blob.");
     const sampleRate = Number(pcmMetadata?.sampleRate), channels = Number(pcmMetadata?.channels);
@@ -259,5 +331,5 @@
       if (typeof canvas.close === "function") canvas.close();
     }
   }
-  root.ViralCutVideoRenderer = Object.freeze({ getCapabilities, interpolateCrop, selectFramesForClip, slicePcmForClip, muxWebM, renderClip, renderFrames });
+  root.ViralCutVideoRenderer = Object.freeze({ getCapabilities, interpolateCrop, selectFramesForClip, decodeMp4VideoSamples, slicePcmForClip, muxWebM, renderClip, renderFrames });
 })(globalThis);
