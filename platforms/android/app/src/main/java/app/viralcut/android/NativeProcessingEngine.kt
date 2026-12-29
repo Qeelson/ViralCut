@@ -87,6 +87,19 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     }
                 )
                 val videoSummary = JSONObject(videoAnalysisFile.readText(Charsets.UTF_8))
+                val clipPreviewFile = NativeClipFrameSampler().sample(
+                    source,
+                    highlightsFile,
+                    result.outputDirectory,
+                    object : NativeClipFrameSampler.Callbacks {
+                        override fun onProgress(percent: Int, stage: String) {
+                            if (cancelled.contains(jobId)) throw InterruptedException("Clip preview sampling was cancelled.")
+                            callbacks.onProgress(percent, stage)
+                        }
+                        override fun isCancelled(): Boolean = cancelled.contains(jobId) || Thread.currentThread().isInterrupted
+                    }
+                )
+                val clipPreviewSummary = JSONObject(clipPreviewFile.readText(Charsets.UTF_8))
                 val checkpoint = JSONObject()
                     .put("schemaVersion", 5)
                     .put("stage", "native-video-analysis-ready")
@@ -111,8 +124,11 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     .put("sourceWidth", videoSummary.optInt("sourceWidth"))
                     .put("sourceHeight", videoSummary.optInt("sourceHeight"))
                     .put("reframeGuideFrames", videoSummary.optJSONObject("reframePlan")?.optJSONArray("frames")?.length() ?: 0)
-                callbacks.onCheckpoint(checkpoint.toString(), "Native video frame analysis completed", 100)
-                callbacks.onPaused("Local transcription, highlight suggestions and visual crop guides are ready. Continuous clip decoding, subject tracking, rendering and export are not yet integrated.")
+                    .put("clipPreviewFile", clipPreviewFile.absolutePath)
+                    .put("clipPreviewFrameCount", clipPreviewSummary.optInt("totalFrameCount"))
+                    .put("clipPreviewCount", clipPreviewSummary.optJSONArray("clips")?.length() ?: 0)
+                callbacks.onCheckpoint(checkpoint.toString(), "Native clip preview frames sampled", 100)
+                callbacks.onPaused("Local transcription, highlight suggestions, visual crop guides and sampled clip preview frames are ready. Continuous video decoding, reframing during rendering and export are not yet integrated.")
             } catch (error: InterruptedException) {
                 callbacks.onFailed("Native media preparation was cancelled.")
             } catch (error: Exception) {
