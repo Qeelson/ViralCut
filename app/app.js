@@ -985,6 +985,23 @@
     const content=format==="vtt"?window.ViralCutCaptions.toWebVtt(track):window.ViralCutCaptions.toSrt(track),blob=new Blob([content],{type:format==="vtt"?"text/vtt":"application/x-subrip"}),url=URL.createObjectURL(blob),a=document.createElement("a");
     a.href=url;a.download="viralcut-captions-"+id+"."+format;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
+  async function renderNativePlatformStatus() {
+    const capabilities = window.ViralCutPlatform?.getCapabilities?.() || { platform: "web", nativeHost: false, nativeMediaEngine: false, screenOffProcessing: false, message: "Platform capabilities are unavailable." };
+    const label = $("native-platform-label");
+    const title = $("native-platform-title-text");
+    const message = $("native-platform-message");
+    if (!label || !title || !message) return;
+    label.textContent = capabilities.nativeHost ? "Android app detected" : "Browser mode";
+    title.textContent = capabilities.nativeHost
+      ? (capabilities.nativeMediaEngine ? "Native processing engine available" : "Android host connected")
+      : "Browser-local workspace";
+    message.textContent = capabilities.message || (capabilities.screenOffProcessing
+      ? "Screen-off processing is supported by this installed app."
+      : "Processing in this browser depends on the page remaining active. Screen-off background processing is not available.");
+    if (capabilities.nativeHost && !capabilities.nativeMediaEngine) {
+      message.textContent += " Your projects remain saved in this device's local workspace; no background job has been submitted.";
+    }
+  }
   async function render() { await Promise.all([renderLibrary(), renderJobs(), renderStorage(), renderSpeechModel()]); }
   async function handleAction(event) {
     const button = event.target.closest("button[data-action]");
