@@ -6,7 +6,7 @@
   const STORE_JOBS = "jobs";
   const STORE_MODELS = "models";
   const $ = (id) => document.getElementById(id);
-  const state = { db: null, selectedMediaId: null, previewUrls: new Map(), toastTimer: null, workerChecks: new Map(), mediaInspections: new Map(), audioSampleExtractions: new Map(), audioExtractionCancels: new Map(), audioSampleValidations: new Map(), audioDecodings: new Map(), wavExports: new Map(), speechDownload: null, speechModelInit: null, speechTranscriptions: new Map(), videoFrameAnalyses: new Map() };
+  const state = { db: null, selectedMediaId: null, previewUrls: new Map(), toastTimer: null, workerChecks: new Map(), mediaInspections: new Map(), audioSampleExtractions: new Map(), videoSampleExtractions: new Map(), audioExtractionCancels: new Map(), audioSampleValidations: new Map(), audioDecodings: new Map(), wavExports: new Map(), speechDownload: null, speechModelInit: null, speechTranscriptions: new Map(), videoFrameAnalyses: new Map() };
 
   async function prepareSpeechIsolation() {
     if (!window.isSecureContext || !("serviceWorker" in navigator) || window.crossOriginIsolated) return;
@@ -650,6 +650,32 @@
     toast("WAV download started.");
   }
 
+  async function extractJobVideoSamples(id) {
+    const job=await get(STORE_JOBS,id);
+    if(!job)throw new Error("That project is no longer available.");
+    const media=await get(STORE_MEDIA,job.source.localMediaId);
+    if(!media?.blob)throw new Error("Original source video is missing from this device.");
+    if(!window.ViralCutWorkerClient?.extractVideoSamples)throw new Error("Local video extraction worker is unavailable. Reload ViralCut.");
+    state.videoSampleExtractions.set(id,{running:true,message:"Starting local MP4 video extraction…"});
+    await renderJobs();
+    try{
+      const result=await window.ViralCutWorkerClient.extractVideoSamples(job,media.blob,progress=>{
+        state.videoSampleExtractions.set(id,{running:true,message:progress.stage+" · "+progress.percent+"%"});
+        renderJobs().catch(()=>{});
+      });
+      if(!(result.videoPayload instanceof Blob)||result.videoPayload.size!==result.encodedBytes||result.format!=="concatenated-mp4-video-samples")throw new Error("The worker returned an incomplete compressed video payload.");
+      media.videoSamples={blob:result.videoPayload,codec:result.codec,sampleCount:result.sampleCount,sampleSizes:result.sampleSizes,sampleTimestampsMs:result.sampleTimestampsMs,sampleDurationsMs:result.sampleDurationsMs,keyframes:result.keyframes,encodedBytes:result.encodedBytes,timescale:result.timescale,durationSeconds:result.durationSeconds,format:result.format,timestampMode:result.timestampMode,extractedAt:new Date().toISOString()};
+      await put(STORE_MEDIA,media);
+      const {videoPayload,...summary}=result;
+      state.videoSampleExtractions.set(id,summary);
+      toast("Compressed video samples saved locally. Frame decoding is the next step.");
+    }catch(error){
+      state.videoSampleExtractions.set(id,{error:error.message||"Video sample extraction failed."});
+      toast(error.message||"Video sample extraction failed.");
+    }
+    await renderJobs();
+  }
+
   async function validateJobAudioSamples(id) {
     const job = await get(STORE_JOBS, id);
     if (!job) return toast("That project is no longer available.");
@@ -869,6 +895,7 @@
       if (action === "worker-check") await checkJobInWorker(id);
       if (action === "inspect-media") await inspectJobMedia(id);
       if (action === "extract-audio") await extractJobAudioSamples(id);
+      if (action === "extract-video-samples") await extractJobVideoSamples(id);
       if (action === "cancel-audio-extract") cancelJobAudioExtraction(id);
       if (action === "validate-audio") await validateJobAudioSamples(id);
       if (action === "decode-audio") await decodeJobAudio(id);
