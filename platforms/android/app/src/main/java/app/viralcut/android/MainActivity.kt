@@ -138,6 +138,24 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun nativePcmAudioInfo(jobId: String): String {
+            return try {
+                NativePcmAudioStore(filesDir).info(jobId).toString()
+            } catch (error: Exception) {
+                JSONObject().put("ok", false).put("error", error.message ?: "Could not read native PCM audio information.").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun readNativePcmAudioChunk(jobId: String, byteOffset: Long, byteLength: Int): String {
+            return try {
+                NativePcmAudioStore(filesDir).readChunk(jobId, byteOffset, byteLength).toString()
+            } catch (error: Exception) {
+                JSONObject().put("ok", false).put("error", error.message ?: "Could not read native PCM audio chunk.").toString()
+            }
+        }
+
+        @JavascriptInterface
         fun capabilities(): String = JSONObject()
             .put("platform", "android-native")
             .put("foregroundService", true)
