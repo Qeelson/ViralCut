@@ -90,6 +90,7 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                 val clipPreviewFile = NativeClipFrameSampler().sample(
                     source,
                     highlightsFile,
+                    videoAnalysisFile,
                     result.outputDirectory,
                     object : NativeClipFrameSampler.Callbacks {
                         override fun onProgress(percent: Int, stage: String) {
@@ -127,6 +128,7 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     .put("clipPreviewFile", clipPreviewFile.absolutePath)
                     .put("clipPreviewFrameCount", clipPreviewSummary.optInt("totalFrameCount"))
                     .put("clipPreviewCount", clipPreviewSummary.optJSONArray("clips")?.length() ?: 0)
+                    .put("clipPreviewCropGuideApplied", clipPreviewSummary.optBoolean("cropGuideAppliedToPreviewFrames"))
                 callbacks.onCheckpoint(checkpoint.toString(), "Native clip preview frames sampled", 100)
                 callbacks.onPaused("Local transcription, highlight suggestions, visual crop guides and sampled clip preview frames are ready. Continuous video decoding, reframing during rendering and export are not yet integrated.")
             } catch (error: InterruptedException) {
