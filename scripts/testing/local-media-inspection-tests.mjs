@@ -656,3 +656,12 @@ assert.doesNotMatch(captionEditorUi,/q\("data-caption-cue"\)/);
 assert.match(captionEditorUi,/captionPreviewStyle/);
 assert.match(captionEditorUi,/download-captions-vtt/);
 console.log("PASS: caption style presets, safe cue editing, source timeline mapping and SRT/WebVTT export wiring");
+
+ 
+// Verify the local worker indexes MP4 video timing and chunk tables before decoding.
+const mediaWorkerSource = await readFile(new URL("../../app/processing/worker-runtime.js", import.meta.url), "utf8");
+assert.match(mediaWorkerSource, /function inspectMp4VideoIndex/);
+assert.match(mediaWorkerSource, /tracks\.videoIndex = inspectMp4VideoIndex\(moov\)/);
+assert.match(mediaWorkerSource, /Video sample-to-chunk table is truncated/);
+assert.match(mediaWorkerSource, /Video media timescale is missing/);
+console.log("PASS: MP4 video sample-table indexing and source-media inspection wiring are present");
