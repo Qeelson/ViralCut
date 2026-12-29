@@ -211,7 +211,21 @@
       for(let i=0;i<timingCount;i++)timings.push({count:ts.getUint32(8+i*8,false),delta:ts.getUint32(12+i*8,false)});
       const stss=childBox(moov,stbl,"stss"), syncSamples=new Set();
       if(stss){const sv=fullBoxView(moov,stss),count=sv.getUint32(4,false);if(sv.byteLength<8+count*4)return {available:false,reason:"Video sync-sample table is truncated."};for(let i=0;i<count;i++)syncSamples.add(sv.getUint32(8+i*4,false));}
-      let sample=0,ti=0,left=timings[0]?.count||0,totalDuration=0,totalBytes=0;
+      const ctts=childBox(moov,stbl,"ctts"),compositionOffsets=[];
+      if(ctts){
+        const cv=fullBoxView(moov,ctts),version=cv.getUint8(0),entryCount=cv.getUint32(4,false);
+        if(version!==0&&version!==1)return {available:false,reason:"Unsupported MP4 composition-time-offset table version."};
+        if(cv.byteLength<8+entryCount*8)return {available:false,reason:"Video composition-time-offset table is truncated."};
+        let mapped=0;
+        for(let i=0;i<entryCount;i++){
+          const count=cv.getUint32(8+i*8,false),raw=cv.getUint32(12+i*8,false);
+          const delta=version===1?(raw>=0x80000000?raw-0x100000000:raw):raw;
+          if(!count||mapped+count>sampleCount)return {available:false,reason:"Video composition-time-offset entries do not match the sample count."};
+          compositionOffsets.push({count,offset:delta});mapped+=count;
+        }
+        if(mapped!==sampleCount)return {available:false,reason:"Video composition-time-offset entries do not cover every sample."};
+      }
+      let sample=0,ti=0,left=timings[0]?.count||0,ci=0,cleft=compositionOffsets[0]?.count||0,totalDuration=0,totalBytes=0;
       const sampleRanges=includeRanges?[]:null;
       for(let chunk=1;chunk<=offsets.length&&sample<sampleCount;chunk++){
         let map=null;for(const item of maps)if(item.first<=chunk)map=item;else break;
@@ -220,15 +234,19 @@
         for(let j=0;j<map.count&&sample<sampleCount;j++,sample++){
           if(!Number.isSafeInteger(offset+sizes[sample]))return {available:false,reason:"Video sample offset is unsafe."};
           const duration=left>0?timings[ti].delta:0;
-          if(sampleRanges)sampleRanges.push({offset,size:sizes[sample],decodeTime:totalDuration,duration,keyframe:!stss||syncSamples.has(sample+1),sampleIndex:sample});
+          const decodeTime=totalDuration,compositionOffset=ctts?compositionOffsets[ci].offset:0;
+          const presentationTime=decodeTime+compositionOffset;
+          if(presentationTime<0)return {available:false,reason:"A video presentation timestamp is negative and cannot be represented by this decode path."};
+          if(sampleRanges)sampleRanges.push({offset,size:sizes[sample],decodeTime,presentationTime,compositionOffset,duration,keyframe:!stss||syncSamples.has(sample+1),sampleIndex:sample});
           totalBytes+=sizes[sample];offset+=sizes[sample];
           if(left>0){totalDuration+=duration;left--;}
           if(!left&&ti+1<timings.length){ti++;left=timings[ti].count;}
+          if(ctts){cleft--;if(!cleft&&ci+1<compositionOffsets.length){ci++;cleft=compositionOffsets[ci].count;}}
         }
       }
       if(sample!==sampleCount)return {available:false,reason:"Video chunk table does not map every sample."};
       let timescale=null;if(mdhd){const mv=fullBoxView(moov,mdhd),pos=mv.getUint8(0)===1?20:12;if(mv.byteLength>=pos+4)timescale=mv.getUint32(pos,false);}
-      return {available:!!timescale,codec,sampleCount,chunkCount,encodedBytes:totalBytes,timescale,durationSeconds:timescale?totalDuration/timescale:null,reason:timescale?null:"Video media timescale is missing.",...(sampleRanges?{sampleRanges:sampleRanges.map(item=>({...item,timestampMs:item.decodeTime/timescale*1000,durationMs:item.duration/timescale*1000}))}:{})};
+      return {available:!!timescale,codec,sampleCount,chunkCount,encodedBytes:totalBytes,timescale,durationSeconds:timescale?totalDuration/timescale:null,reason:timescale?null:"Video media timescale is missing.",...(sampleRanges?{sampleRanges:sampleRanges.map(item=>({...item,timestampMs:item.presentationTime/timescale*1000,decodeTimestampMs:item.decodeTime/timescale*1000,compositionOffsetMs:item.compositionOffset/timescale*1000,durationMs:item.duration/timescale*1000}))}:{})};
     }
     return {available:false,reason:"No MP4 video track was found in movie metadata."};
   }
@@ -333,7 +351,7 @@
       if(i%32===0||i+1===index.sampleRanges.length)send({type:"progress",requestId,percent:10+Math.round((i+1)/index.sampleRanges.length*85),stage:"Reading video samples "+(i+1)+" of "+index.sampleRanges.length});
     }
     if(extracted!==index.encodedBytes)throw new Error("Extracted video byte count does not match the MP4 sample index.");
-    return {videoPayload:new Blob(parts,{type:"application/octet-stream"}),codec:index.codec,sampleCount:index.sampleCount,sampleSizes:index.sampleRanges.map(item=>item.size),sampleTimestampsMs:index.sampleRanges.map(item=>item.timestampMs),sampleDurationsMs:index.sampleRanges.map(item=>item.durationMs),keyframes:index.sampleRanges.map(item=>item.keyframe),encodedBytes:extracted,timescale:index.timescale,durationSeconds:index.durationSeconds,format:"concatenated-mp4-video-samples",timestampMode:"decode-time-only"};
+    return {videoPayload:new Blob(parts,{type:"application/octet-stream"}),codec:index.codec,sampleCount:index.sampleCount,sampleSizes:index.sampleRanges.map(item=>item.size),sampleTimestampsMs:index.sampleRanges.map(item=>item.timestampMs),decodeTimestampsMs:index.sampleRanges.map(item=>item.decodeTimestampMs),compositionOffsetsMs:index.sampleRanges.map(item=>item.compositionOffsetMs),sampleDurationsMs:index.sampleRanges.map(item=>item.durationMs),keyframes:index.sampleRanges.map(item=>item.keyframe),encodedBytes:extracted,timescale:index.timescale,durationSeconds:index.durationSeconds,format:"concatenated-mp4-video-samples",timestampMode:"presentation-time-with-decode-order-samples"};
   }
 
   async function extractMp4AudioPayload(blob, requestId) {
