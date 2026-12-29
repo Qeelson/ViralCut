@@ -7,9 +7,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
- * Native Android preparation currently demuxes the imported source, decodes audio to PCM,
- * and runs local Whisper Tiny transcription. It deliberately pauses before highlight analysis,
- * native video decoding/reframing, and clip rendering.
+ * Native Android preparation demuxes the source, decodes PCM, transcribes locally, and ranks
+ * transcript-based highlight candidates. It pauses before video decoding/reframing and rendering.
  */
 interface NativeProcessingEngine {
     fun run(jobId: String, serializedJob: String, callbacks: Callbacks)
@@ -68,9 +67,15 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                         override fun isCancelled(): Boolean = cancelled.contains(jobId) || Thread.currentThread().isInterrupted
                     }
                 )
+                val highlightsFile = NativeHighlightAnalyzer().analyze(
+                    transcriptFile,
+                    result.outputDirectory,
+                    job.optJSONObject("goals") ?: JSONObject()
+                )
+                val highlightSummary = JSONObject(highlightsFile.readText(Charsets.UTF_8))
                 val checkpoint = JSONObject()
-                    .put("schemaVersion", 3)
-                    .put("stage", "native-transcript-ready")
+                    .put("schemaVersion", 4)
+                    .put("stage", "native-highlights-ready")
                     .put("sourceId", sourceId)
                     .put("outputDirectory", result.outputDirectory.absolutePath)
                     .put("indexFile", result.indexFile.absolutePath)
@@ -84,8 +89,11 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     .put("audioDurationUs", audio.durationUs)
                     .put("audioPcmBytes", audio.pcmBytes)
                     .put("transcriptFile", transcriptFile.absolutePath)
-                callbacks.onCheckpoint(checkpoint.toString(), "Local Whisper transcription completed", 100)
-                callbacks.onPaused("Local Whisper transcription is ready. Native highlight analysis, video decoding and clip rendering are not yet integrated.")
+                    .put("highlightsFile", highlightsFile.absolutePath)
+                    .put("candidateCount", highlightSummary.optInt("candidateCount"))
+                    .put("selectedCount", highlightSummary.optInt("selectedCount"))
+                callbacks.onCheckpoint(checkpoint.toString(), "Local highlight analysis completed", 100)
+                callbacks.onPaused("Local transcription and highlight suggestions are ready. Native video decoding, reframing and clip rendering are not yet integrated.")
             } catch (error: InterruptedException) {
                 callbacks.onFailed("Native media preparation was cancelled.")
             } catch (error: Exception) {
