@@ -167,3 +167,11 @@ Each suggested highlight checks the saved local video sample payload, decode-ord
 The workspace now provides **Prepare clips automatically**. After the user downloads Whisper Tiny once, this local workflow runs source inspection, compressed audio extraction, audio integrity validation, AAC-to-PCM decoding, timestamped Whisper transcription, compressed video sample extraction, and transcript highlight ranking. It reuses existing local processing functions and IndexedDB assets, and stops with a clear error if a required artifact is missing or the source codec is unsupported.
 
 Preparation remains foreground browser work. The tab must remain active, and browser or operating-system resource limits can interrupt it. This does not provide Android screen-off background processing or desktop worker integration. Users review suggestions and export clips individually.
+
+## Persistent exported clips library
+
+Each successful WebM export is saved as a separate local clip record in IndexedDB, including its video Blob, title, source interval, codec, file size, audio flag, caption count and creation time. The workspace has a Clips library with in-browser playback, repeat download and delete controls. Exported clips remain available after a page reload and are independent of the original project record.
+
+The database schema version is upgraded to add the clips store without removing existing media, jobs or downloaded models. If the browser cannot retain a new export because local storage is full or unavailable, ViralCut still starts the download and reports that the clip was not saved in the library. Clip previews use object URLs and are released when a saved clip is deleted.
+
+This is browser-local storage, not cloud backup or cross-device sync. Browser storage eviction and user-cleared site data can remove saved clips.
