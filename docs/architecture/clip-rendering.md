@@ -137,3 +137,8 @@ The exported WebM metadata now carries the actual selected video encoder codec a
 ## Optional original audio per clip
 
 Each highlight export now includes an enabled-by-default “Include original audio” checkbox. When checked, the export uses the locally decoded PCM audio, slices it to the selected clip interval, encodes it to Opus and muxes it into WebM. When unchecked, the renderer omits the audio track. If audio is requested but local PCM is unavailable, export continues as video-only and reports that limitation. No external audio service is used.
+
+
+## Optional caption burn-in per clip
+
+Each highlight export now includes an enabled-by-default “Burn captions into video” checkbox. When selected, the export uses the saved edited caption track when it matches the clip interval, otherwise it builds captions from the job transcript. When unchecked, neither saved caption cues nor transcript-generated captions are passed to the renderer. The subtitle editing and SRT/WebVTT export features remain separate.
