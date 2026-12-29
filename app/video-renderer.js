@@ -40,9 +40,64 @@
     const mix = key => before[key] + (after[key]-before[key])*t;
     return { x: mix("x"), y: mix("y"), width: mix("width"), height: mix("height") };
   }
-  async function supportedConfig(width, height, fps, bitrate) {
+  function bytesJoin(parts) {
+    const length=parts.reduce((sum,part)=>sum+part.length,0),out=new Uint8Array(length);let offset=0;
+    for(const part of parts){out.set(part,offset);offset+=part.length;}return out;
+  }
+  function hexBytes(hex){return new Uint8Array(hex.match(/../g).map(value=>parseInt(value,16)));}
+  function ebmlSize(length) {
+    for(let width=1;width<=8;width++){const max=Math.pow(2,7*width)-1;if(length<max){let value=length+max+1,out=new Uint8Array(width);for(let i=width-1;i>=0;i--){out[i]=value&255;value=Math.floor(value/256);}out[0]|=1<<(8-width);return out;}}
+    throw new Error("WebM element exceeds the supported EBML size.");
+  }
+  function ebmlElement(id,data){return bytesJoin([hexBytes(id),ebmlSize(data.length),data]);}
+  function ebmlUint(value,width) {const out=new Uint8Array(width);for(let i=width-1;i>=0;i--){out[i]=value&255;value=Math.floor(value/256);}return out;}
+  function ebmlText(value){return new TextEncoder().encode(String(value));}
+  function ebmlFloat(value){const out=new Uint8Array(8);new DataView(out.buffer).setFloat64(0,value);return out;}
+  function webmCodec(codec) {
+    if(/^vp09/.test(codec))return "V_VP9";
+    if(/^vp8/.test(codec))return "V_VP8";
+    if(/^av01/.test(codec))return "V_AV1";
+    throw new Error("WebM export requires VP8, VP9 or AV1 video encoding. This browser selected an unsupported codec.");
+  }
+  function muxWebM(chunks, metadata) {
+    if(!Array.isArray(chunks)||!chunks.length)throw new Error("WebM export requires at least one encoded video frame.");
+    const codecId=webmCodec(metadata.codec),width=Number(metadata.width),height=Number(metadata.height);
+    if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1)throw new Error("WebM export dimensions are invalid.");
+    const header=ebmlElement("1A45DFA3",bytesJoin([
+      ebmlElement("4286",ebmlUint(1,1)),ebmlElement("42F7",ebmlUint(1,1)),
+      ebmlElement("42F2",ebmlUint(4,1)),ebmlElement("42F3",ebmlUint(8,1)),
+      ebmlElement("4282",ebmlText("webm")),ebmlElement("4287",ebmlUint(4,1)),ebmlElement("4285",ebmlUint(2,1))
+    ]));
+    const info=ebmlElement("1549A966",bytesJoin([
+      ebmlElement("2AD7B1",ebmlUint(1000000,4)),ebmlElement("4D80",ebmlText("ViralCut")),
+      ebmlElement("5741",ebmlText("ViralCut local WebM muxer"))
+    ]));
+    const video=ebmlElement("E0",bytesJoin([ebmlElement("B0",ebmlUint(width,2)),ebmlElement("BA",ebmlUint(height,2))]));
+    const track=ebmlElement("AE",bytesJoin([
+      ebmlElement("D7",ebmlUint(1,1)),ebmlElement("73C5",ebmlUint(1,1)),
+      ebmlElement("83",ebmlUint(1,1)),ebmlElement("86",ebmlText(codecId)),video
+    ]));
+    const tracks=ebmlElement("1654AE6B",track);
+    const ordered=chunks.slice().sort((a,b)=>a.timestamp-b.timestamp);
+    const clusters=[];let clusterStart=null,blocks=[];
+    function flushCluster(){if(clusterStart===null)return;const payload=[ebmlElement("E7",ebmlUint(clusterStart,4)),...blocks];clusters.push(ebmlElement("1F43B675",bytesJoin(payload)));blocks=[];}
+    for(const chunk of ordered){
+      if(!chunk||!(chunk.data instanceof Uint8Array)||!Number.isFinite(chunk.timestamp)||chunk.timestamp<0)throw new Error("An encoded WebM frame has invalid data or timestamp.");
+      const timeMs=Math.round(chunk.timestamp/1000);
+      if(clusterStart===null||timeMs-clusterStart>30000){flushCluster();clusterStart=timeMs;}
+      const relative=timeMs-clusterStart;
+      if(relative>32767)throw new Error("WebM cluster timestamp overflow.");
+      const block=bytesJoin([new Uint8Array([0x81]),ebmlUint(relative,2),new Uint8Array([chunk.type==="key"?0x80:0]),chunk.data]);
+      blocks.push(ebmlElement("A3",block));
+    }
+    flushCluster();
+    const segmentPayload=bytesJoin([info,tracks,...clusters]);
+    const unknownSegmentSize=new Uint8Array([0x01,0xff,0xff,0xff,0xff,0xff,0xff,0xff]);
+    return new Blob([header,hexBytes("18538067"),unknownSegmentSize,segmentPayload],{type:"video/webm"});
+  }
+  async function supportedConfig(width, height, fps, bitrate, allowedCodecs = CODECS) {
     const Encoder = root.VideoEncoder;
-    for (const codec of CODECS) {
+    for (const codec of allowedCodecs) {
       const config = { codec, width, height, framerate: fps, bitrate,
         latencyMode: "quality", bitrateMode: "variable", hardwareAcceleration: "no-preference" };
       try {
@@ -103,7 +158,12 @@
   async function renderClip(options) {
     const opts = options || {};
     const frames = selectFramesForClip(opts.frames, opts.startMs, opts.endMs);
-    const result = await renderFrames(Object.assign({}, opts, { frames }));
+    const encodedChunks = [];
+    const userChunk = opts.onChunk;
+    const renderOptions = Object.assign({}, opts, { frames });
+    if (opts.outputFormat === "webm") renderOptions.onChunk = chunk => { encodedChunks.push(chunk); if(typeof userChunk==="function")userChunk(chunk); };
+    const result = await renderFrames(renderOptions);
+    const videoBlob = opts.outputFormat === "webm" ? muxWebM(encodedChunks,result) : null;
     let audio = null, captions = null;
     if (opts.audio?.blob && opts.audio?.metadata) {
       audio = await slicePcmForClip(opts.audio.blob, opts.audio.metadata, opts.startMs, opts.endMs);
@@ -116,6 +176,7 @@
     return Object.assign({}, result, {
       clip: { startMs: opts.startMs, endMs: opts.endMs, durationMs: opts.endMs - opts.startMs,
         selectedFrameCount: frames.length },
+      video: videoBlob ? { format: "webm", mimeType: "video/webm", bytes: videoBlob.size, blob: videoBlob, audioIncluded: false } : null,
       audio: audio ? { metadata: audio.metadata, output: "synchronized-pcm-segment" } : null,
       captions: captions ? { schemaVersion: captions.schemaVersion, cueCount: captions.cueCount,
         timelineOrigin: captions.timelineOrigin, output: "synchronized-caption-track", track: captions } : null
@@ -130,7 +191,8 @@
     if (width < 2 || height < 2 || width > 3840 || height > 2160) throw new Error("Output dimensions must be between 2 and 3840 by 2160 pixels.");
     if (!getCapabilities().supported) throw new Error("WebCodecs VideoEncoder and VideoFrame are required for offline local rendering in this browser.");
     const bitrate = Math.max(250000, Math.min(30000000, Number(opts.bitrate) || Math.round(width*height*fps*0.08)));
-    const config = await supportedConfig(width, height, fps, bitrate);
+    const allowedCodecs = opts.outputFormat === "webm" ? CODECS.filter(codec => !/^avc1/.test(codec)) : CODECS;
+    const config = await supportedConfig(width, height, fps, bitrate, allowedCodecs);
     const { canvas, context } = makeCanvas(width, height);
     let encoderError = null, encodedCount = 0, byteCount = 0, closed = false;
     const encoder = new root.VideoEncoder({
@@ -197,5 +259,5 @@
       if (typeof canvas.close === "function") canvas.close();
     }
   }
-  root.ViralCutVideoRenderer = Object.freeze({ getCapabilities, interpolateCrop, selectFramesForClip, slicePcmForClip, renderClip, renderFrames });
+  root.ViralCutVideoRenderer = Object.freeze({ getCapabilities, interpolateCrop, selectFramesForClip, slicePcmForClip, muxWebM, renderClip, renderFrames });
 })(globalThis);
