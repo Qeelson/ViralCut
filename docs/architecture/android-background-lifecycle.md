@@ -67,3 +67,12 @@ The native SQLite store is now schema version 2. Its migration preserves existin
 On service creation, records left in the running state are marked interrupted with an explanatory error. Queued, interrupted, and paused records can be queried in update order for a recovery screen or a future native scheduler. Progress and checkpoint updates are written to SQLite as the engine reports them.
 
 This is durable job-state infrastructure, not yet automatic resume. No native engine currently emits checkpoints, the UI does not yet expose a recovery screen, and no reboot receiver or WorkManager scheduler is configured. A future engine must define versioned checkpoint contents, validate them before resuming, and make each stage idempotent. The app must never resume from a checkpoint that references temporary files that no longer exist.
+
+
+## Durable Android source-video import
+
+The installed Android host now exposes a document-picker action through the WebView bridge. The picker uses Android's Storage Access Framework and accepts video documents. The selected content is streamed in 1 MiB blocks into app-private filesDir/source-media storage, hashed with SHA-256, checked for empty or inconsistent copies, written to a temporary file, synced, and renamed into its final content-addressed filename. It does not load the complete video into memory.
+
+The workspace shows an Android-only import control when the native host advertises source-picker support. On completion it reports the copied file name and size. The private copy is durable across WebView reloads and does not depend on a temporary browser Blob URL or an open document-picker grant.
+
+Important boundary: this is source acquisition only. The imported native file is not yet added to the browser IndexedDB video library, linked to a processing job, or consumed by a native decoder. The native engine and job-to-sourceId contract still need implementation. The import runs on a background thread, but there is no transfer progress UI yet. No APK build or device test has been run.
