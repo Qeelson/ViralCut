@@ -149,3 +149,7 @@ A project can sample its source video locally without uploading the recording. T
 
 The source video remains in local browser storage. Only compact numeric descriptors and timestamps are stored in the processing job; sampled image bitmaps are not retained. Sampling requires a browser that can decode and seek the imported format and may take time on long or high-resolution videos. The current pass also attempts browser-native face detection where the experimental FaceDetector API is available and ranks simple visual-saliency regions based on local contrast and colour. Browser support is inconsistent, and saliency regions are not semantic object recognition. Subject tracking and automatic crop selection remain future stages. Tests and device checks have not been run.
 \n\n### Temporal visual tracking\n\nLocal frame analysis associates detected face boxes and heuristic visual regions across adjacent sampled frames. Results include track IDs, observation timestamps, normalized boxes, and persistence summaries. These tracks are approximate bounding-box associations, not identity recognition or semantic object tracking. Browser face-detection support remains optional.\n
+
+### Automatic reframing guide
+
+Local video analysis now calculates a smoothed crop guide for the project's selected output aspect ratio. It prioritizes detected faces, falls back to visual saliency, and otherwise centers the crop. The guide is saved with the job for review. It is not yet a rendered clip or a guarantee of continuous subject framing.
