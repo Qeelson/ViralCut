@@ -58,3 +58,12 @@ The shared workspace now detects the packaged Android JavaScript bridge and read
 Enqueue is deliberately gated on an explicit nativeMediaEngine: true capability. The current native provider returns no engine, so jobs remain in the browser workspace and no foreground service is started. This avoids presenting a blocked service launch as background processing. When the native engine is implemented, the same adapter can submit the shared serialized job contract and issue cancellation requests.
 
 The UI status is informational; native queue state and progress events are not yet bridged back into the browser. Source-video transfer from IndexedDB/WebView Blob storage to durable Android content URIs is also still outstanding.
+
+
+## Durable checkpoints and interruption recovery
+
+The native SQLite store is now schema version 2. Its migration preserves existing job rows and adds a stage label, bounded progress percentage, attempt count, and optional checkpoint JSON. New enqueue operations initialize a clean job record. The engine callback contract includes a checkpoint callback so a future native engine can persist resumable stage state without relying on the WebView.
+
+On service creation, records left in the running state are marked interrupted with an explanatory error. Queued, interrupted, and paused records can be queried in update order for a recovery screen or a future native scheduler. Progress and checkpoint updates are written to SQLite as the engine reports them.
+
+This is durable job-state infrastructure, not yet automatic resume. No native engine currently emits checkpoints, the UI does not yet expose a recovery screen, and no reboot receiver or WorkManager scheduler is configured. A future engine must define versioned checkpoint contents, validate them before resuming, and make each stage idempotent. The app must never resume from a checkpoint that references temporary files that no longer exist.
