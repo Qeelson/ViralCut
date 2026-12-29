@@ -40,3 +40,16 @@ The caption module provides four style presets: classic, bold, minimal and karao
 The workspace can create an editor for the top-ranked highlight, preview a style sample, edit each cue's text and clip-relative start/end milliseconds, and persist the edits in the local job. Edited source timestamps are recalculated from the clip's source start. Subtitle files can be exported as WebVTT or SRT.
 
 The preview is a style sample, not a live video preview. Subtitle files and style settings are not yet composited into the rendered video. Burned-in caption rendering remains future work.
+
+
+## Individual clip file packaging
+
+The renderer now exposes `ViralCutVideoRenderer.muxWebM(chunks, metadata)` and the `renderClip({ outputFormat: "webm", ... })` path.
+
+- WebM export uses the browser's local WebCodecs VP9 encoder configuration and packages the encoded video frames into an EBML/WebM container.
+- The muxer writes video track dimensions, codec identification, frame timing metadata and timestamped clusters. It rejects empty frame sets, invalid timestamps and unsupported codecs.
+- The returned `video.blob` is a playable-file candidate with MIME type `video/webm`; callers can save it locally using a Blob URL.
+- This initial export is video-only. The synchronized PCM segment and caption track remain separate outputs. Audio encoding/muxing and burned-in captions are not included.
+- MP4 muxing is not implemented. If VP9 encoding is unavailable, WebM export fails with a capability error instead of silently selecting H.264 or producing a mislabeled file.
+
+The workspace does not yet connect its source-file demux/decode pipeline to this export API or expose a finished per-highlight download action. Full import-to-export integration is a separate workflow task. Tests are guardrails in source; no browser/device export test has been run.
