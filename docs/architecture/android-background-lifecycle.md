@@ -76,3 +76,12 @@ The installed Android host now exposes a document-picker action through the WebV
 The workspace shows an Android-only import control when the native host advertises source-picker support. On completion it reports the copied file name and size. The private copy is durable across WebView reloads and does not depend on a temporary browser Blob URL or an open document-picker grant.
 
 Important boundary: this is source acquisition only. The imported native file is not yet added to the browser IndexedDB video library, linked to a processing job, or consumed by a native decoder. The native engine and job-to-sourceId contract still need implementation. The import runs on a background thread, but there is no transfer progress UI yet. No APK build or device test has been run.
+
+
+## Native Android compressed-media demux foundation
+
+A native `NativeMediaDemuxer` now uses Android `MediaExtractor` against the app-private imported source. It selects the available media tracks and writes compressed samples into separate per-track packet files. Each packet's byte offset, byte length, source timestamp, and extractor flags are written as JSON Lines alongside a small track manifest. Packet payloads and packet-index records are streamed to disk rather than accumulated as a full-video byte array or an in-memory per-packet JSON array.
+
+The demux operation reports duration-based progress where the container exposes track duration, checks cancellation between samples, rejects empty/unreadable samples and declared sample buffers above 32 MiB, syncs output streams, and deletes partial output on failure. The result includes track MIME types, packet counts, byte counts, duration, packet files, and packet-index files.
+
+This is the first native media-pipeline component, not the complete Android engine. It currently is not invoked by the foreground service or workspace job flow, does not decode video/audio, does not run Whisper or highlight analysis, and does not render clips. The next integration must call it from a real engine worker, persist its output directory in a job checkpoint, then feed supported compressed tracks into native decoders. Large packet indexes are stored as JSONL specifically to avoid keeping one JSON object per sample in RAM.
