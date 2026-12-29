@@ -2,7 +2,7 @@
 
 ViralCut is planned as a local-first, cross-platform AI video clipping application. Its goal is to turn long videos into useful short clips on the user's own device, with shared job semantics across Android, Windows, macOS, and Linux.
 
-**Current status: early application development. The repository root remains the Device Lab. A first browser workspace is now available under [`/app/`](app/), with local video storage, project setup, and a browser worker source-preflight operation. The video highlight detection, clip rendering, and native Android/desktop packages are not yet built. A local speech-to-text path is now implemented in source but has not been built or device-verified.**
+**Current status: active implementation, not release-ready.** The repository root remains the Device Lab and the browser workspace lives under [`/app/`](app/). The workspace now includes local transcription and highlight suggestions, frame analysis, crop guides, WebM clip rendering/export, caption burn-in, and a persistent on-device clips library. Source-level implementation is ahead of runtime verification: builds, inference, rendering, and device compatibility still require testing. A first Kotlin Android host scaffold now exists under [`platforms/android/`](platforms/android/), but its native media engine is not implemented and background processing is not operational yet.
 
 ## What exists today
 
@@ -45,7 +45,7 @@ This is the product direction, not a claim that every workflow step is already i
 | --- | --- | --- |
 | Android browser | GitHub Pages Device Lab | Foreground browser only; no guaranteed screen-off processing |
 | Desktop browser | GitHub Pages Device Lab | Browser and OS may suspend work |
-| Android native | Planned, not built | Foreground service and device certification remain outstanding |
+| Android native | Kotlin host scaffold committed | Native media engine, workspace bridge integration, background recovery, APK build and device certification remain outstanding |
 | Windows native | Planned, not built | Native host, packaging, signing, and end-to-end tests remain outstanding |
 | macOS native | Planned, not built | Native host, signing, notarization, and end-to-end tests remain outstanding |
 | Linux native | Planned, not built | Native host, packaging, and end-to-end tests remain outstanding |
@@ -91,7 +91,7 @@ Do not commit source videos, audio, generated clips, model weights, credentials,
 
 ## Releases
 
-The current release workflow can create a **draft source archive** only, subject to a version-matched dated changelog entry and release checks. A source archive is not an APK or desktop installer. Verify its SHA-256 checksum and GitHub provenance attestation before trusting it.
+The current release workflow can create a **draft source archive** only, subject to a version-matched dated changelog entry and release checks. A source archive is not an APK or desktop installer. The Android host source is not yet a tested installable build. Verify its SHA-256 checksum and GitHub provenance attestation before trusting it.
 
 Read the [release readiness status](docs/release/release-readiness.md) before treating any platform as supported. See the [project completion report](docs/release/project-completion-report.md) for the roadmap outcome and [maintainer handover](docs/release/maintainer-handover.md) for remaining implementation priorities and source-release operations. Native packages must not be announced until their builds, signing, installation, media pipeline, and platform-specific tests have passed.
 
