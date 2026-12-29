@@ -8,8 +8,8 @@ import java.util.concurrent.Executors
 
 /**
  * Native Android preparation demuxes the source, decodes PCM, transcribes locally, and ranks
- * transcript-based highlights, samples decoded video frames, and creates a visual crop guide.
- * It pauses before continuous clip decoding, reframing during render, and export.
+ * transcript-based highlights, samples source video, creates a visual crop guide, and sequentially decodes selected highlights.
+ * It pauses after crop-guided frame-sequence decoding; playable video encoding, audio muxing, and export remain outstanding.
  */
 interface NativeProcessingEngine {
     fun run(jobId: String, serializedJob: String, callbacks: Callbacks)
@@ -102,8 +102,8 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                 )
                 val clipPreviewSummary = JSONObject(clipPreviewFile.readText(Charsets.UTF_8))
                 val checkpoint = JSONObject()
-                    .put("schemaVersion", 5)
-                    .put("stage", "native-video-analysis-ready")
+                    .put("schemaVersion", 6)
+                    .put("stage", "native-clip-frames-decoded")
                     .put("sourceId", sourceId)
                     .put("outputDirectory", result.outputDirectory.absolutePath)
                     .put("indexFile", result.indexFile.absolutePath)
@@ -129,8 +129,13 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     .put("clipPreviewFrameCount", clipPreviewSummary.optInt("totalFrameCount"))
                     .put("clipPreviewCount", clipPreviewSummary.optJSONArray("clips")?.length() ?: 0)
                     .put("clipPreviewCropGuideApplied", clipPreviewSummary.optBoolean("cropGuideAppliedToPreviewFrames"))
-                callbacks.onCheckpoint(checkpoint.toString(), "Native clip preview frames sampled", 100)
-                callbacks.onPaused("Local transcription, highlight suggestions, visual crop guides and sampled clip preview frames are ready. Continuous video decoding, reframing during rendering and export are not yet integrated.")
+                    .put("continuousVideoDecode", clipPreviewSummary.optBoolean("continuousVideoDecode"))
+                    .put("allClipFramesDecoded", clipPreviewSummary.optBoolean("allFramesDecoded"))
+                    .put("decodedVideoFrameCount", clipPreviewSummary.optLong("totalDecodedFrameCount"))
+                    .put("savedPreviewFrameCount", clipPreviewSummary.optInt("totalSavedFrameCount"))
+                    .put("previewFrameRateLimit", clipPreviewSummary.optInt("savedPreviewFrameRate"))
+                callbacks.onCheckpoint(checkpoint.toString(), "Selected highlights continuously decoded and reframed", 100)
+                callbacks.onPaused("Local transcription, highlight suggestions, visual crop guides and sequentially decoded crop-guided frame sequences are ready. Playable video encoding, audio synchronization and export are not yet integrated.")
             } catch (error: InterruptedException) {
                 callbacks.onFailed("Native media preparation was cancelled.")
             } catch (error: Exception) {
