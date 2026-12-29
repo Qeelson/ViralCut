@@ -296,7 +296,7 @@
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["schemaVersion", "method", "frameCount", "durationMs", "sourceWidth", "sourceHeight", "sampleWidth", "sampleHeight", "averageBrightness", "averageContrast", "averageColorfulness", "strongestSceneChanges", "faceDetectionStatus", "frames", "subjectTracks", "generatedAt"],
+              "required": ["schemaVersion", "method", "frameCount", "durationMs", "sourceWidth", "sourceHeight", "sampleWidth", "sampleHeight", "averageBrightness", "averageContrast", "averageColorfulness", "strongestSceneChanges", "faceDetectionStatus", "frames", "generatedAt"],
               "properties": {
                 "schemaVersion": { "const": 1 },
                 "method": { "const": "local-frame-sampling-v1" },
