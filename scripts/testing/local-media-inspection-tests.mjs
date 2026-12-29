@@ -910,3 +910,21 @@ assert.match(clipLibrarySource,/async function downloadSavedClip\(id\)/);
 assert.match(clipLibrarySource,/clip-library-row/);
 assert.match(clipLibrarySource,/\+ '<button class="small-action" data-action="extract-video-samples"/);
 console.log("PASS: exported clips are persisted and exposed through a local playback and download library");
+
+
+// Guard the browser-to-Android adapter: capability gating must prevent queuing
+// until a real native engine is available, and web mode must fail safely.
+const platformBridgeSource=await readFile(new URL("../../app/platform-bridge.js",import.meta.url),"utf8");
+assert.match(platformBridgeSource,/window\.ViralCutNative/);
+assert.match(platformBridgeSource,/nativeMediaEngine: value\?\.nativeMediaEngine === true/);
+assert.match(platformBridgeSource,/if \(!capabilities\.nativeMediaEngine\) throw new Error/);
+assert.match(platformBridgeSource,/enqueueJob\(JSON\.stringify\(job\)\)/);
+assert.match(platformBridgeSource,/function cancelJob\(jobId\)/);
+const platformUiSource=await readFile(new URL("../../app/app.js",import.meta.url),"utf8");
+assert.match(platformUiSource,/async function renderNativePlatformStatus\(\)/);
+assert.match(platformUiSource,/await renderNativePlatformStatus\(\)/);
+assert.match(platformUiSource,/no background job has been submitted/);
+const platformHtmlSource=await readFile(new URL("../../app/index.html",import.meta.url),"utf8");
+assert.match(platformHtmlSource,/platform-bridge\.js/);
+assert.match(platformHtmlSource,/id="native-platform-message"/);
+console.log("PASS: Android bridge is capability-gated and workspace reports honest background-processing availability");
