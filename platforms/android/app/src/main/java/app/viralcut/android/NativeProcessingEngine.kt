@@ -7,9 +7,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
- * First native background stage: demux the imported source into durable compressed packet files.
- * This deliberately pauses after demux. Native audio/video decoding, Whisper inference,
- * highlight analysis and clip rendering are separate stages and are not claimed as complete.
+ * Native Android preparation currently demuxes the imported source, decodes audio to PCM,
+ * and runs local Whisper Tiny transcription. It deliberately pauses before highlight analysis,
+ * native video decoding/reframing, and clip rendering.
  */
 interface NativeProcessingEngine {
     fun run(jobId: String, serializedJob: String, callbacks: Callbacks)
