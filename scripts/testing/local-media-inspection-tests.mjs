@@ -664,6 +664,11 @@ assert.match(mediaWorkerSource, /function inspectMp4VideoIndex/);
 assert.match(mediaWorkerSource, /tracks\.videoIndex = inspectMp4VideoIndex\(moov\)/);
 assert.match(mediaWorkerSource, /Video sample-to-chunk table is truncated/);
 assert.match(mediaWorkerSource, /Video media timescale is missing/);
+assert.match(mediaWorkerSource, /childBox\(moov,stbl,"ctts"\)/);
+assert.match(mediaWorkerSource, /composition-time-offset table version/);
+assert.match(mediaWorkerSource, /presentationTime=decodeTime\+compositionOffset/);
+assert.match(mediaWorkerSource, /decodeTimestampMs/);
+assert.match(mediaWorkerSource, /presentation-time-with-decode-order-samples/);
 console.log("PASS: MP4 video sample-table indexing and source-media inspection wiring are present");
 
  
