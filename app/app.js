@@ -616,7 +616,8 @@
       const url=URL.createObjectURL(rendered.video.blob),a=document.createElement("a");
       a.href=url;a.download="viralcut-"+id+"-clip-"+(candidateIndex+1)+".webm";
       document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-      state.clipExports.set(key,{ready:true,message:"WebM download prepared · "+bytes(rendered.video.bytes)+" · "+(rendered.video.audioIncluded?"video + Opus audio":"video only")+(rendered.captions?" · "+rendered.captions.cueCount+" captions burned in":"")});
+      const codecLabel=rendered.video.codec==="vp8"?"VP8":rendered.video.codec?.startsWith("vp09")?"VP9":rendered.video.codec||"Unknown";
+      state.clipExports.set(key,{ready:true,message:"WebM download prepared · "+bytes(rendered.video.bytes)+" · "+codecLabel+" · "+Math.round((rendered.video.bitrate||0)/1000)+" kbps target · "+(rendered.video.audioIncluded?"Opus audio":"video only")+(rendered.captions?" · "+rendered.captions.cueCount+" captions burned in":"")});
       toast((rendered.video.audioIncluded?"Clip exported with synchronized Opus audio. ":"Clip exported without audio because local decoded PCM is unavailable. ")+(rendered.captions?"Captions are burned into the video.":"No captions were available for this clip."));
     }catch(error){
       if(controller.signal.aborted||String(error.message||"").includes("CANCELLED"))state.clipExports.set(key,{error:"Export cancelled."});
