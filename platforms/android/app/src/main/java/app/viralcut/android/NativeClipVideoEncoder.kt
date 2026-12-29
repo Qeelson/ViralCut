@@ -152,6 +152,8 @@ internal class NativeClipVideoEncoder {
             .put("frameRate", FRAME_RATE)
             .put("frameCount", submitted)
             .put("durationMs", clip.optLong("durationMs"))
+            .put("startMs", clip.optLong("startMs"))
+            .put("endMs", clip.optLong("endMs"))
             .put("audioIncluded", false)
     }
 
