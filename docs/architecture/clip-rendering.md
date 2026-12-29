@@ -157,3 +157,7 @@ The highlight list checks whether the source media has a saved Float32 PCM Blob 
 ## Caption export readiness
 
 The highlight export controls check for timestamped transcript segments or saved edited caption cues. The burn-in option is disabled with the message “Captions unavailable · transcribe audio first” until one of those sources exists. This prevents the default checked option from implying that captions will appear when there is no caption data to render. Video export remains available without captions.
+
+## Video-sample export readiness
+
+Each suggested highlight checks the saved local video sample payload, decode-order timestamps, and supported AVC decoder configuration before enabling WebM export. Until all three are present, the export action is disabled and tells the user to extract supported video samples first. This prevents an enabled action from immediately failing when extraction has not been performed or the source codec configuration is unsupported.
