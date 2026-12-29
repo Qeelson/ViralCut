@@ -677,6 +677,10 @@ const videoWorkerSource = await readFile(new URL("../../app/processing/worker-ru
 const videoClientSource = await readFile(new URL("../../app/processing/worker-client.js", import.meta.url), "utf8");
 const videoAppSource = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
 assert.match(videoWorkerSource, /function extractMp4VideoPayload/);
+assert.match(videoWorkerSource, /function parseMp4AvcConfig/);
+assert.match(videoWorkerSource, /avcC/);
+assert.match(videoWorkerSource, /AVCDecoderConfigurationRecord/);
+assert.match(videoWorkerSource, /nalLengthSize/);
 assert.match(videoWorkerSource, /inspectMp4VideoIndex/);
 assert.match(videoWorkerSource, /concatenated-mp4-video-samples/);
 assert.match(videoWorkerSource, /Video sync-sample table is truncated/);
@@ -685,4 +689,5 @@ assert.match(videoClientSource, /extractVideoSamples/);
 assert.match(videoAppSource, /extractJobVideoSamples/);
 assert.match(videoAppSource, /data-action="extract-video-samples"/);
 assert.match(videoAppSource, /videoSamples=/);
+assert.match(videoAppSource, /videoConfig:result\.videoConfig/);
 console.log("PASS: local MP4 compressed video sample extraction and workspace persistence are wired");
