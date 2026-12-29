@@ -858,3 +858,10 @@ assert.match(captionChoiceApp,/includeCaptions!==false\?job\.analysis\?\.transcr
 assert.match(captionChoiceApp,/includeCaptions!==false&&job\.analysis\?\.captionEditor/);
 assert.match(captionChoiceApp,/querySelector\("\[data-export-captions\]"\)\?\.checked!==false/);
 console.log("PASS: per-highlight export can include or omit burned-in captions");
+
+
+// Guard highlight list rendering and optional caption checkbox markup.
+const highlightListUiSource=await readFile(new URL("../../app/app.js",import.meta.url),"utf8");
+assert.match(highlightListUiSource,/data-export-captions checked data-id=.*\+ \(exportState\?\.running\?' disabled':''\) \+ '> Burn captions into video/);
+assert.doesNotMatch(highlightListUiSource,/\}\)\.join\(''\)\.join\(''\) \+ '<\/ol><\/details>'/);
+console.log("PASS: highlight list renders once and caption checkbox disabled state is interpolated correctly");
