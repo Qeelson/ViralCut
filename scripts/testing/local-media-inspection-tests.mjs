@@ -816,3 +816,17 @@ assert.match(webmCodecFallbackSource, /"vp09\.00\.10\.08".*"av01\.0\.04M\.08".*"
 assert.match(webmCodecFallbackSource, /CODECS\.filter\(codec => \/\^\(\?\:vp09\|vp8\)\/\.test\(codec\)\)/);
 assert.match(webmCodecFallbackSource, /if\(\/\^vp8\/\.test\(codec\)\)return "V_VP8"/);
 console.log("PASS: WebM export supports VP9 with VP8 encoder fallback");
+
+
+// Guard selectable per-highlight WebM export quality and bitrate propagation.
+const qualityAppSource=await readFile(new URL("../../app/app.js",import.meta.url),"utf8");
+assert.match(qualityAppSource,/data-export-quality/);
+assert.match(qualityAppSource,/value="economy"/);
+assert.match(qualityAppSource,/value="balanced" selected/);
+assert.match(qualityAppSource,/value="high"/);
+assert.match(qualityAppSource,/qualityMultipliers=\{economy:0\.045,balanced:0\.08,high:0\.12\}/);
+assert.match(qualityAppSource,/width:dimensions\.width,height:dimensions\.height,fps:30,bitrate,outputFormat:"webm"/);
+assert.match(qualityAppSource,/querySelector\("\[data-export-quality\]"\)/);
+const qualityRendererSource=await readFile(new URL("../../app/video-renderer.js",import.meta.url),"utf8");
+assert.match(qualityRendererSource,/width, height, fps, bitrate, frameCount: encodedCount/);
+console.log("PASS: per-highlight export quality selection reaches bounded WebCodecs video bitrate");
