@@ -111,8 +111,8 @@ internal class NativeWhisperRunner(private val context: Context) {
         check(runtime.loadModel(model.absolutePath)) { "whisper.cpp could not initialize the verified local model." }
         val allSegments = JSONArray()
         var detectedLanguage = language
-        val chunkSeconds = 110
-        val overlapSeconds = 4
+        val chunkSeconds = 30
+        val overlapSeconds = 3
         val chunkFrames = info.sampleRate.toLong() * chunkSeconds
         val overlapFrames = info.sampleRate.toLong() * overlapSeconds
         val stepFrames = chunkFrames - overlapFrames
