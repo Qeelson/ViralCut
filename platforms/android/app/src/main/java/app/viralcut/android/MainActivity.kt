@@ -142,7 +142,8 @@ class MainActivity : Activity() {
             .put("platform", "android-native")
             .put("foregroundService", true)
             .put("sourcePicker", true)
-            .put("nativeMediaEngine", NativeProcessingEngineProvider.create(this@MainActivity) != null)
+            .put("nativeMediaEngine", NativeProcessingEngineProvider.isAvailable())
+            .put("nativeMediaDemux", true)
             .put("screenOffProcessing", false)
             .toString()
     }
