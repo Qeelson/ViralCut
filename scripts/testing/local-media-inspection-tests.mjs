@@ -830,3 +830,13 @@ assert.match(qualityAppSource,/querySelector\("\[data-export-quality\]"\)/);
 const qualityRendererSource=await readFile(new URL("../../app/video-renderer.js",import.meta.url),"utf8");
 assert.match(qualityRendererSource,/width, height, fps, bitrate, frameCount: encodedCount/);
 console.log("PASS: per-highlight export quality selection reaches bounded WebCodecs video bitrate");
+
+
+// Guard actual selected WebM codec and configured bitrate in export result/status.
+const exportMetadataRenderer=await readFile(new URL("../../app/video-renderer.js",import.meta.url),"utf8");
+assert.match(exportMetadataRenderer,/codec:result\.codec,bitrate:result\.bitrate/);
+const exportMetadataApp=await readFile(new URL("../../app/app.js",import.meta.url),"utf8");
+assert.match(exportMetadataApp,/rendered\.video\.codec==="vp8"\?"VP8"/);
+assert.match(exportMetadataApp,/rendered\.video\.codec\?\.startsWith\("vp09"\)\?"VP9"/);
+assert.match(exportMetadataApp,/rendered\.video\.bitrate\|\|0/);
+console.log("PASS: selected WebM codec and bitrate target are exposed in export result and status");
