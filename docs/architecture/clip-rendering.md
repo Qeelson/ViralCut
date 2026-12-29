@@ -122,3 +122,8 @@ WebM export now prefers VP9 but also checks VP8 when the browser does not suppor
 ## Caption export status metadata and workspace messaging
 
 The `renderClip` result now identifies caption output as `burned-in-video-frames`, matching the renderer behavior: active caption cues are drawn onto each encoded frame. The caption editor explains that its preview is a style sample and that matching captions are included in exported clips. This clarifies the distinction between the editor's static style preview and the actual exported video. It does not imply that captions are burned into clips when no matching transcript or edited caption track is available.
+
+
+## Per-clip export quality
+
+Each suggested highlight now offers three local WebM video quality choices: Smaller file (economy), Balanced (default), and Higher quality. The selected choice maps to a bitrate target derived from the chosen output dimensions and 30 fps, then clamped to the renderer's existing 250 kbps to 30 Mbps safety range. The renderer reports the configured bitrate with its encoding summary. Higher bitrate can increase file size, processing time, memory pressure and heat; the final result remains dependent on browser codec support and source quality. These are bitrate targets, not guaranteed visual-quality levels, and have not been benchmarked on devices.
