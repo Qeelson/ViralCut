@@ -11,6 +11,10 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.app.Activity
+import android.app.Activity.RESULT_OK
+import android.content.Intent
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
@@ -19,10 +23,36 @@ import java.io.ByteArrayInputStream
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var assetLoader: WebViewAssetLoader
+    private lateinit var sourcePicker: ActivityResultLauncher<Intent>
+    private lateinit var sourceStore: NativeSourceStore
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        sourceStore = NativeSourceStore(this)
+        sourcePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) {
+                val uri = result.data?.data
+                if (uri != null) {
+                    Thread {
+                        try {
+                            val imported = sourceStore.import(uri)
+                            val detail = JSONObject()
+                                .put("ok", true)
+                                .put("sourceId", imported.sourceId)
+                                .put("name", imported.displayName)
+                                .put("mimeType", imported.mimeType)
+                                .put("bytes", imported.byteSize)
+                            runOnUiThread { dispatchSourceResult(detail) }
+                        } catch (error: Exception) {
+                            val detail = JSONObject().put("ok", false)
+                                .put("error", error.message ?: "Could not import the selected video.")
+                            runOnUiThread { dispatchSourceResult(detail) }
+                        }
+                    }.start()
+                }
+            }
+        }
         assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
@@ -55,6 +85,14 @@ class MainActivity : Activity() {
         webView.loadUrl("https://$ASSET_HOST/assets/index.html")
     }
 
+    private fun dispatchSourceResult(detail: JSONObject) {
+        if (!::webView.isInitialized) return
+        webView.evaluateJavascript(
+            "window.dispatchEvent(new CustomEvent('viralcut-native-source-selected',{detail:$detail}));",
+            null
+        )
+    }
+
     override fun onDestroy() {
         webView.removeJavascriptInterface("ViralCutNative")
         webView.destroy()
@@ -62,6 +100,19 @@ class MainActivity : Activity() {
     }
 
     private inner class AndroidProcessingBridge {
+        @JavascriptInterface
+        fun pickVideo(): Boolean {
+            runOnUiThread {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "video/*"
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                sourcePicker.launch(intent)
+            }
+            return true
+        }
+
         @JavascriptInterface
         fun enqueueJob(serializedJob: String): String {
             return try {
@@ -94,6 +145,7 @@ class MainActivity : Activity() {
         fun capabilities(): String = JSONObject()
             .put("platform", "android-native")
             .put("foregroundService", true)
+            .put("sourcePicker", true)
             .put("nativeMediaEngine", NativeProcessingEngineProvider.create(this@MainActivity) != null)
             .put("screenOffProcessing", false)
             .toString()
