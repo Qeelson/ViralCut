@@ -879,5 +879,6 @@ const captionReadinessUiSource=await readFile(new URL("../../app/app.js",import.
 assert.match(captionReadinessUiSource,/const captionsReady=!!transcription\?\.segments\?\.length \|\| !!job\.analysis\?\.captionEditor\?\.track\?\.cues\?\.length/);
 assert.match(captionReadinessUiSource,/exportState\?\.running\|\|!captionsReady\?' disabled':''/);
 assert.match(captionReadinessUiSource,/Captions unavailable · transcribe audio first/);
+assert.match(captionReadinessUiSource,/data-export-captions\' \+ \(captionsReady\?\' checked\'\:\'\'\) \+ \' data-id/);
 console.log("PASS: highlight export UI explains when caption data is unavailable");
 
