@@ -111,3 +111,8 @@ The first model download requires internet access. No audio is uploaded for infe
 ## Native highlight checkpoint
 
 The Android native pipeline now continues from the Whisper transcript into `NativeHighlightAnalyzer`, writing a local `highlights.json` file. The checkpoint advances to schema version 4 and `native-highlights-ready`, including the candidate count and selected count. This is a deterministic transcript heuristic port, not semantic model inference. Native video decoding, subject-aware reframing, clip rendering, and export are still not integrated. Build and device verification remain outstanding.
+
+
+## Native representative-frame analysis
+
+The Android job now continues after highlight ranking and uses `MediaMetadataRetriever` to decode up to 24 representative frames. At 160×90, it computes luma-grid metrics, brightness, contrast, colorfulness, scene-change scores, and visual-saliency regions. It writes `video-analysis.json`, creates a smoothed crop guide for the job's requested aspect ratio, and stores checkpoint schema version 5 (`native-video-analysis-ready`). Face detection remains unsupported and is reported as such. This stage samples representative frames only. It does not yet decode every frame in selected clips, apply the crop during encoding, or render/export clips. Build and device verification are outstanding.
