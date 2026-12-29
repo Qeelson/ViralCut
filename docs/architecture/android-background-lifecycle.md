@@ -92,3 +92,10 @@ The native engine now invokes this demuxer from a worker thread after resolving 
 The demux job now continues into a local audio decode stage using Android `MediaExtractor` and `MediaCodec`. It selects the first audio track, feeds compressed samples to the platform decoder, and writes signed 16-bit little-endian PCM inside a WAV container. PCM float and 8-bit decoder output are converted to 16-bit; unsupported output encodings fail with a clear job error. The WAV header is finalized only after a successful decode, and incomplete output is deleted on cancellation or failure.
 
 The durable checkpoint now records the WAV path, sample rate, channel count, frame count, duration and PCM byte count. The service pauses after this stage. The browser Whisper model is not yet connected to this native WAV output, and native video decoding, highlight analysis and clip rendering remain outstanding. This implementation has not been Gradle-built or tested on physical Android devices.
+
+
+## Native PCM access for local transcription
+
+The Android WebView bridge exposes job-scoped PCM metadata and bounded byte-range reads. It accepts a validated job ID only, locates the unique `audio-pcm.wav` inside that job's private workspace, validates the RIFF/WAVE PCM16 header and file length, and returns at most 256 KiB per read as Base64. It does not expose arbitrary file paths.
+
+`ViralCutPlatform.readNativePcmChunks(jobId)` converts the PCM16 stream into bounded Float32 chunks with source-relative timestamps. `ViralCutPlatform.transcribeNativePcmChunks(jobId, callback)` defines the adapter contract for passing each chunk to an initialized local Whisper worker and merges timestamped segments while trimming overlap boundaries. The callback must return the worker's chunk result. The Android app still does not package or initialize the Whisper WebAssembly runtime, and the main workspace does not yet call this adapter. This is a bridge foundation, not a claim that Android transcription is currently running end to end.
