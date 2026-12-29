@@ -32,6 +32,7 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
     override fun run(jobId: String, serializedJob: String, callbacks: NativeProcessingEngine.Callbacks) {
         executor.execute {
             try {
+                require(jobId.matches(Regex("^[A-Za-z0-9_-]{1,128}$"))) { "Invalid processing job id." }
                 val job = JSONObject(serializedJob)
                 val sourceId = job.optString("sourceId")
                 require(sourceId.matches(Regex("^[a-fA-F0-9]{64}$"))) {
