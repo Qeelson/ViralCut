@@ -865,3 +865,11 @@ const highlightListUiSource=await readFile(new URL("../../app/app.js",import.met
 assert.match(highlightListUiSource,/data-export-captions checked data-id=.*\+ \(exportState\?\.running\?' disabled':''\) \+ '> Burn captions into video/);
 assert.doesNotMatch(highlightListUiSource,/\}\)\.join\(''\)\.join\(''\) \+ '<\/ol><\/details>'/);
 console.log("PASS: highlight list renders once and caption checkbox disabled state is interpolated correctly");
+
+
+// Guard that original-audio export is only offered as selectable when local PCM is ready.
+const audioReadinessUiSource=await readFile(new URL("../../app/app.js",import.meta.url),"utf8");
+assert.match(audioReadinessUiSource,/const audioReady=mediaByJob\.get\(job\.id\)\?\.audioSamples\?\.pcmBlob instanceof Blob/);
+assert.match(audioReadinessUiSource,/exportState\?\.running\|\|!audioReady\?' disabled':''/);
+assert.match(audioReadinessUiSource,/Original audio unavailable · decode audio first/);
+console.log("PASS: highlight export UI explains when original audio must be decoded first");
