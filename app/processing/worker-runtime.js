@@ -179,6 +179,55 @@
     }
   }
 
+
+  function inspectMp4VideoIndex(moov) {
+    const tracks = mp4Boxes(moov, 0, moov.length).filter(box => box.type === "trak");
+    for (const trak of tracks) {
+      const mdia = childBox(moov, trak, "mdia");
+      const hdlr = mdia && childBox(moov, mdia, "hdlr");
+      if (!hdlr || ascii(moov, hdlr.dataStart + 8, 4) !== "vide") continue;
+      const mdhd = childBox(moov, mdia, "mdhd"), minf = childBox(moov, mdia, "minf");
+      const stbl = minf && childBox(moov, minf, "stbl");
+      if (!stbl) return { available:false, reason:"Video sample tables are incomplete." };
+      const stsd=childBox(moov,stbl,"stsd"), stsz=childBox(moov,stbl,"stsz");
+      const stsc=childBox(moov,stbl,"stsc"), stco=childBox(moov,stbl,"stco")||childBox(moov,stbl,"co64");
+      const stts=childBox(moov,stbl,"stts");
+      if(!stsd||!stsz||!stsc||!stco||!stts)return {available:false,reason:"Required MP4 video sample tables are missing."};
+      const sd=fullBoxView(moov,stsd),sz=fullBoxView(moov,stsz),sc=fullBoxView(moov,stsc),co=fullBoxView(moov,stco),ts=fullBoxView(moov,stts);
+      const entryCount=sd.getUint32(4,false), entryStart=stsd.dataStart+8;
+      const codec=entryCount?ascii(moov,entryStart+4,4):"unknown";
+      const defaultSize=sz.getUint32(4,false),sampleCount=sz.getUint32(8,false);
+      if(!sampleCount||sampleCount>1000000)return {available:false,reason:"Video sample count is empty or exceeds the one-million-sample safety limit."};
+      const sizes=new Uint32Array(sampleCount);
+      if(defaultSize)sizes.fill(defaultSize);else{if(sz.byteLength<12+sampleCount*4)return {available:false,reason:"Video sample-size table is truncated."};for(let i=0;i<sampleCount;i++)sizes[i]=sz.getUint32(12+i*4,false);}
+      const chunkCount=co.getUint32(4,false),offsets=[],wide=stco.type==="co64",ow=wide?8:4;
+      if(co.byteLength<8+chunkCount*ow)return {available:false,reason:"Video chunk-offset table is truncated."};
+      for(let i=0;i<chunkCount;i++){const n=wide?co.getBigUint64(8+i*8,false):BigInt(co.getUint32(8+i*4,false));if(n>BigInt(Number.MAX_SAFE_INTEGER))return {available:false,reason:"Video chunk offset exceeds the safe integer range."};offsets.push(Number(n));}
+      const mapCount=sc.getUint32(4,false),maps=[];
+      if(sc.byteLength<8+mapCount*12)return {available:false,reason:"Video sample-to-chunk table is truncated."};
+      for(let i=0;i<mapCount;i++)maps.push({first:sc.getUint32(8+i*12,false),count:sc.getUint32(12+i*12,false)});
+      const timingCount=ts.getUint32(4,false),timings=[];
+      if(ts.byteLength<8+timingCount*8)return {available:false,reason:"Video timing table is truncated."};
+      for(let i=0;i<timingCount;i++)timings.push({count:ts.getUint32(8+i*8,false),delta:ts.getUint32(12+i*8,false)});
+      let sample=0,ti=0,left=timings[0]?.count||0,totalDuration=0,totalBytes=0;
+      for(let chunk=1;chunk<=offsets.length&&sample<sampleCount;chunk++){
+        let map=null;for(const item of maps)if(item.first<=chunk)map=item;else break;
+        if(!map||!map.count)return {available:false,reason:"Video sample-to-chunk mapping is invalid."};
+        let offset=offsets[chunk-1];
+        for(let j=0;j<map.count&&sample<sampleCount;j++,sample++){
+          if(!Number.isSafeInteger(offset+sizes[sample]))return {available:false,reason:"Video sample offset is unsafe."};
+          totalBytes+=sizes[sample];offset+=sizes[sample];
+          if(left>0){totalDuration+=timings[ti].delta;left--;}
+          if(!left&&ti+1<timings.length){ti++;left=timings[ti].count;}
+        }
+      }
+      if(sample!==sampleCount)return {available:false,reason:"Video chunk table does not map every sample."};
+      let timescale=null;if(mdhd){const mv=fullBoxView(moov,mdhd),pos=mv.getUint8(0)===1?20:12;if(mv.byteLength>=pos+4)timescale=mv.getUint32(pos,false);}
+      return {available:!!timescale,codec,sampleCount,chunkCount,encodedBytes:totalBytes,timescale,durationSeconds:timescale?totalDuration/timescale:null,reason:timescale?null:"Video media timescale is missing."};
+    }
+    return {available:false,reason:"No MP4 video track was found in movie metadata."};
+  }
+
   function inspectMp4AudioIndex(moov, includeRanges = false) {
     const tracks = mp4Boxes(moov, 0, moov.length).filter(box => box.type === "trak");
     for (const trak of tracks) {
@@ -458,6 +507,7 @@
       if (moov) {
         tracks = findMp4Tracks(moov);
         inspectionNote = "MP4 track handlers inspected locally.";
+        if (tracks.video) tracks.videoIndex = inspectMp4VideoIndex(moov);
         if (tracks.audio) {
           tracks.audioIndex = inspectMp4AudioIndex(moov);
           if (tracks.audioIndex.available) tracks.audioExtraction = { available: true, reason: "Compressed MP4 sample extraction and local AAC-to-PCM decoding are available when the browser supports the required WebCodecs profile." };
