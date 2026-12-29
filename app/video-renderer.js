@@ -52,6 +52,33 @@
     }
     throw new Error("This browser has no supported local VideoEncoder configuration for the selected output size.");
   }
+  function selectFramesForClip(frames, startMs, endMs) {
+    if (!Array.isArray(frames) || !frames.length) throw new Error("Clip cutting requires decoded source frames.");
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs < 0 || endMs <= startMs) {
+      throw new Error("A valid ascending clip timestamp range is required.");
+    }
+    const ordered = frames.map((frame, index) => ({ frame, index,
+      timestampMs: Number.isFinite(frame?.timestampMs) ? frame.timestampMs : null }))
+      .filter(item => item.timestampMs !== null)
+      .sort((a, b) => a.timestampMs - b.timestampMs);
+    const selected = ordered.filter(item => item.timestampMs >= startMs && item.timestampMs < endMs);
+    if (!selected.length) throw new Error("No decoded video frames fall inside the selected clip timestamps.");
+    return selected.map((item, index) => Object.assign({}, item.frame, {
+      sourceTimestampMs: item.timestampMs,
+      timestampMs: Math.max(0, item.timestampMs - startMs),
+      sourceFrameIndex: item.index,
+      clipFrameIndex: index
+    }));
+  }
+  async function renderClip(options) {
+    const opts = options || {};
+    const frames = selectFramesForClip(opts.frames, opts.startMs, opts.endMs);
+    const result = await renderFrames(Object.assign({}, opts, { frames }));
+    return Object.assign({}, result, {
+      clip: { startMs: opts.startMs, endMs: opts.endMs, durationMs: opts.endMs - opts.startMs,
+        selectedFrameCount: frames.length }
+    });
+  }
   async function renderFrames(options) {
     const opts = options || {};
     const frames = opts.frames;
@@ -94,7 +121,8 @@
         const timestampMs = Number.isFinite(item.timestampMs) ? item.timestampMs : index*1000/fps;
         const timestamp = Math.max(previousTimestamp+1, Math.round(timestampMs*1000));
         previousTimestamp = timestamp;
-        const crop = interpolateCrop(opts.reframePlan, timestampMs, sw, sh, width, height);
+        const sourceTimestampMs = Number.isFinite(item.sourceTimestampMs) ? item.sourceTimestampMs : timestampMs;
+        const crop = interpolateCrop(opts.reframePlan, sourceTimestampMs, sw, sh, width, height);
         const sx = Math.max(0, Math.min(sw-1, crop.x*sw));
         const sy = Math.max(0, Math.min(sh-1, crop.y*sh));
         const cw = Math.max(1, Math.min(sw-sx, crop.width*sw));
@@ -127,5 +155,5 @@
       if (typeof canvas.close === "function") canvas.close();
     }
   }
-  root.ViralCutVideoRenderer = Object.freeze({ getCapabilities, interpolateCrop, renderFrames });
+  root.ViralCutVideoRenderer = Object.freeze({ getCapabilities, interpolateCrop, selectFramesForClip, renderClip, renderFrames });
 })(globalThis);
