@@ -161,3 +161,9 @@ The highlight export controls check for timestamped transcript segments or saved
 ## Video-sample export readiness
 
 Each suggested highlight checks the saved local video sample payload, decode-order timestamps, and supported AVC decoder configuration before enabling WebM export. Until all three are present, the export action is disabled and tells the user to extract supported video samples first. This prevents an enabled action from immediately failing when extraction has not been performed or the source codec configuration is unsupported.
+
+## Guided import-to-clip preparation
+
+The workspace now provides **Prepare clips automatically**. After the user downloads Whisper Tiny once, this local workflow runs source inspection, compressed audio extraction, audio integrity validation, AAC-to-PCM decoding, timestamped Whisper transcription, compressed video sample extraction, and transcript highlight ranking. It reuses existing local processing functions and IndexedDB assets, and stops with a clear error if a required artifact is missing or the source codec is unsupported.
+
+Preparation remains foreground browser work. The tab must remain active, and browser or operating-system resource limits can interrupt it. This does not provide Android screen-off background processing or desktop worker integration. Users review suggestions and export clips individually.
