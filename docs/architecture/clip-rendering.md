@@ -147,3 +147,8 @@ Each highlight export now includes an enabled-by-default “Burn captions into v
 ## Highlight export controls rendering correction
 
 The highlight list now renders its candidate markup with a single array join, and the optional caption checkbox correctly interpolates its disabled state while an export is running. This prevents the highlight list renderer from failing on the duplicate join and keeps the caption checkbox available to the export action. Source guardrails were added; browser UI tests were not run.
+
+
+## Original-audio export readiness
+
+The highlight list checks whether the source media has a saved Float32 PCM Blob and matching PCM metadata. The “Include original audio” option is disabled and explains “Original audio unavailable · decode audio first” until those local audio assets exist. This makes the video-only fallback visible before export rather than only after the file has been created. Audio remains optional; users can export silent clips when they do not need the original soundtrack.
