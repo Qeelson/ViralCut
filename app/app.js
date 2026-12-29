@@ -838,7 +838,8 @@
     const id=button.dataset.id,index=Number(button.dataset.index),job=await get(STORE_JOBS,id),editor=job?.analysis?.captionEditor;
     if(!editor)throw new Error("Create the caption editor first.");
     const root=$("job-list"),fields=Array.from(root.querySelectorAll("[data-id]")).filter(el=>el.dataset.id===id),textInput=fields.find(el=>el.hasAttribute("data-caption-cue")&&Number(el.dataset.captionCue)===index),startInput=fields.find(el=>el.hasAttribute("data-caption-start")&&Number(el.dataset.captionStart)===index),endInput=fields.find(el=>el.hasAttribute("data-caption-end")&&Number(el.dataset.captionEnd)===index);
-    editor.track=window.ViralCutCaptions.editCaptionCue(editor.track,index,{text:q("data-caption-cue").value,startMs:Number(q("data-caption-start").value),endMs:Number(q("data-caption-end").value)});
+    if(!textInput||!startInput||!endInput)throw new Error("Caption editor fields could not be found.");
+    editor.track=window.ViralCutCaptions.editCaptionCue(editor.track,index,{text:textInput.value,startMs:Number(startInput.value),endMs:Number(endInput.value)});
     job.analysis.captionEditor=editor;job.updatedAt=new Date().toISOString();await put(STORE_JOBS,job);await renderJobs();toast("Caption cue saved.");
   }
   async function saveCaptionStyle(event) {
