@@ -1,7 +1,6 @@
 package app.viralcut.android
 
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -36,7 +35,7 @@ class MainActivity : Activity() {
                 if (uri != null) {
                     Thread {
                         try {
-                            val imported = sourceStore.import(uri)
+                            val imported = sourceStore.copyFromUri(uri)
                             val detail = JSONObject()
                                 .put("ok", true)
                                 .put("sourceId", imported.sourceId)
