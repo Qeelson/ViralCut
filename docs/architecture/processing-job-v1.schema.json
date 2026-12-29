@@ -19,14 +19,153 @@
     "analysis"
   ],
   "$defs": {
-    "trackObservation": { "type": "object", "additionalProperties": false, "required": ["timestampMs", "box", "confidence"],
-      "properties": { "timestampMs": { "type": "integer", "minimum": 0 }, "box": { "type": "object", "additionalProperties": false, "required": ["x", "y", "width", "height"],
-        "properties": { "x": { "type": "number", "minimum": 0, "maximum": 1 }, "y": { "type": "number", "minimum": 0, "maximum": 1 }, "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, "height": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 } } },
-        "confidence": { "type": ["number", "null"], "minimum": 0 } } },
-    "trackBase": { "type": "object", "additionalProperties": false, "required": ["id", "kind", "firstTimestampMs", "lastTimestampMs", "observationCount", "persistence", "averageSignal", "observations"],
-      "properties": { "id": { "type": "string" }, "kind": { "type": "string" }, "firstTimestampMs": { "type": "integer", "minimum": 0 }, "lastTimestampMs": { "type": "integer", "minimum": 0 }, "observationCount": { "type": "integer", "minimum": 1 }, "persistence": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, "averageSignal": { "type": ["number", "null"], "minimum": 0 }, "observations": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/trackObservation" } } } },
-    "faceTrackList": { "type": "array", "items": { "allOf": [{ "$ref": "#/$defs/trackBase" }, { "properties": { "kind": { "const": "face" }, "id": { "pattern": "^face-[0-9]+$" } } }] } },
-    "visualRegionTrackList": { "type": "array", "items": { "allOf": [{ "$ref": "#/$defs/trackBase" }, { "properties": { "kind": { "const": "visual-region" }, "id": { "pattern": "^visual-region-[0-9]+$" } } }] } }
+    "trackObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "timestampMs",
+        "box",
+        "confidence"
+      ],
+      "properties": {
+        "timestampMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "box": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "x",
+            "y",
+            "width",
+            "height"
+          ],
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "y": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "width": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "height": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    },
+    "trackBase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "firstTimestampMs",
+        "lastTimestampMs",
+        "observationCount",
+        "persistence",
+        "averageSignal",
+        "observations"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "firstTimestampMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lastTimestampMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "observationCount": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "persistence": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "averageSignal": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "observations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/trackObservation"
+          }
+        }
+      }
+    },
+    "faceTrackList": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/trackBase"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "face"
+              },
+              "id": {
+                "pattern": "^face-[0-9]+$"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "visualRegionTrackList": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/trackBase"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "visual-region"
+              },
+              "id": {
+                "pattern": "^visual-region-[0-9]+$"
+              }
+            }
+          }
+        ]
+      }
+    }
   },
   "properties": {
     "schemaVersion": {
@@ -276,63 +415,405 @@
       "properties": {
         "highlightSettings": {
           "oneOf": [
-            { "type": "null" },
+            {
+              "type": "null"
+            },
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["clipCount", "minDurationSeconds", "maxDurationSeconds", "updatedAt"],
+              "required": [
+                "clipCount",
+                "minDurationSeconds",
+                "maxDurationSeconds",
+                "updatedAt"
+              ],
               "properties": {
-                "clipCount": { "type": "integer", "minimum": 1, "maximum": 30 },
-                "minDurationSeconds": { "type": "integer", "minimum": 5, "maximum": 600 },
-                "maxDurationSeconds": { "type": "integer", "minimum": 5, "maximum": 600 },
-                "updatedAt": { "type": "string", "format": "date-time" }
+                "clipCount": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 30
+                },
+                "minDurationSeconds": {
+                  "type": "integer",
+                  "minimum": 5,
+                  "maximum": 600
+                },
+                "maxDurationSeconds": {
+                  "type": "integer",
+                  "minimum": 5,
+                  "maximum": 600
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
               }
             }
           ]
         },
         "videoFrameAnalysis": {
           "oneOf": [
-            { "type": "null" },
+            {
+              "type": "null"
+            },
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["schemaVersion", "method", "frameCount", "durationMs", "sourceWidth", "sourceHeight", "sampleWidth", "sampleHeight", "averageBrightness", "averageContrast", "averageColorfulness", "strongestSceneChanges", "faceDetectionStatus", "frames", "generatedAt"],
+              "required": [
+                "schemaVersion",
+                "method",
+                "frameCount",
+                "durationMs",
+                "sourceWidth",
+                "sourceHeight",
+                "sampleWidth",
+                "sampleHeight",
+                "averageBrightness",
+                "averageContrast",
+                "averageColorfulness",
+                "strongestSceneChanges",
+                "faceDetectionStatus",
+                "frames",
+                "generatedAt"
+              ],
               "properties": {
-                "schemaVersion": { "const": 1 },
-                "method": { "const": "local-frame-sampling-v1" },
-                "frameCount": { "type": "integer", "minimum": 2, "maximum": 24 },
-                "durationMs": { "type": "number", "exclusiveMinimum": 0 },
-                "sourceWidth": { "type": "integer", "minimum": 1 },
-                "sourceHeight": { "type": "integer", "minimum": 1 },
-                "sampleWidth": { "const": 160 },
-                "sampleHeight": { "const": 90 },
-                "averageBrightness": { "type": "number", "minimum": 0, "maximum": 255 },
-                "averageContrast": { "type": "number", "minimum": 0 },
-                "averageColorfulness": { "type": "number", "minimum": 0, "maximum": 255 },
-                "faceDetectionStatus": { "enum": ["available", "unsupported", "error"] },
+                "schemaVersion": {
+                  "const": 1
+                },
+                "method": {
+                  "const": "local-frame-sampling-v1"
+                },
+                "frameCount": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 24
+                },
+                "durationMs": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "sourceWidth": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "sourceHeight": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "sampleWidth": {
+                  "const": 160
+                },
+                "sampleHeight": {
+                  "const": 90
+                },
+                "averageBrightness": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "averageContrast": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "averageColorfulness": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "faceDetectionStatus": {
+                  "enum": [
+                    "available",
+                    "unsupported",
+                    "error"
+                  ]
+                },
                 "strongestSceneChanges": {
-                  "type": "array", "maxItems": 8,
-                  "items": { "type": "object", "required": ["timestampMs", "score"], "properties": {
-                    "timestampMs": { "type": "integer", "minimum": 0 }, "score": { "type": "number", "minimum": 0, "maximum": 255 }
-                  }, "additionalProperties": false }
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "timestampMs",
+                      "score"
+                    ],
+                    "properties": {
+                      "timestampMs": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "score": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 255
+                      }
+                    },
+                    "additionalProperties": false
+                  }
                 },
                 "frames": {
-                  "type": "array", "minItems": 2, "maxItems": 24,
-                  "items": { "type": "object", "required": ["timestampMs", "brightness", "contrast", "colorfulness", "sceneChangeScore", "lumaGrid", "faces", "faceDetectionStatus", "salientRegions"], "properties": {
-                    "timestampMs": { "type": "integer", "minimum": 0 },
-                    "brightness": { "type": "number", "minimum": 0, "maximum": 255 },
-                    "contrast": { "type": "number", "minimum": 0 },
-                    "colorfulness": { "type": "number", "minimum": 0, "maximum": 255 },
-                    "sceneChangeScore": { "type": "number", "minimum": 0, "maximum": 255 },
-                    "lumaGrid": { "type": "array", "minItems": 64, "maxItems": 64, "items": { "type": "integer", "minimum": 0, "maximum": 255 } },
-                    "faceDetectionStatus": { "enum": ["available", "unsupported", "error"] },
-                    "faces": { "type": "array", "maxItems": 10, "items": { "type": "object", "required": ["x", "y", "width", "height", "confidence"], "properties": { "x": { "type": "number", "minimum": 0, "maximum": 1 }, "y": { "type": "number", "minimum": 0, "maximum": 1 }, "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, "height": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 } }, "additionalProperties": false } },
-                    "salientRegions": { "type": "array", "maxItems": 5, "items": { "type": "object", "required": ["x", "y", "width", "height", "score"], "properties": { "x": { "type": "number", "minimum": 0, "maximum": 1 }, "y": { "type": "number", "minimum": 0, "maximum": 1 }, "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, "height": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, "score": { "type": "number", "minimum": 0, "maximum": 100 } }, "additionalProperties": false } }
-                  }, "additionalProperties": false }
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 24,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "timestampMs",
+                      "brightness",
+                      "contrast",
+                      "colorfulness",
+                      "sceneChangeScore",
+                      "lumaGrid",
+                      "faces",
+                      "faceDetectionStatus",
+                      "salientRegions"
+                    ],
+                    "properties": {
+                      "timestampMs": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "brightness": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 255
+                      },
+                      "contrast": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "colorfulness": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 255
+                      },
+                      "sceneChangeScore": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 255
+                      },
+                      "lumaGrid": {
+                        "type": "array",
+                        "minItems": 64,
+                        "maxItems": 64,
+                        "items": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 255
+                        }
+                      },
+                      "faceDetectionStatus": {
+                        "enum": [
+                          "available",
+                          "unsupported",
+                          "error"
+                        ]
+                      },
+                      "faces": {
+                        "type": "array",
+                        "maxItems": 10,
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "x",
+                            "y",
+                            "width",
+                            "height",
+                            "confidence"
+                          ],
+                          "properties": {
+                            "x": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "width": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "maximum": 1
+                            },
+                            "height": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "maximum": 1
+                            },
+                            "confidence": {
+                              "type": [
+                                "number",
+                                "null"
+                              ],
+                              "minimum": 0,
+                              "maximum": 1
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "salientRegions": {
+                        "type": "array",
+                        "maxItems": 5,
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "x",
+                            "y",
+                            "width",
+                            "height",
+                            "score"
+                          ],
+                          "properties": {
+                            "x": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "width": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "maximum": 1
+                            },
+                            "height": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "maximum": 1
+                            },
+                            "score": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
                 },
-                "subjectTracks": { "type": "object", "additionalProperties": false, "required": ["method", "faceTracks", "visualRegionTracks"],
-                  "properties": { "method": { "const": "adjacent-frame-box-association-v1" }, "faceTracks": { "$ref": "#/$defs/faceTrackList" }, "visualRegionTracks": { "$ref": "#/$defs/visualRegionTrackList" } } },
-                "generatedAt": { "type": "string", "format": "date-time" }
+                "subjectTracks": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "method",
+                    "faceTracks",
+                    "visualRegionTracks"
+                  ],
+                  "properties": {
+                    "method": {
+                      "const": "adjacent-frame-box-association-v1"
+                    },
+                    "faceTracks": {
+                      "$ref": "#/$defs/faceTrackList"
+                    },
+                    "visualRegionTracks": {
+                      "$ref": "#/$defs/visualRegionTrackList"
+                    }
+                  }
+                },
+                "generatedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "reframePlan": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "schemaVersion",
+                    "method",
+                    "targetAspectRatio",
+                    "sourceAspectRatio",
+                    "frames"
+                  ],
+                  "properties": {
+                    "schemaVersion": {
+                      "const": 1
+                    },
+                    "method": {
+                      "const": "smoothed-saliency-reframe-guide-v1"
+                    },
+                    "targetAspectRatio": {
+                      "enum": [
+                        "9:16",
+                        "1:1",
+                        "16:9"
+                      ]
+                    },
+                    "sourceAspectRatio": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "frames": {
+                      "type": "array",
+                      "minItems": 2,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "timestampMs",
+                          "x",
+                          "y",
+                          "width",
+                          "height",
+                          "focusX",
+                          "focusY",
+                          "focusSource"
+                        ],
+                        "properties": {
+                          "timestampMs": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "x": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "width": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "maximum": 1
+                          },
+                          "height": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "maximum": 1
+                          },
+                          "focusX": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "focusY": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "focusSource": {
+                            "enum": [
+                              "face-detection",
+                              "visual-saliency",
+                              "center"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           ]
