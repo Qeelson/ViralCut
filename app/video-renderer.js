@@ -75,7 +75,7 @@
     const video=ebmlElement("E0",bytesJoin([ebmlElement("B0",ebmlUint(width,2)),ebmlElement("BA",ebmlUint(height,2))]));
     const track=ebmlElement("AE",bytesJoin([
       ebmlElement("D7",ebmlUint(1,1)),ebmlElement("73C5",ebmlUint(1,1)),
-      ebmlElement("83",ebmlUint(1,1)),ebmlElement("86",ebmlText(codecId)),video
+      ebmlElement("83",ebmlUint(1,1)),ebmlElement("86",ebmlText(codecId)),ebmlElement("23E383",ebmlUint(Math.round(1000000000/(Number(metadata.fps)||30)),4)),video
     ]));
     const tracks=ebmlElement("1654AE6B",track);
     const ordered=chunks.slice().sort((a,b)=>a.timestamp-b.timestamp);
@@ -191,7 +191,7 @@
     if (width < 2 || height < 2 || width > 3840 || height > 2160) throw new Error("Output dimensions must be between 2 and 3840 by 2160 pixels.");
     if (!getCapabilities().supported) throw new Error("WebCodecs VideoEncoder and VideoFrame are required for offline local rendering in this browser.");
     const bitrate = Math.max(250000, Math.min(30000000, Number(opts.bitrate) || Math.round(width*height*fps*0.08)));
-    const allowedCodecs = opts.outputFormat === "webm" ? CODECS.filter(codec => !/^avc1/.test(codec)) : CODECS;
+    const allowedCodecs = opts.outputFormat === "webm" ? CODECS.filter(codec => /^vp09/.test(codec)) : CODECS;
     const config = await supportedConfig(width, height, fps, bitrate, allowedCodecs);
     const { canvas, context } = makeCanvas(width, height);
     let encoderError = null, encodedCount = 0, byteCount = 0, closed = false;
