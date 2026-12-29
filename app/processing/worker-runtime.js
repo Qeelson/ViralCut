@@ -180,7 +180,7 @@
   }
 
 
-  function inspectMp4VideoIndex(moov) {
+  function inspectMp4VideoIndex(moov, includeRanges = false) {
     const tracks = mp4Boxes(moov, 0, moov.length).filter(box => box.type === "trak");
     for (const trak of tracks) {
       const mdia = childBox(moov, trak, "mdia");
@@ -209,21 +209,26 @@
       const timingCount=ts.getUint32(4,false),timings=[];
       if(ts.byteLength<8+timingCount*8)return {available:false,reason:"Video timing table is truncated."};
       for(let i=0;i<timingCount;i++)timings.push({count:ts.getUint32(8+i*8,false),delta:ts.getUint32(12+i*8,false)});
+      const stss=childBox(moov,stbl,"stss"), syncSamples=new Set();
+      if(stss){const sv=fullBoxView(moov,stss),count=sv.getUint32(4,false);if(sv.byteLength<8+count*4)return {available:false,reason:"Video sync-sample table is truncated."};for(let i=0;i<count;i++)syncSamples.add(sv.getUint32(8+i*4,false));}
       let sample=0,ti=0,left=timings[0]?.count||0,totalDuration=0,totalBytes=0;
+      const sampleRanges=includeRanges?[]:null;
       for(let chunk=1;chunk<=offsets.length&&sample<sampleCount;chunk++){
         let map=null;for(const item of maps)if(item.first<=chunk)map=item;else break;
         if(!map||!map.count)return {available:false,reason:"Video sample-to-chunk mapping is invalid."};
         let offset=offsets[chunk-1];
         for(let j=0;j<map.count&&sample<sampleCount;j++,sample++){
           if(!Number.isSafeInteger(offset+sizes[sample]))return {available:false,reason:"Video sample offset is unsafe."};
+          const duration=left>0?timings[ti].delta:0;
+          if(sampleRanges)sampleRanges.push({offset,size:sizes[sample],decodeTime:totalDuration,duration,keyframe:!stss||syncSamples.has(sample+1),sampleIndex:sample});
           totalBytes+=sizes[sample];offset+=sizes[sample];
-          if(left>0){totalDuration+=timings[ti].delta;left--;}
+          if(left>0){totalDuration+=duration;left--;}
           if(!left&&ti+1<timings.length){ti++;left=timings[ti].count;}
         }
       }
       if(sample!==sampleCount)return {available:false,reason:"Video chunk table does not map every sample."};
       let timescale=null;if(mdhd){const mv=fullBoxView(moov,mdhd),pos=mv.getUint8(0)===1?20:12;if(mv.byteLength>=pos+4)timescale=mv.getUint32(pos,false);}
-      return {available:!!timescale,codec,sampleCount,chunkCount,encodedBytes:totalBytes,timescale,durationSeconds:timescale?totalDuration/timescale:null,reason:timescale?null:"Video media timescale is missing."};
+      return {available:!!timescale,codec,sampleCount,chunkCount,encodedBytes:totalBytes,timescale,durationSeconds:timescale?totalDuration/timescale:null,reason:timescale?null:"Video media timescale is missing.",...(sampleRanges?{sampleRanges:sampleRanges.map(item=>({...item,timestampMs:item.decodeTime/timescale*1000,durationMs:item.duration/timescale*1000}))}:{})};
     }
     return {available:false,reason:"No MP4 video track was found in movie metadata."};
   }
@@ -298,6 +303,38 @@
     return { available: false, reason: "No MP4 audio track was found in movie metadata." };
   }
 
+
+  async function extractMp4VideoPayload(blob, requestId) {
+    send({type:"progress",requestId,percent:2,stage:"Locating MP4 movie metadata"});
+    let offset=0,moov=null,checked=0;
+    while(offset+8<=blob.size&&checked++<10000){
+      const header=new Uint8Array(await blob.slice(offset,offset+16).arrayBuffer());
+      if(header.length<8)break;
+      const view=new DataView(header.buffer,header.byteOffset,header.byteLength);
+      let size=view.getUint32(0,false),headerSize=8;const type=ascii(header,4,4);
+      if(size===1&&header.length>=16){const large=view.getBigUint64(8,false);if(large>BigInt(Number.MAX_SAFE_INTEGER))break;size=Number(large);headerSize=16;}
+      else if(size===0)size=blob.size-offset;
+      if(!Number.isSafeInteger(size)||size<headerSize||offset+size>blob.size)break;
+      if(type==="moov"){if(size>MAX_MOOV_BYTES)throw new Error("MP4 movie metadata exceeds the safe 32 MiB extraction limit.");moov=new Uint8Array(await blob.slice(offset,offset+size).arrayBuffer());break;}
+      offset+=size;
+    }
+    if(!moov)throw new Error("Could not locate readable MP4 movie metadata.");
+    send({type:"progress",requestId,percent:8,stage:"Indexing compressed video samples"});
+    const index=inspectMp4VideoIndex(moov,true);
+    if(!index.available)throw new Error(index.reason);
+    if(index.encodedBytes>268435456)throw new Error("Compressed video exceeds the 256 MiB safe extraction limit. Use a shorter or smaller source video.");
+    const parts=[];let extracted=0;
+    for(let i=0;i<index.sampleRanges.length;i++){
+      const sample=index.sampleRanges[i];
+      if(sample.offset<0||sample.size<=0||sample.offset+sample.size>blob.size)throw new Error("An indexed video sample points outside the source file.");
+      const part=await blob.slice(sample.offset,sample.offset+sample.size).arrayBuffer();
+      if(part.byteLength!==sample.size)throw new Error("A compressed video sample could not be read completely.");
+      parts.push(part);extracted+=part.byteLength;
+      if(i%32===0||i+1===index.sampleRanges.length)send({type:"progress",requestId,percent:10+Math.round((i+1)/index.sampleRanges.length*85),stage:"Reading video samples "+(i+1)+" of "+index.sampleRanges.length});
+    }
+    if(extracted!==index.encodedBytes)throw new Error("Extracted video byte count does not match the MP4 sample index.");
+    return {videoPayload:new Blob(parts,{type:"application/octet-stream"}),codec:index.codec,sampleCount:index.sampleCount,sampleSizes:index.sampleRanges.map(item=>item.size),sampleTimestampsMs:index.sampleRanges.map(item=>item.timestampMs),sampleDurationsMs:index.sampleRanges.map(item=>item.durationMs),keyframes:index.sampleRanges.map(item=>item.keyframe),encodedBytes:extracted,timescale:index.timescale,durationSeconds:index.durationSeconds,format:"concatenated-mp4-video-samples",timestampMode:"decode-time-only"};
+  }
 
   async function extractMp4AudioPayload(blob, requestId) {
     send({ type: "progress", requestId, percent: 2, stage: "Locating MP4 movie metadata" });
@@ -574,6 +611,10 @@
       } else if (message.type === "media-inspect") {
         const result = await inspectSource(blob, requestId);
         send({ type: "completed", requestId, result: Object.assign({ operation: "media-inspect" }, result) });
+      } else if (message.type === "video-sample-extract") {
+        if (!/\.mp4$|\.m4v$|\.mov$/i.test(job.source.name || "") && !/(mp4|quicktime)/i.test(blob.type || "")) throw new Error("Initial local video sample extraction supports MP4 and MOV files only.");
+        const result = await extractMp4VideoPayload(blob, requestId);
+        send({ type: "completed", requestId, result: Object.assign({ operation: "video-sample-extract" }, result) });
       } else if (message.type === "audio-sample-extract") {
         if (!/\.mp4$|\.m4v$|\.mov$/i.test(job.source.name || "") && !/(mp4|quicktime)/i.test(blob.type || "")) throw new Error("Initial local audio sample extraction supports MP4 and MOV files only.");
         const result = await extractMp4AudioPayload(blob, requestId);
