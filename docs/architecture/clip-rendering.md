@@ -102,3 +102,8 @@ If local PCM has not been decoded and saved, export remains video-only and says 
 The WebM clip renderer now draws the active timed caption cue onto each output frame before encoding. It wraps text to the configured line limit and applies the saved font family, size, text colour, outline, background opacity/colour, uppercase setting and top/centre/bottom placement. The export action passes the saved caption-editor track when its source interval matches the selected highlight, preserving edited cue text and timing; otherwise it builds a fresh track from the local transcription and applies the saved style preset. Captions are therefore burned into the video pixels rather than only supplied as a separate subtitle file. WebVTT and SRT downloads remain available separately.
 
 This remains a source-level implementation. Rendering, font availability, subtitle timing, readability across aspect ratios, and actual player playback have not been tested on devices. The current caption cue timing is estimated from Whisper segment durations rather than word-level alignment.
+
+
+## Highlight export cancellation
+
+The workspace now provides a Cancel export action while a highlight is being exported. An AbortController is passed through local AVC decoding, VP9 video encoding and Opus audio encoding. The decoder and encoders check cancellation while processing and while waiting for codec queues to drain. The workspace releases decoded VideoFrames in the export cleanup path and reports when an export was cancelled. Cancellation is cooperative: a browser codec operation already executing may take time to return control, and this does not create a persistent background job.
