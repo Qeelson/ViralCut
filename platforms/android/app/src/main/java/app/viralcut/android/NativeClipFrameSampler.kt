@@ -16,7 +16,7 @@ import kotlin.math.min
 
 /**
  * Sequentially decodes every compressed video sample in each highlight interval.
- * Frames are persisted at a bounded preview rate after applying the time-matched crop guide.
+ * Every decoded frame is persisted after applying the time-matched crop guide. The encoder uses source presentation timestamps.
  * This is a decoded frame sequence, not a muxed video export.
  */
 internal class NativeClipFrameSampler {
@@ -74,16 +74,14 @@ internal class NativeClipFrameSampler {
                 .put("durationMs", endMs - startMs)
                 .put("decodedFrameCount", decoded)
                 .put("savedFrameCount", frames.length())
-                .put("frameRateLimit", PREVIEW_FPS)
                 .put("frames", frames))
         }
         require(totalFrames > 0) { "Android did not produce any crop-guided decoded preview frames." }
         val result = JSONObject()
             .put("schemaVersion", 2)
-            .put("method", "android-mediacodec-sequential-decode-crop-guided-frame-sequence-v1")
+            .put("method", "android-mediacodec-sequential-full-frame-crop-guided-sequence-v2")
             .put("continuousVideoDecode", true)
             .put("allFramesDecoded", true)
-            .put("savedPreviewFrameRate", PREVIEW_FPS)
             .put("cropGuideAppliedToPreviewFrames", true)
             .put("videoExportReady", false)
             .put("totalDecodedFrameCount", totalDecoded)
@@ -91,7 +89,7 @@ internal class NativeClipFrameSampler {
             .put("clips", clips)
         val output = File(outputDirectory, "clip-previews.json")
         output.writeText(result.toString(), Charsets.UTF_8)
-        callbacks.onProgress(100, "Continuous clip decoding complete")
+        callbacks.onProgress(100, "Full-frame-rate clip decoding complete")
         return output
     }
 
@@ -110,8 +108,6 @@ internal class NativeClipFrameSampler {
         var decodedFrames = 0L
         var inputDone = false
         var outputDone = false
-        var nextSaveUs = startMs * 1000L
-        val saveIntervalUs = 1_000_000L / PREVIEW_FPS
         var savedIndex = 0
         try {
             extractor.setDataSource(source.absolutePath)
@@ -157,7 +153,7 @@ internal class NativeClipFrameSampler {
                             if (image != null) {
                                 try {
                                     decodedFrames++
-                                    if (info.presentationTimeUs >= nextSaveUs) {
+                                    run {
                                         val bitmap = imageToBitmap(image)
                                         try {
                                             val timestampMs = info.presentationTimeUs / 1000L
@@ -181,7 +177,6 @@ internal class NativeClipFrameSampler {
                                                 savedIndex++
                                             } finally { crop.bitmap.recycle() }
                                         } finally { bitmap.recycle() }
-                                        nextSaveUs = info.presentationTimeUs + saveIntervalUs
                                     }
                                 } finally { image.close() }
                             }
@@ -257,7 +252,6 @@ internal class NativeClipFrameSampler {
     }
 
     companion object {
-        private const val PREVIEW_FPS = 8
         private const val JPEG_QUALITY = 82
         private const val TIMEOUT_US = 10_000L
     }
