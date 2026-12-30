@@ -1020,3 +1020,20 @@ assert.match(nativeReadyUi,/job\.state === "clips-ready" \? "Clips ready"/);
 const nativeReadyManifest=await readFile(new URL("../../platforms/android/app/src/main/java/app/viralcut/android/NativeClipAudioMuxer.kt",import.meta.url),"utf8");
 assert.match(nativeReadyManifest,/\.put\("clipsReady", true\)/);
 console.log("PASS: Android clip outputs transition to a terminal clips-ready state instead of paused/retryable");
+
+
+// Guard Android Save to device through the Storage Access Framework.
+const nativeSaveActivity=await readFile(new URL("../../platforms/android/app/src/main/java/app/viralcut/android/MainActivity.kt",import.meta.url),"utf8");
+assert.match(nativeSaveActivity,/fun saveNativeClip\(jobId: String, filename: String\)/);
+assert.match(nativeSaveActivity,/Intent\(Intent\.ACTION_CREATE_DOCUMENT\)/);
+assert.match(nativeSaveActivity,/REQUEST_SAVE_CLIP/);
+assert.match(nativeSaveActivity,/input\.copyTo\(output, 1024 \* 1024\)/);
+assert.match(nativeSaveActivity,/viralcut-native-clip-saved/);
+const nativeSaveBridge=await readFile(new URL("../../app/platform-bridge.js",import.meta.url),"utf8");
+assert.match(nativeSaveBridge,/function saveNativeClip\(jobId, filename\)/);
+assert.match(nativeSaveBridge,/saveNativeClip,/);
+const nativeSaveUi=await readFile(new URL("../../app/native-jobs.js",import.meta.url),"utf8");
+assert.match(nativeSaveUi,/Save to device/);
+assert.match(nativeSaveUi,/saveNativeClip\(jobId, filename\)/);
+assert.match(nativeSaveUi,/viralcut-native-clip-saved/);
+console.log("PASS: Android native clip library can save validated MP4 files to a user-selected document location");
