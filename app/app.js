@@ -985,6 +985,47 @@
     const content=format==="vtt"?window.ViralCutCaptions.toWebVtt(track):window.ViralCutCaptions.toSrt(track),blob=new Blob([content],{type:format==="vtt"?"text/vtt":"application/x-subrip"}),url=URL.createObjectURL(blob),a=document.createElement("a");
     a.href=url;a.download="viralcut-captions-"+id+"."+format;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
+  async function renderNativeJobs() {
+    const list = $("native-job-list");
+    const status = $("native-job-status");
+    if (!list || !status) return;
+    const platform = window.ViralCutPlatform;
+    if (!platform?.getNativeJobs) {
+      status.textContent = "Native job history is available in the installed Android app.";
+      list.innerHTML = '<div class="empty-state compact"><strong>Android app required</strong></div>';
+      return;
+    }
+    try {
+      const result = platform.getNativeJobs();
+      if (!result.available || !result.jobs.length) {
+        status.textContent = "No Android native jobs have been queued on this device.";
+        list.innerHTML = '<div class="empty-state compact"><strong>No native jobs yet</strong><p>Import a video in the Android app and queue native preparation.</p></div>';
+        return;
+      }
+      status.textContent = result.jobs.length + " native job" + (result.jobs.length === 1 ? "" : "s") + " on this device.";
+      list.innerHTML = result.jobs.map(job => {
+        const canView = job.state === "paused" && job.hasCheckpoint;
+        return '<article class="job-card"><div class="job-card-top"><div><strong>' + safeText(job.jobId) + '</strong><p>' + safeText(job.stage || job.state) + '</p></div><span class="subtle-label">' + safeText(job.state) + '</span></div><div class="job-progress"><span style="width:' + Math.max(0,Math.min(100,Number(job.progress)||0)) + '%"></span></div><div class="job-card-actions">' + (canView ? '<button class="secondary-button" type="button" data-action="native-clips" data-id="' + safeText(job.jobId) + '">View clips</button>' : '') + (["paused","interrupted","failed"].includes(job.state) ? '<button class="secondary-button" type="button" data-action="retry-native-job" data-id="' + safeText(job.jobId) + '">Retry job</button>' : '') + '</div><div class="native-clips-inline" id="native-clips-' + safeText(job.jobId) + '"></div>' + (job.lastError ? '<p class="subtle-label">' + safeText(job.lastError) + '</p>' : '') + '</article>';
+      }).join("");
+    } catch (error) {
+      status.textContent = error.message || "Native job history could not be loaded.";
+      list.innerHTML = '<div class="empty-state compact"><strong>Could not load native jobs</strong></div>';
+    }
+  }
+
+  async function renderNativeClips(jobId) {
+    const target = $("native-clips-" + jobId);
+    if (!target) return;
+    const result = window.ViralCutPlatform.getNativeClips(jobId);
+    if (!result.clips.length) {
+      target.innerHTML = '<p class="subtle-label">No exported clips were found for this job.</p>';
+      return;
+    }
+    target.innerHTML = '<div class="native-clip-items">' + result.clips.map(clip =>
+      '<div class="native-clip-item"><span><strong>' + safeText(clip.title) + '</strong><small>' + safeText(clip.filename) + ' · ' + bytes(clip.bytes) + '</small></span><span><button class="secondary-button" type="button" data-action="native-open-clip" data-id="' + safeText(jobId) + '" data-filename="' + safeText(clip.filename) + '">Play</button> <button class="secondary-button" type="button" data-action="native-share-clip" data-id="' + safeText(jobId) + '" data-filename="' + safeText(clip.filename) + '">Share</button></span></div>'
+    ).join("") + '</div>';
+  }
+
   async function renderNativePlatformStatus() {
     const capabilities = window.ViralCutPlatform?.getCapabilities?.() || { platform: "web", nativeHost: false, nativeMediaEngine: false, screenOffProcessing: false, message: "Platform capabilities are unavailable." };
     const label = $("native-platform-label");
@@ -1009,6 +1050,10 @@
     const { action, id } = button.dataset;
     try {
       if (action === "project") openProjectDialog(id);
+      if (action === "native-clips") await renderNativeClips(id);
+      if (action === "native-open-clip") window.ViralCutPlatform.openNativeClip(id, button.dataset.filename);
+      if (action === "native-share-clip") window.ViralCutPlatform.shareNativeClip(id, button.dataset.filename);
+      if (action === "retry-native-job") { window.ViralCutPlatform.retryNativeJob(id); await renderNativeJobs(); toast("Native job retry requested."); }
       if (action === "worker-check") await checkJobInWorker(id);
       if (action === "inspect-media") await inspectJobMedia(id);
       if (action === "extract-audio") await extractJobAudioSamples(id);
@@ -1069,6 +1114,9 @@
       $("job-list").addEventListener("change", event => saveCaptionStyle(event).catch(error => toast(error.message)));
       await migrateLegacyJobs();
       await renderNativePlatformStatus();
+      await renderNativeJobs();
+      $("native-job-list").addEventListener("click", handleAction);
+      $("native-job-refresh").addEventListener("click", renderNativeJobs);
       const nativeCapabilities = window.ViralCutPlatform?.getCapabilities?.();
       const androidImportButton = $("android-import-button");
       if (androidImportButton && nativeCapabilities?.nativeHost && nativeCapabilities?.sourcePicker) {
