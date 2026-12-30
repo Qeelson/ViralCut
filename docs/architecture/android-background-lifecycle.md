@@ -147,3 +147,8 @@ When the native encoder and AAC muxer have written the final MP4 files and the c
 ## Android user-selected clip export
 
 The native Android clip library now exposes **Save to device** alongside Play and Share. The action validates the job and clip filename against the native job workspace, opens Android's Storage Access Framework save dialog with an MP4 filename, and streams the private output file to the user-selected destination using a bounded 1 MiB copy buffer. It does not request broad media or storage permissions and works through the document provider on supported Android versions. The WebView receives a completion or cancellation event and displays the result. The app retains its own private copy. This implementation is committed source code; Android build, provider compatibility, and physical-device save/playback have not been verified.
+
+
+## Save native MP4 clips to a user-selected location
+
+Each completed Android clip has a **Save to device** action in native job history. The host opens Android's Storage Access Framework document-creation picker, proposes the original MP4 filename, and streams the private clip file to the destination in 1 MiB blocks. It does not request broad storage permission or expose a raw filesystem path to the WebView. The host verifies that the number of bytes copied matches the source file before reporting success; cancellation and copy errors are returned to the UI. The user chooses the destination, which may be device storage or a document provider they have connected. This export path is separate from Play and Share. Android document-provider behavior and large-file saves still require physical-device testing.
