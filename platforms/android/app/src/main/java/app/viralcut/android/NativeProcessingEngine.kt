@@ -103,6 +103,7 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                 val clipPreviewSummary = JSONObject(clipPreviewFile.readText(Charsets.UTF_8))
                 val encodedPreviewFile = NativeClipVideoEncoder().encodeAll(
                     clipPreviewFile,
+                    transcriptFile,
                     result.outputDirectory,
                     object : NativeClipVideoEncoder.Callbacks {
                         override fun onProgress(percent: Int, stage: String) {
@@ -162,6 +163,7 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     .put("encodedPreviewManifest", encodedPreviewFile.absolutePath)
                     .put("encodedPreviewCount", encodedPreviewSummary.optJSONArray("clips")?.length() ?: 0)
                     .put("encodedPreviewAudioIncluded", encodedPreviewSummary.optBoolean("audioIncluded"))
+                    .put("encodedPreviewCaptionBurnIn", encodedPreviewSummary.optBoolean("captionBurnIn"))
                     .put("encodedPreviewFinalExportReady", encodedPreviewSummary.optBoolean("finalExportReady"))
                     .put("finalClipsManifest", finalClipsFile.absolutePath)
                     .put("finalClipCount", finalClipsSummary.optJSONArray("clips")?.length() ?: 0)
@@ -169,8 +171,8 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     .put("finalClipVideoCodec", finalClipsSummary.optString("videoCodec"))
                     .put("finalClipAudioCodec", finalClipsSummary.optString("audioCodec"))
                     .put("finalExportReady", false)
-                callbacks.onCheckpoint(checkpoint.toString(), "H.264 MP4 clips with synchronized AAC audio ready", 100)
-                callbacks.onPaused("Playable MP4 clips with synchronized original audio are ready. Caption burn-in, editing controls and final export packaging are not yet integrated.")
+                callbacks.onCheckpoint(checkpoint.toString(), "Captioned H.264 MP4 clips with synchronized AAC audio ready", 100)
+                callbacks.onPaused("MP4 clips with synchronized original audio and timestamped burned-in captions are ready. Video is still rendered from 8 fps sampled frames; editing controls and the native clip library are not yet integrated.")
             } catch (error: InterruptedException) {
                 callbacks.onFailed("Native media preparation was cancelled.")
             } catch (error: Exception) {
