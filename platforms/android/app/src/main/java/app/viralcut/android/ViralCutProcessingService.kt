@@ -63,9 +63,10 @@ class ViralCutProcessingService : Service() {
                 store.saveCheckpoint(jobId, checkpointJson, stage, percent)
             }
 
-            override fun onPaused(message: String) {
-                store.updateState(jobId, "paused", message)
-                updateNotification(notification("Media preparation paused", message))
+            override fun onOutputsReady(message: String) {
+                store.updateProgress(jobId, 100, "Playable MP4 clips ready")
+                store.updateState(jobId, "clips-ready", message)
+                updateNotification(notification("ViralCut clips ready", message))
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf(startId)
             }
