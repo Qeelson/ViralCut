@@ -973,3 +973,21 @@ const nativeAudioDocs=await readFile(new URL("../../docs/architecture/android-ba
 assert.match(nativeAudioDocs,/Native Android MP4 audio synchronization/);
 assert.match(nativeAudioDocs,/AAC-LC/);
 console.log("PASS: Android native pipeline encodes source-timestamped AAC and muxes it with H.264 MP4 clips");
+
+
+// Guard Android native MP4 clip playback and sharing in the native job history panel.
+const nativeClipUiSource=await readFile(new URL("../../app/native-jobs.js",import.meta.url),"utf8");
+assert.match(nativeClipUiSource,/getNativeClips\(job\.jobId\)/);
+assert.match(nativeClipUiSource,/openNativeClip|openClip\(job\.jobId, clip\.filename, false\)/);
+assert.match(nativeClipUiSource,/shareNativeClip|openClip\(job\.jobId, clip\.filename, true\)/);
+assert.match(nativeClipUiSource,/hasNativeClips/);
+const nativeBridgeUiSource=await readFile(new URL("../../app/platform-bridge.js",import.meta.url),"utf8");
+assert.match(nativeBridgeUiSource,/function getNativeClips\(jobId\)/);
+assert.match(nativeBridgeUiSource,/function openNativeClip\(jobId, filename\)/);
+assert.match(nativeBridgeUiSource,/function shareNativeClip\(jobId, filename\)/);
+const nativeActivityClipSource=await readFile(new URL("../../platforms/android/app/src/main/java/app/viralcut/android/MainActivity.kt",import.meta.url),"utf8");
+assert.match(nativeActivityClipSource,/fun nativeClips\(jobId: String\)/);
+assert.match(nativeActivityClipSource,/fun openNativeClip\(jobId: String, filename: String\)/);
+assert.match(nativeActivityClipSource,/fun shareNativeClip\(jobId: String, filename: String\)/);
+assert.match(nativeActivityClipSource,/FileProvider\.getUriForFile/);
+console.log("PASS: Android native MP4 clips are listed, played, and shared through validated FileProvider URIs");
