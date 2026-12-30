@@ -161,9 +161,13 @@ class MainActivity : Activity() {
         fun nativeClips(jobId: String): String {
             return try {
                 require(jobId.matches(Regex("^[A-Za-z0-9_-]{1,128}$"))) { "Invalid job id." }
-                val root = File(filesDir, "processing-jobs/$jobId").canonicalFile
-                val manifest = File(root, "final-clips.json").canonicalFile
-                require(manifest.parentFile == root && manifest.isFile) { "No completed native clip manifest exists for this job." }
+                val jobRoot = File(filesDir, "processing-jobs/$jobId").canonicalFile
+                require(jobRoot.isDirectory && jobRoot.parentFile == File(filesDir, "processing-jobs").canonicalFile) { "The native job output directory is unavailable." }
+                val manifest = (listOf(jobRoot) + (jobRoot.listFiles()?.filter { it.isDirectory } ?: emptyList()))
+                    .map { File(it, "final-clips.json").canonicalFile }
+                    .firstOrNull { it.isFile && it.parentFile?.parentFile == jobRoot }
+                    ?: error("No completed native clip manifest exists for this job.")
+                val clipRoot = manifest.parentFile!!
                 val source = JSONObject(manifest.readText(Charsets.UTF_8))
                 val clips = source.optJSONArray("clips") ?: org.json.JSONArray()
                 val listed = org.json.JSONArray()
@@ -171,8 +175,8 @@ class MainActivity : Activity() {
                     val clip = clips.getJSONObject(index)
                     val filename = clip.optString("relativePath")
                     require(filename.matches(Regex("^clip-[0-9]{1,4}\\.mp4$"))) { "The native clip manifest contains an invalid filename." }
-                    val file = File(root, filename).canonicalFile
-                    require(file.parentFile == root && file.isFile && file.length() > 0L) { "A native clip file is missing or invalid." }
+                    val file = File(clipRoot, filename).canonicalFile
+                    require(file.parentFile == clipRoot && file.isFile && file.length() > 0L) { "A native clip file is missing or invalid." }
                     val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.files", file)
                     listed.put(JSONObject()
                         .put("title", clip.optString("title", "Suggested clip"))
@@ -205,9 +209,15 @@ class MainActivity : Activity() {
             return try {
                 require(jobId.matches(Regex("^[A-Za-z0-9_-]{1,128}$"))) { "Invalid job id." }
                 require(filename.matches(Regex("^clip-[0-9]{1,4}\\.mp4$"))) { "Invalid clip filename." }
-                val root = File(filesDir, "processing-jobs/$jobId").canonicalFile
-                val file = File(root, filename).canonicalFile
-                require(file.parentFile == root && file.isFile && file.length() > 0L) { "The requested native clip is unavailable." }
+                val jobRoot = File(filesDir, "processing-jobs/$jobId").canonicalFile
+                require(jobRoot.isDirectory && jobRoot.parentFile == File(filesDir, "processing-jobs").canonicalFile) { "The native job output directory is unavailable." }
+                val clipRoot = (listOf(jobRoot) + (jobRoot.listFiles()?.filter { it.isDirectory } ?: emptyList()))
+                    .firstOrNull { directory ->
+                        val manifest = File(directory, "final-clips.json").canonicalFile
+                        manifest.isFile && manifest.parentFile?.parentFile == jobRoot
+                    } ?: error("No completed native clip manifest exists for this job.")
+                val file = File(clipRoot, filename).canonicalFile
+                require(file.parentFile == clipRoot && file.isFile && file.length() > 0L) { "The requested native clip is unavailable." }
                 val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.files", file)
                 val intent = if (share) {
                     Intent(Intent.ACTION_SEND).apply {
