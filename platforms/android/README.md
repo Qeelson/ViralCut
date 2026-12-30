@@ -34,6 +34,12 @@ The SQLite job store now has a versioned migration for stage, progress, attempt 
 The Android workspace now has an Android-only import control backed by the Storage Access Framework. It streams the selected video into app-private storage, hashes it, verifies the copy, and finalizes it under a content-addressed filename without loading the entire file into memory. The browser receives only source metadata and a stable source ID. The source is resolved by the native processing engine using its SHA-256 identifier. The engine now continues beyond transcription to create crop-guided MP4 clips with AAC audio; see the current implementation boundary and native audio muxing section below.
 
 
+### Native clip library
+
+Completed native jobs expose their generated MP4 clips in the Android job history. The bridge validates each job ID and clip filename, resolves files only inside that job's private `processing-jobs/<jobId>` directory, and returns metadata plus a FileProvider content URI. The workspace provides Play and Share actions; Android grants temporary read access to the selected external player or sharing target. The FileProvider is not exported and exposes only the app-private processing-jobs directory.
+
+The current output remains an intermediate preview export: H.264 video is rendered from sampled frames at up to 8 fps, AAC audio is muxed from the source timeline, and transcript captions are burned into sampled frames. This is not yet a full-frame-rate, editable, release-ready final export. Native clip playback and sharing are implemented in source but have not been Gradle-built or device-tested.
+
 ## Native offline Whisper transcription
 
 The Android module now has an NDK build that fetches the pinned whisper.cpp v1.9.6 source at build time and compiles a JNI inference library. On first transcription, the app downloads the pinned multilingual Whisper Tiny model into app-private storage, verifies its exact byte length and SHA-256, and reuses the verified cache thereafter. The processing service decodes the imported video's audio to PCM WAV, resamples and downmixes bounded chunks to mono 16 kHz, runs local Whisper inference, and writes timestamped `transcript.json` into that job's private workspace.
