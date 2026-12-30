@@ -13,6 +13,7 @@ import android.app.Activity
 import android.app.Activity.RESULT_OK
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -152,6 +153,78 @@ class MainActivity : Activity() {
                 NativePcmAudioStore(filesDir).readChunk(jobId, byteOffset, byteLength).toString()
             } catch (error: Exception) {
                 JSONObject().put("ok", false).put("error", error.message ?: "Could not read native PCM audio chunk.").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun nativeClips(jobId: String): String {
+            return try {
+                require(jobId.matches(Regex("^[A-Za-z0-9_-]{1,128}$"))) { "Invalid job id." }
+                val root = File(filesDir, "processing-jobs/$jobId").canonicalFile
+                val manifest = File(root, "final-clips.json").canonicalFile
+                require(manifest.parentFile == root && manifest.isFile) { "No completed native clip manifest exists for this job." }
+                val source = JSONObject(manifest.readText(Charsets.UTF_8))
+                val clips = source.optJSONArray("clips") ?: org.json.JSONArray()
+                val listed = org.json.JSONArray()
+                for (index in 0 until clips.length()) {
+                    val clip = clips.getJSONObject(index)
+                    val filename = clip.optString("relativePath")
+                    require(filename.matches(Regex("^clip-[0-9]{1,4}\\.mp4$"))) { "The native clip manifest contains an invalid filename." }
+                    val file = File(root, filename).canonicalFile
+                    require(file.parentFile == root && file.isFile && file.length() > 0L) { "A native clip file is missing or invalid." }
+                    val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.files", file)
+                    listed.put(JSONObject()
+                        .put("title", clip.optString("title", "Suggested clip"))
+                        .put("filename", filename)
+                        .put("bytes", file.length())
+                        .put("durationMs", clip.optLong("durationMs"))
+                        .put("sourceStartMs", clip.optLong("sourceStartMs"))
+                        .put("sourceEndMs", clip.optLong("sourceEndMs"))
+                        .put("audioIncluded", clip.optBoolean("audioIncluded"))
+                        .put("contentUri", uri.toString()))
+                }
+                JSONObject().put("ok", true).put("jobId", jobId).put("clips", listed).toString()
+            } catch (error: Exception) {
+                JSONObject().put("ok", false)
+                    .put("error", error.message ?: "Could not list native clips.").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun openNativeClip(jobId: String, filename: String): String {
+            return launchNativeClip(jobId, filename, false)
+        }
+
+        @JavascriptInterface
+        fun shareNativeClip(jobId: String, filename: String): String {
+            return launchNativeClip(jobId, filename, true)
+        }
+
+        private fun launchNativeClip(jobId: String, filename: String, share: Boolean): String {
+            return try {
+                require(jobId.matches(Regex("^[A-Za-z0-9_-]{1,128}$"))) { "Invalid job id." }
+                require(filename.matches(Regex("^clip-[0-9]{1,4}\\.mp4$"))) { "Invalid clip filename." }
+                val root = File(filesDir, "processing-jobs/$jobId").canonicalFile
+                val file = File(root, filename).canonicalFile
+                require(file.parentFile == root && file.isFile && file.length() > 0L) { "The requested native clip is unavailable." }
+                val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.files", file)
+                val intent = if (share) {
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "video/mp4"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        clipData = android.content.ClipData.newUri(contentResolver, filename, uri)
+                    }
+                } else {
+                    Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "video/mp4")
+                        clipData = android.content.ClipData.newUri(contentResolver, filename, uri)
+                    }
+                }.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                runOnUiThread { startActivity(Intent.createChooser(intent, if (share) "Share ViralCut clip" else "Play ViralCut clip")) }
+                JSONObject().put("accepted", true).put("filename", filename).toString()
+            } catch (error: Exception) {
+                JSONObject().put("accepted", false)
+                    .put("error", error.message ?: "Could not open native clip.").toString()
             }
         }
 
