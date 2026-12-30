@@ -2,6 +2,11 @@ package app.viralcut.android
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
@@ -21,9 +26,13 @@ internal class NativeClipVideoEncoder {
 
     fun encodeAll(
         previewManifest: File,
+        transcriptFile: File,
         outputDirectory: File,
         callbacks: Callbacks
     ): File {
+        val transcript = JSONObject(transcriptFile.readText(Charsets.UTF_8))
+        require(transcript.optInt("schemaVersion") == 1) { "Unsupported transcript format for captions." }
+        val segments = transcript.optJSONArray("segments") ?: error("Timestamped transcript segments are missing.")
         val manifest = JSONObject(previewManifest.readText(Charsets.UTF_8))
         val clips = manifest.optJSONArray("clips") ?: error("No decoded clip frame sequences are available.")
         val results = org.json.JSONArray()
@@ -34,7 +43,7 @@ internal class NativeClipVideoEncoder {
             val frames = clip.optJSONArray("frames") ?: continue
             if (frames.length() < 2) continue
             val output = File(outputDirectory, "clip-preview-${index + 1}.mp4")
-            val result = encodeOne(clip, frames, previewManifest.parentFile!!, output, callbacks) { frame ->
+            val result = encodeOne(clip, frames, segments, previewManifest.parentFile!!, output, callbacks) { frame ->
                 callbacks.onProgress(
                     ((completed * 100L + frame * 100L / frames.length()) / max(1, clips.length())).toInt().coerceIn(0, 99),
                     "Encoding silent MP4 preview ${index + 1}"
@@ -59,6 +68,7 @@ internal class NativeClipVideoEncoder {
     private fun encodeOne(
         clip: JSONObject,
         frames: org.json.JSONArray,
+        transcriptSegments: org.json.JSONArray,
         root: File,
         output: File,
         callbacks: Callbacks,
@@ -88,6 +98,7 @@ internal class NativeClipVideoEncoder {
         var outputDone = false
         val info = MediaCodec.BufferInfo()
         var submitted = 0
+        var captionCount = 0
         var lastPts = -1L
         try {
             output.parentFile?.mkdirs()
@@ -104,18 +115,24 @@ internal class NativeClipVideoEncoder {
                 try {
                     val normalized = if (bitmap.width != width || bitmap.height != height)
                         Bitmap.createScaledBitmap(bitmap, width, height, true) else bitmap
+                    val captioned = normalized.copy(Bitmap.Config.ARGB_8888, true)
                     try {
+                        val frameTimeMs = item.optLong("timestampMs", clip.optLong("startMs"))
+                        val caption = activeCaption(transcriptSegments, frameTimeMs)
+                        if (caption.isNotBlank()) drawCaption(captioned, caption)
                         val inputIndex = waitForInput(codec, callbacks)
                         val input = codec.getInputBuffer(inputIndex) ?: error("H.264 encoder input buffer is unavailable.")
                         input.clear()
-                        val bytes = bitmapToYuv(normalized, colorFormat)
+                        val bytes = bitmapToYuv(captioned, colorFormat)
                         require(bytes.size <= input.remaining()) { "H.264 encoder input buffer is too small." }
                         input.put(bytes)
+                        if (caption.isNotBlank()) captionCount++
                         val relativeUs = max(0L, (item.optLong("timestampMs") - clip.optLong("startMs")) * 1000L)
                         val pts = max(lastPts + 1L, relativeUs)
                         lastPts = pts
                         codec.queueInputBuffer(inputIndex, 0, bytes.size, pts, 0)
                         submitted++
+                    } finally { captioned.recycle() }
                     } finally { if (normalized !== bitmap) normalized.recycle() }
                 } finally { if (bitmap !== first) bitmap.recycle() }
                 val state = drain(codec, muxer, info, callbacks, false, trackIndex, muxerStarted)
@@ -150,10 +167,66 @@ internal class NativeClipVideoEncoder {
             .put("width", width).put("height", height)
             .put("frameRate", FRAME_RATE)
             .put("frameCount", submitted)
+            .put("captionedFrameCount", captionCount)
+            .put("captionBurnIn", captionCount > 0)
+            .put("captionMethod", "active-whisper-segment-bottom-overlay-v1")
             .put("durationMs", clip.optLong("durationMs"))
             .put("startMs", clip.optLong("startMs"))
             .put("endMs", clip.optLong("endMs"))
             .put("audioIncluded", false)
+    }
+
+    private fun activeCaption(segments: org.json.JSONArray, timestampMs: Long): String {
+        for (i in 0 until segments.length()) {
+            val segment = segments.optJSONObject(i) ?: continue
+            val start = segment.optLong("startMs", -1L)
+            val end = segment.optLong("endMs", -1L)
+            if (timestampMs >= start && timestampMs < end) {
+                return segment.optString("text").trim().replace(Regex("\\s+"), " ")
+            }
+        }
+        return ""
+    }
+
+    private fun drawCaption(bitmap: Bitmap, text: String) {
+        val canvas = Canvas(bitmap)
+        val scale = bitmap.width / 720f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = (bitmap.width * 0.052f).coerceIn(24f, 68f)
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+            setShadowLayer(3f * scale, 1f * scale, 2f * scale, Color.BLACK)
+        }
+        val maxWidth = bitmap.width * 0.88f
+        val words = text.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val lines = mutableListOf<String>()
+        var line = ""
+        for (word in words) {
+            val candidate = if (line.isEmpty()) word else "$line $word"
+            if (line.isNotEmpty() && paint.measureText(candidate) > maxWidth) {
+                lines.add(line)
+                line = word
+            } else line = candidate
+        }
+        if (line.isNotBlank()) lines.add(line)
+        val visible = lines.takeLast(2)
+        if (visible.isEmpty()) return
+        val lineHeight = paint.textSize * 1.22f
+        val blockHeight = lineHeight * visible.size
+        val centerX = bitmap.width / 2f
+        val baselineStart = bitmap.height * 0.84f - (visible.size - 1) * lineHeight
+        val background = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(190, 0, 0, 0) }
+        val bounds = RectF(
+            bitmap.width * 0.045f,
+            baselineStart - paint.textSize * 0.95f,
+            bitmap.width * 0.955f,
+            baselineStart + blockHeight * 0.38f
+        )
+        canvas.drawRoundRect(bounds, 12f * scale, 12f * scale, background)
+        visible.forEachIndexed { index, captionLine ->
+            canvas.drawText(captionLine, centerX, baselineStart + index * lineHeight, paint)
+        }
     }
 
     private data class DrainState(val eos: Boolean, val trackIndex: Int, val muxerStarted: Boolean)
