@@ -12,6 +12,7 @@ import android.webkit.WebViewClient
 import android.app.Activity
 import android.app.Activity.RESULT_OK
 import android.content.Intent
+import java.io.FileInputStream
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.webkit.WebViewAssetLoader
@@ -23,6 +24,8 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var assetLoader: WebViewAssetLoader
     private lateinit var sourceStore: NativeSourceStore
+    private var pendingSaveFilename: String? = null
+    private var pendingSaveFile: File? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,6 +66,32 @@ class MainActivity : Activity() {
     @Deprecated("Use Activity Result APIs when the host migrates to ComponentActivity.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_SAVE_CLIP) {
+            val source = pendingSaveFile
+            val filename = pendingSaveFilename
+            pendingSaveFile = null
+            pendingSaveFilename = null
+            if (resultCode != RESULT_OK || source == null || filename == null) {
+                dispatchSaveResult(JSONObject().put("ok", false).put("cancelled", true).put("error", "Save cancelled."))
+                return
+            }
+            val destination = data?.data
+            if (destination == null) {
+                dispatchSaveResult(JSONObject().put("ok", false).put("error", "No save location was selected."))
+                return
+            }
+            Thread {
+                try {
+                    contentResolver.openOutputStream(destination, "w")?.use { output ->
+                        FileInputStream(source).use { input -> input.copyTo(output, 1024 * 1024) }
+                    } ?: error("Android could not open the selected save location.")
+                    dispatchSaveResult(JSONObject().put("ok", true).put("filename", filename))
+                } catch (error: Exception) {
+                    dispatchSaveResult(JSONObject().put("ok", false).put("error", error.message ?: "Could not save the clip."))
+                }
+            }.start()
+            return
+        }
         if (requestCode != REQUEST_PICK_VIDEO || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         Thread {
@@ -81,6 +110,13 @@ class MainActivity : Activity() {
                 runOnUiThread { dispatchSourceResult(detail) }
             }
         }.start()
+    }
+
+    private fun dispatchSaveResult(detail: JSONObject) {
+        if (!::webView.isInitialized) return
+        runOnUiThread {
+            webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('viralcut-native-clip-saved',{detail:$detail}));", null)
+        }
     }
 
     private fun dispatchSourceResult(detail: JSONObject) {
@@ -240,6 +276,36 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun saveNativeClip(jobId: String, filename: String): String {
+            return try {
+                require(jobId.matches(Regex("^[A-Za-z0-9_-]{1,128}$"))) { "Invalid job id." }
+                require(filename.matches(Regex("^clip-[0-9]{1,4}\\.mp4$"))) { "Invalid clip filename." }
+                val jobRoot = File(filesDir, "processing-jobs/$jobId").canonicalFile
+                require(jobRoot.isDirectory && jobRoot.parentFile == File(filesDir, "processing-jobs").canonicalFile) { "The native job output directory is unavailable." }
+                val clipRoot = (listOf(jobRoot) + (jobRoot.listFiles()?.filter { it.isDirectory } ?: emptyList()))
+                    .firstOrNull { directory ->
+                        val manifest = File(directory, "final-clips.json").canonicalFile
+                        manifest.isFile && manifest.parentFile?.parentFile == jobRoot
+                    } ?: error("No completed native clip manifest exists for this job.")
+                val file = File(clipRoot, filename).canonicalFile
+                require(file.parentFile == clipRoot && file.isFile && file.length() > 0L) { "The requested native clip is unavailable." }
+                pendingSaveFile = file
+                pendingSaveFilename = filename
+                runOnUiThread {
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "video/mp4"
+                        putExtra(Intent.EXTRA_TITLE, filename)
+                    }
+                    startActivityForResult(intent, REQUEST_SAVE_CLIP)
+                }
+                JSONObject().put("accepted", true).put("filename", filename).toString()
+            } catch (error: Exception) {
+                JSONObject().put("accepted", false).put("error", error.message ?: "Could not save native clip.").toString()
+            }
+        }
+
+        @JavascriptInterface
         fun nativeJobs(): String {
             return try {
                 val jobs = org.json.JSONArray()
@@ -301,5 +367,6 @@ class MainActivity : Activity() {
     companion object {
         private const val ASSET_HOST = "appassets.androidplatform.net"
         private const val REQUEST_PICK_VIDEO = 6101
+        private const val REQUEST_SAVE_CLIP = 6102
     }
 }
