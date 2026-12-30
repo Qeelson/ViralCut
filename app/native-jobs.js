@@ -40,7 +40,7 @@
       card.append(meta);
       if (job.lastError) card.append(make("p", "native-job-error", job.lastError));
       const actions = make("div", "row-actions");
-      if (retryable.has(job.state)) {
+      if (retryable.has(job.state) && !hasNativeClips) {
         const retry = make("button", "secondary-button", "Retry from beginning");
         retry.type = "button";
         retry.addEventListener("click", () => runAction(job.jobId, "retry"));
