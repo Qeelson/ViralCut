@@ -82,10 +82,22 @@ class MainActivity : Activity() {
             }
             Thread {
                 try {
-                    contentResolver.openOutputStream(destination, "w")?.use { output ->
-                        FileInputStream(source).use { input -> input.copyTo(output, 1024 * 1024) }
+                    val copiedBytes = contentResolver.openOutputStream(destination, "w")?.use { output ->
+                        FileInputStream(source).use { input ->
+                            val buffer = ByteArray(1024 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                output.write(buffer, 0, count)
+                                total += count
+                            }
+                            output.flush()
+                            total
+                        }
                     } ?: error("Android could not open the selected save location.")
-                    dispatchSaveResult(JSONObject().put("ok", true).put("filename", filename))
+                    require(copiedBytes == source.length()) { "The saved clip size did not match the original. Please try again." }
+                    dispatchSaveResult(JSONObject().put("ok", true).put("filename", filename).put("bytes", copiedBytes))
                 } catch (error: Exception) {
                     dispatchSaveResult(JSONObject().put("ok", false).put("error", error.message ?: "Could not save the clip."))
                 }
