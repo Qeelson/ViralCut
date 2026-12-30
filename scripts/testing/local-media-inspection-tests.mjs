@@ -991,3 +991,15 @@ assert.match(nativeActivityClipSource,/fun openNativeClip\(jobId: String, filena
 assert.match(nativeActivityClipSource,/fun shareNativeClip\(jobId: String, filename: String\)/);
 assert.match(nativeActivityClipSource,/FileProvider\.getUriForFile/);
 console.log("PASS: Android native MP4 clips are listed, played, and shared through validated FileProvider URIs");
+
+
+// Guard native clip manifest lookup in the demux subdirectory of each job workspace.
+const nativeClipPathSource=await readFile(new URL("../../platforms/android/app/src/main/java/app/viralcut/android/MainActivity.kt",import.meta.url),"utf8");
+assert.match(nativeClipPathSource,/val clipRoot = manifest\.parentFile!!/);
+assert.match(nativeClipPathSource,/firstOrNull \{ directory ->/);
+assert.match(nativeClipPathSource,/file\.parentFile == clipRoot/);
+const nativeClipPanelSource=await readFile(new URL("../../app/native-jobs.js",import.meta.url),"utf8");
+assert.match(nativeClipPanelSource,/let hasNativeClips = false/);
+assert.match(nativeClipPanelSource,/retryable\.has\(job\.state\) && !hasNativeClips/);
+assert.match(nativeClipPanelSource,/getNativeClips\(job\.jobId\)/);
+console.log("PASS: native clip UI resolves manifests under the per-job demux workspace and avoids redundant retries");
