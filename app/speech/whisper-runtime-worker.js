@@ -10,6 +10,7 @@ const runtimeReadyPromise = new Promise((resolve, reject) => {
 });
 var Module = {
   locateFile: path => new URL("./runtime/" + path, self.location.href).href,
+  mainScriptUrlOrBlob: new URL("./runtime/libmain.js", self.location.href).href,
   print: message => self.postMessage({ type: "log", message: String(message) }),
   printErr: message => self.postMessage({ type: "log", message: String(message), level: "warning" }),
   onRuntimeInitialized() {
@@ -180,7 +181,7 @@ async function transcribe(message) {
 
   segments.sort((left, right) => left.startMs - right.startMs);
   for (let i = 0; i < segments.length; i++) segments[i].index = i;
-  const transcript = segments.map(segment => segment.text).join(" ").replace(/\\s+/g, " ").trim();
+  const transcript = segments.map(segment => segment.text).join(" ").replace(/\s+/g, " ").trim();
   if (!transcript) throw new Error("Whisper completed but did not detect speech in this audio.");
   self.postMessage({
     type: "transcript",
