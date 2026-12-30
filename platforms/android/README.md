@@ -13,9 +13,9 @@ This is the first native Android host scaffold for the shared browser workspace.
 
 ## Current implementation boundary
 
-The Android service now imports and resolves a private source, demuxes compressed media, decodes audio to PCM WAV, downloads and verifies the pinned local Whisper Tiny model on first use, runs native whisper.cpp inference through JNI, ranks transcript-based highlights, analyzes representative video frames, sequentially decodes selected highlight intervals, applies crop guides, and encodes silent H.264 MP4 preview clips. It writes timestamped transcripts, highlight suggestions, visual crop guides, decoded preview frame manifests, MP4 previews and an encoding manifest into the job workspace.
+The Android service now imports and resolves a private source, demuxes compressed media, decodes audio to PCM WAV, downloads and verifies the pinned local Whisper Tiny model on first use, runs native whisper.cpp inference through JNI, ranks transcript-based highlights, analyzes representative video frames, sequentially decodes selected highlight intervals, applies crop guides, and encodes H.264 MP4 video with source-timestamped AAC audio. It writes timestamped transcripts, highlight suggestions, visual crop guides, decoded preview frame manifests, silent video intermediates, audio-muxed MP4 clips and a final clip manifest into the job workspace.
 
-The Android native job path is not yet a complete clipping pipeline. Original audio synchronization, caption burn-in, face/subject tracking, editing controls, final export packaging, a user-facing native job queue and recovery UI remain outstanding. Current MP4s are silent, low-frame-rate preview renders built from crop-guided sampled frames, not full-frame-rate final exports. The shared browser workspace does not yet provide a complete end-to-end native queue experience. This source implementation has not been built into or verified as an APK.
+The native path now produces individual MP4 clip files with synchronized source audio. It is still an early preview/export pipeline: video is generated from crop-guided frames sampled at 8 fps, captions are not burned in, there are no native editing controls or user-facing clip library, and final release packaging is not complete. The shared browser workspace does not yet provide a complete end-to-end native queue and recovery experience. This source implementation has not been built into or verified as an APK.
 
 The next Android integration work must implement a local native media engine, connect job checkpoints and progress to the shared job contract, and wire the workspace to this bridge. Android 15+ media-processing foreground services have OS-enforced time limits; force-stop, reboot, battery restrictions, and thermal pressure also affect execution. A foreground service improves continuity but cannot guarantee completion in every condition.
 
@@ -31,7 +31,7 @@ The SQLite job store now has a versioned migration for stage, progress, attempt 
 
 ## Native source import foundation
 
-The Android workspace now has an Android-only import control backed by the Storage Access Framework. It streams the selected video into app-private storage, hashes it, verifies the copy, and finalizes it under a content-addressed filename without loading the entire file into memory. The browser receives only source metadata and a stable source ID. The source is resolved by the native processing engine using its SHA-256 identifier. The engine currently processes audio and creates a local transcript, but does not yet render clips.
+The Android workspace now has an Android-only import control backed by the Storage Access Framework. It streams the selected video into app-private storage, hashes it, verifies the copy, and finalizes it under a content-addressed filename without loading the entire file into memory. The browser receives only source metadata and a stable source ID. The source is resolved by the native processing engine using its SHA-256 identifier. The engine now continues beyond transcription to create crop-guided MP4 clips with AAC audio; see the current implementation boundary and native audio muxing section below.
 
 
 ## Native offline Whisper transcription
@@ -68,8 +68,15 @@ Selected highlight intervals are now decoded sequentially with Android `MediaExt
 This is continuous decoding of the selected intervals and produces ordered frame sequences, but it is not yet a playable video. MP4/WebM encoding, synchronized audio muxing, caption burn-in, and final export remain outstanding. Memory is bounded to one decoded image and its cropped bitmap at a time, but disk usage grows with preview duration and resolution. Source changes have not been built or device-tested; codec output formats and YUV plane layouts still require validation across Android devices.
 
 
-### Native silent MP4 preview encoding
+### Native H.264 MP4 video encoding
 
 After sequentially decoding selected highlight intervals and applying the time-matched crop guide, Android now encodes the persisted crop-guided frames with a device-supported byte-buffer H.264 encoder and packages each sequence into an MP4 using `MediaMuxer`. The encoder selects a supported YUV420 planar or semiplanar input format, normalizes frame dimensions to even values, uses timestamp-derived presentation times, checks cancellation while feeding and draining codec buffers, and writes one silent MP4 preview per usable highlight. `encoded-clip-previews.json` records each file, dimensions, frame count, duration, byte size, and the explicit absence of audio. The job checkpoint advances to `native-silent-mp4-previews-ready`.
 
-These are 8 fps silent preview renders from sampled frames. They are not final exports: source audio is not muxed, captions are not burned in, and full-rate source frames are not retained. Devices without a compatible byte-buffer H.264 encoder will report an explicit failure. The implementation has not been Gradle-built or tested on hardware; codec color-format compatibility, output playback, and timestamp behavior require device validation.
+These are 8 fps video renders from sampled frames. Source audio is added in the subsequent AAC muxing stage. Captions are not burned in and full-rate source frames are not retained. Devices without a compatible byte-buffer H.264 encoder will report an explicit failure. The implementation has not been Gradle-built or tested on hardware; codec color-format compatibility, output playback, and timestamp behavior require device validation.
+
+
+### Native AAC audio muxing
+
+After the H.264 video preview is encoded, Android reads the selected source interval from the locally decoded PCM WAV, encodes that interval with the device AAC-LC encoder, and muxes the AAC track with the H.264 video using MediaMuxer. Both tracks use clip-relative presentation timestamps derived from the original source timeline. The pipeline writes one MP4 per selected highlight and records source start/end times, byte size, codecs, and audio inclusion in final-clips.json. The audio-only intermediate is removed after successful muxing, and partial output files are cleaned up when a clip fails.
+
+The current AAC path supports mono or stereo PCM WAV input and sample rates from 8 kHz to 96 kHz, subject to device encoder support. The video track remains an 8 fps render from sampled crop-guided frames. Caption burn-in, editing controls, full-rate frame export, and the native clip library are still outstanding, so the manifest deliberately keeps finalExportReady false. The source has not been Gradle-built or tested on physical devices; audio/video synchronization, AAC codec compatibility, MP4 playback and long-video resource behavior still require validation.
