@@ -24,7 +24,7 @@
         nativeMediaEngine: value?.nativeMediaEngine === true,
         screenOffProcessing: value?.screenOffProcessing === true,
         message: value?.nativeMediaEngine === true
-          ? "Android native preparation now produces H.264 MP4 clips with source-synchronized AAC audio. Caption burn-in and user-facing final clip management are still outstanding."
+          ? "Android native preparation now produces H.264 MP4 clips with source-synchronized AAC audio. Caption burn-in is available in the native preview pipeline; use native clip listing, playback, and sharing when a job has finished."
           : "Android host detected. Native background processing is not available in this build."
       };
     } catch (error) {
@@ -203,6 +203,38 @@
     };
   }
 
+  function getNativeClips(jobId) {
+    if (!window.ViralCutNative || typeof window.ViralCutNative.nativeClips !== "function") {
+      throw new Error("Native clip management is available only in the installed Android app.");
+    }
+    const raw = window.ViralCutNative.nativeClips(String(jobId));
+    const result = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!result?.ok || !Array.isArray(result.clips)) {
+      throw new Error(result?.error || "Could not load native clips.");
+    }
+    return result;
+  }
+
+  function openNativeClip(jobId, filename) {
+    if (!window.ViralCutNative || typeof window.ViralCutNative.openNativeClip !== "function") {
+      throw new Error("Native clip playback is available only in the installed Android app.");
+    }
+    const raw = window.ViralCutNative.openNativeClip(String(jobId), String(filename));
+    const result = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!result?.accepted) throw new Error(result?.error || "Could not open native clip.");
+    return result;
+  }
+
+  function shareNativeClip(jobId, filename) {
+    if (!window.ViralCutNative || typeof window.ViralCutNative.shareNativeClip !== "function") {
+      throw new Error("Native clip sharing is available only in the installed Android app.");
+    }
+    const raw = window.ViralCutNative.shareNativeClip(String(jobId), String(filename));
+    const result = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!result?.accepted) throw new Error(result?.error || "Could not share native clip.");
+    return result;
+  }
+
   function getNativeJobs() {
     if (!window.ViralCutNative || typeof window.ViralCutNative.nativeJobs !== "function") {
       return { available: false, jobs: [], message: "Native job history is available in the installed Android app." };
@@ -240,6 +272,9 @@
     readNativePcmChunks,
     transcribeNativePcmChunks,
     getNativeJobs,
+    getNativeClips,
+    openNativeClip,
+    shareNativeClip,
     retryNativeJob,
     cancelJob
   });
