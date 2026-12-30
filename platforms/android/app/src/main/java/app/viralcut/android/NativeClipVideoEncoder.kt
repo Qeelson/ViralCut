@@ -17,7 +17,7 @@ import java.io.File
 import java.nio.ByteBuffer
 import kotlin.math.max
 
-/** Encodes the crop-guided decoded preview frames into silent H.264 MP4 preview clips. */
+/** Encodes every crop-guided decoded source frame into silent H.264 MP4 clips using source presentation timestamps. */
 internal class NativeClipVideoEncoder {
     interface Callbacks {
         fun onProgress(percent: Int, stage: String)
@@ -51,6 +51,10 @@ internal class NativeClipVideoEncoder {
                 )
             }
             results.put(result)
+            for (frameIndex in 0 until frames.length()) {
+                val framePath = File(previewManifest.parentFile!!, frames.getJSONObject(frameIndex).optString("relativePath"))
+                if (framePath.isFile) framePath.delete()
+            }
             anyCaptionsBurned = anyCaptionsBurned || result.optBoolean("captionBurnIn")
             completed++
         }
@@ -58,8 +62,9 @@ internal class NativeClipVideoEncoder {
         val output = File(outputDirectory, "encoded-clip-previews.json")
         output.writeText(JSONObject()
             .put("schemaVersion", 1)
-            .put("method", "android-mediacodec-h264-mp4-silent-preview-v1")
+            .put("method", "android-mediacodec-h264-mp4-all-source-frames-v2")
             .put("audioIncluded", false)
+            .put("frameSampling", "all-decoded-source-frames")
             .put("captionBurnIn", anyCaptionsBurned)
             .put("captionMethod", "active-whisper-segment-bottom-overlay-v1")
             .put("finalExportReady", false)
@@ -92,7 +97,7 @@ internal class NativeClipVideoEncoder {
         val format = MediaFormat.createVideoFormat(MIME, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat)
             setInteger(MediaFormat.KEY_BIT_RATE, max(500_000, width * height * 3))
-            setInteger(MediaFormat.KEY_FRAME_RATE, FRAME_RATE)
+            setInteger(MediaFormat.KEY_FRAME_RATE, nominalFrameRate(frames))
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
         }
         var muxer: MediaMuxer? = null
@@ -179,6 +184,25 @@ internal class NativeClipVideoEncoder {
             .put("startMs", clip.optLong("startMs"))
             .put("endMs", clip.optLong("endMs"))
             .put("audioIncluded", false)
+            .put("frameCount", submitted)
+            .put("nominalFrameRate", nominalFrameRate(frames))
+            .put("frameSampling", "all-decoded-source-frames")
+    }
+
+    private fun nominalFrameRate(frames: org.json.JSONArray): Int {
+        if (frames.length() < 2) return 30
+        val intervals = ArrayList<Long>()
+        val limit = minOf(frames.length() - 1, 30)
+        for (index in 1..limit) {
+            val previous = frames.getJSONObject(index - 1).optLong("timestampMs")
+            val current = frames.getJSONObject(index).optLong("timestampMs")
+            val delta = current - previous
+            if (delta in 1L..250L) intervals.add(delta)
+        }
+        if (intervals.isEmpty()) return 30
+        intervals.sort()
+        val medianMs = intervals[intervals.size / 2]
+        return (1000.0 / medianMs).toInt().coerceIn(1, 60)
     }
 
     private fun activeCaption(segments: org.json.JSONArray, timestampMs: Long): String {
@@ -327,7 +351,6 @@ internal class NativeClipVideoEncoder {
 
     companion object {
         private const val MIME = "video/avc"
-        private const val FRAME_RATE = 8
         private const val TIMEOUT_US = 10_000L
     }
 }
