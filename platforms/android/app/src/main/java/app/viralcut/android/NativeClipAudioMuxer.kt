@@ -78,7 +78,7 @@ internal class NativeClipAudioMuxer {
             .put("audioCodec", "AAC")
             .put("videoCodec", "H.264")
             .put("finalExportReady", false)
-            .put("limitations", "8 fps sampled-frame video; full-frame-rate rendering, editable timelines, and release-ready export controls are not included.")
+            .put("limitations", "all-source-frame video; full-frame-rate rendering, editable timelines, and release-ready export controls are not included.")
             .put("clips", outputs).toString(), Charsets.UTF_8)
         return result
     }
