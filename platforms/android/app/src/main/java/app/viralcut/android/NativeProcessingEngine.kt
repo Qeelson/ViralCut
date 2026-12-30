@@ -18,7 +18,7 @@ interface NativeProcessingEngine {
     interface Callbacks {
         fun onProgress(percent: Int, stage: String)
         fun onCheckpoint(checkpointJson: String, stage: String, percent: Int)
-        fun onPaused(message: String)
+        fun onOutputsReady(message: String)
         fun onCompleted()
         fun onFailed(message: String)
     }
@@ -170,9 +170,10 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     .put("finalClipAudioIncluded", finalClipsSummary.optBoolean("audioIncluded"))
                     .put("finalClipVideoCodec", finalClipsSummary.optString("videoCodec"))
                     .put("finalClipAudioCodec", finalClipsSummary.optString("audioCodec"))
+                    .put("clipsReady", true)
                     .put("finalExportReady", false)
                 callbacks.onCheckpoint(checkpoint.toString(), "Captioned H.264 MP4 clips with synchronized AAC audio ready", 100)
-                callbacks.onPaused("MP4 clips with synchronized original audio and timestamped burned-in captions are ready. Video is still rendered from all decoded source frames; editing controls and device-level verification are still outstanding. The native clip library is available in Android job history.")
+                callbacks.onOutputsReady("Playable MP4 clips with synchronized original audio and timestamped captions are ready. The native clip library is available in Android job history. Full editing controls and device verification remain outstanding.")
             } catch (error: InterruptedException) {
                 callbacks.onFailed("Native media preparation was cancelled.")
             } catch (error: Exception) {
