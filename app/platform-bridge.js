@@ -245,6 +245,16 @@
     return { available: true, jobs: result.jobs };
   }
 
+  function saveNativeClip(jobId, filename) {
+    if (!window.ViralCutNative || typeof window.ViralCutNative.saveNativeClip !== "function") {
+      throw new Error("Saving native clips is available only in the installed Android app.");
+    }
+    const raw = window.ViralCutNative.saveNativeClip(String(jobId), String(filename));
+    const result = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!result?.accepted) throw new Error(result?.error || "Could not save native clip.");
+    return result;
+  }
+
   function retryNativeJob(jobId) {
     if (!window.ViralCutNative || typeof window.ViralCutNative.retryNativeJob !== "function") {
       throw new Error("Native retry is available only in the installed Android app.");
@@ -275,6 +285,7 @@
     getNativeClips,
     openNativeClip,
     shareNativeClip,
+    saveNativeClip,
     retryNativeJob,
     cancelJob
   });
