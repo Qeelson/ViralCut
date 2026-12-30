@@ -132,3 +132,9 @@ Queued or active jobs can be cancelled from the panel. Job history is local to t
 The Android processing pipeline now takes the decoded 16-bit PCM WAV and the source start/end timestamps for each selected highlight. It slices the matching PCM interval, encodes it locally as AAC-LC, and muxes that audio track with the crop-guided H.264 preview video into an MP4 file. The output manifest records the clip's source interval, byte size, H.264/AAC codecs, and audio-included state.
 
 This is a playable audio/video clip foundation, not yet the complete editing/export experience. Captions are not burned into these Android clips, the app does not yet expose the final MP4 files through its user-facing Clips library, and the engine intentionally remains paused after writing the outputs. AAC support is currently limited to mono/stereo 16-bit PCM WAV at supported sample rates. Device codec compatibility, A/V sync, and long-video resource use have not been verified on hardware.
+
+## Android native clip library, playback, and sharing
+
+The native job-history panel now checks each job for a validated final-clips.json manifest. When clips are present, it displays the title, filename, duration, file size, and whether original audio is included. Play and Share actions call the Android host, which validates the job ID and clip filename, verifies the file remains inside that job's private output directory, and grants temporary read access through the app's FileProvider. The UI does not accept arbitrary file paths or content URIs.
+
+Jobs with finished native clips no longer show the restart action, avoiding an accidental full rerun after output already exists. The existing native Android clip manifest is the source of truth; these clips remain in app-private storage and are not copied into the browser IndexedDB Clips library. Android playback and sharing intents, storage lifecycle, and end-to-end export have not been device-tested.
