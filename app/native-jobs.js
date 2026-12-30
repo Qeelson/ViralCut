@@ -6,7 +6,7 @@
   const refresh = document.getElementById("native-job-refresh");
   if (!list || !status || !refresh) return;
 
-  const terminal = new Set(["succeeded", "cancelled"]);
+  const terminal = new Set(["succeeded", "clips-ready", "cancelled"]);
   const retryable = new Set(["paused", "interrupted", "failed"]);
 
   function make(tag, className, value) {
@@ -37,7 +37,7 @@
       const card = make("article", "job-card native-job-card");
       const top = make("div", "job-card-top");
       top.append(make("strong", "", job.jobId));
-      top.append(make("span", "subtle-label", job.state));
+      top.append(make("span", "subtle-label", job.state === "clips-ready" ? "Clips ready" : job.state));
       card.append(top);
       card.append(make("p", "native-job-stage", job.stage || "Waiting for processing"));
 
@@ -126,7 +126,7 @@
         return;
       }
       render(result.jobs);
-      status.textContent = result.jobs.length + " native job(s) stored on this Android device. Finished clips can be played or shared here. Retrying unfinished jobs starts from the beginning; saved checkpoints are diagnostic and are not automatically resumed.";
+      status.textContent = result.jobs.length + " native job(s) stored on this Android device. Jobs marked Clips ready have playable MP4 outputs. Retrying unfinished jobs starts from the beginning; saved checkpoints are diagnostic and are not automatically resumed.";
     } catch (error) {
       status.textContent = error.message || "Could not load native job history.";
     }
