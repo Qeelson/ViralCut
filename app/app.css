@@ -43,3 +43,13 @@
 .native-job-stage, .native-job-meta, .native-job-error { margin: 0; overflow-wrap: anywhere; }
 .native-job-meta { color: var(--muted, #9298a8); }
 .native-job-error { color: #d98b8b; font-size: .9rem; }
+
+/* Native MP4 clip library controls */
+.native-clips-section{display:grid;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.native-clips-heading{font-size:13px}
+.native-clip-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;border:1px solid var(--line);border-radius:10px}
+.native-clip-details{display:grid;gap:4px;min-width:0}
+.native-clip-details strong,.native-clip-details small{overflow-wrap:anywhere}
+.native-clip-details small{color:var(--muted);font-size:10px}
+.native-clip-row .row-actions{flex:0 0 auto}
+@media(max-width:560px){.native-clip-row{align-items:flex-start;flex-direction:column}.native-clip-row .row-actions{padding-left:0}}
