@@ -9,7 +9,7 @@ import java.util.concurrent.Executors
 /**
  * Native Android preparation demuxes the source, decodes PCM, transcribes locally, and ranks
  * transcript-based highlights, samples source video, creates a visual crop guide, and sequentially decodes selected highlights.
- * It produces crop-guided H.264 MP4 clips and muxes source-timestamped AAC audio. Caption burn-in, editing controls, user-facing clip management, and final release packaging remain outstanding.
+ * It produces crop-guided H.264 MP4 clips and muxes source-timestamped AAC audio. Editing controls and final release packaging remain outstanding; the Android workspace exposes native clip playback and sharing.
  */
 interface NativeProcessingEngine {
     fun run(jobId: String, serializedJob: String, callbacks: Callbacks)
@@ -172,7 +172,7 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     .put("finalClipAudioCodec", finalClipsSummary.optString("audioCodec"))
                     .put("finalExportReady", false)
                 callbacks.onCheckpoint(checkpoint.toString(), "Captioned H.264 MP4 clips with synchronized AAC audio ready", 100)
-                callbacks.onPaused("MP4 clips with synchronized original audio and timestamped burned-in captions are ready. Video is still rendered from 8 fps sampled frames; editing controls and the native clip library are not yet integrated.")
+                callbacks.onPaused("MP4 clips with synchronized original audio and timestamped burned-in captions are ready. Video is still rendered from 8 fps sampled frames; editing controls and full-frame-rate rendering are not yet integrated. The native clip library is available in Android job history.")
             } catch (error: InterruptedException) {
                 callbacks.onFailed("Native media preparation was cancelled.")
             } catch (error: Exception) {
