@@ -48,8 +48,14 @@ internal class NativeClipAudioMuxer {
             require(startMs >= 0L && endMs > startMs) { "Clip source timestamps are invalid." }
             val audioOnly = File(outputDirectory, "clip-audio-${index + 1}.m4a")
             val finalFile = File(outputDirectory, "clip-${index + 1}.mp4")
-            encodeAudioInterval(wavFile, audio, startMs, endMs, audioOnly, callbacks)
-            muxTracks(video, audioOnly, finalFile, callbacks)
+            try {
+                encodeAudioInterval(wavFile, audio, startMs, endMs, audioOnly, callbacks)
+                muxTracks(video, audioOnly, finalFile, callbacks)
+            } catch (error: Exception) {
+                if (audioOnly.exists()) audioOnly.delete()
+                if (finalFile.exists()) finalFile.delete()
+                throw error
+            }
             audioOnly.delete()
             outputs.put(JSONObject()
                 .put("candidateIndex", clip.optInt("candidateIndex", index))
@@ -71,7 +77,8 @@ internal class NativeClipAudioMuxer {
             .put("audioIncluded", true)
             .put("audioCodec", "AAC")
             .put("videoCodec", "H.264")
-            .put("finalExportReady", true)
+            .put("finalExportReady", false)
+            .put("limitations", "8 fps sampled-frame video; captions and editing controls are not included.")
             .put("clips", outputs).toString(), Charsets.UTF_8)
         return result
     }
@@ -168,7 +175,8 @@ internal class NativeClipAudioMuxer {
                         }
                         else -> if (outIndex >= 0) {
                             val encoded = codec.getOutputBuffer(outIndex)
-                            if (bufferInfo.size > 0 && encoded != null) {
+                            val codecConfig = bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
+                            if (bufferInfo.size > 0 && encoded != null && !codecConfig) {
                                 check(started) { "AAC encoder produced data before its output format." }
                                 encoded.position(bufferInfo.offset)
                                 encoded.limit(bufferInfo.offset + bufferInfo.size)
