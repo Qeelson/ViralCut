@@ -1037,3 +1037,25 @@ assert.match(nativeSaveUi,/Save to device/);
 assert.match(nativeSaveUi,/saveNativeClip\(jobId, filename\)/);
 assert.match(nativeSaveUi,/viralcut-native-clip-saved/);
 console.log("PASS: Android native clip library can save validated MP4 files to a user-selected document location");
+
+
+// Guard Android Save to device: validated private clip source, SAF destination,
+// bounded streaming copy, byte-count verification, and user-visible result.
+const nativeSaveHost=await readFile(new URL("../../platforms/android/app/src/main/java/app/viralcut/android/MainActivity.kt",import.meta.url),"utf8");
+assert.match(nativeSaveHost,/fun saveNativeClip\(jobId: String, filename: String\)/);
+assert.match(nativeSaveHost,/Intent\(Intent\.ACTION_CREATE_DOCUMENT\)/);
+assert.match(nativeSaveHost,/putExtra\(Intent\.EXTRA_TITLE, filename\)/);
+assert.match(nativeSaveHost,/ByteArray\(1024 \* 1024\)/);
+assert.match(nativeSaveHost,/copiedBytes == source\.length\(\)/);
+assert.match(nativeSaveHost,/viralcut-native-clip-saved/);
+const nativeSaveUi=await readFile(new URL("../../app/native-jobs.js",import.meta.url),"utf8");
+assert.match(nativeSaveUi,/Save to device/);
+assert.match(nativeSaveUi,/saveNativeClip\(jobId, filename\)/);
+assert.match(nativeSaveUi,/viralcut-native-clip-saved/);
+const nativeSaveBridge=await readFile(new URL("../../app/platform-bridge.js",import.meta.url),"utf8");
+assert.match(nativeSaveBridge,/function saveNativeClip\(jobId, filename\)/);
+assert.match(nativeSaveBridge,/saveNativeClip,/);
+const nativeSaveDocs=await readFile(new URL("../../docs/architecture/android-background-lifecycle.md",import.meta.url),"utf8");
+assert.match(nativeSaveDocs,/Save native MP4 clips to a user-selected location/);
+assert.match(nativeSaveDocs,/Storage Access Framework/);
+console.log("PASS: Android native clips expose a validated, streamed Save to device flow");
