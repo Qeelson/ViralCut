@@ -86,7 +86,6 @@ internal class NativeClipVideoEncoder {
         var muxerStarted = false
         var trackIndex = -1
         var outputDone = false
-        var inputDone = false
         val info = MediaCodec.BufferInfo()
         var submitted = 0
         var lastPts = -1L
@@ -119,22 +118,22 @@ internal class NativeClipVideoEncoder {
                         submitted++
                     } finally { if (normalized !== bitmap) normalized.recycle() }
                 } finally { if (bitmap !== first) bitmap.recycle() }
-                drain(codec, muxer, info, callbacks, false) { track, started ->
-                    if (track >= 0) trackIndex = track
-                    if (started) muxerStarted = true
-                }
+                val state = drain(codec, muxer, info, callbacks, false, trackIndex, muxerStarted)
+                trackIndex = state.trackIndex
+                muxerStarted = state.muxerStarted
                 onFrame(i + 1)
             }
-            inputDone = true
             val eosIndex = waitForInput(codec, callbacks)
             codec.queueInputBuffer(eosIndex, 0, 0, lastPts + 1L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
             while (!outputDone) {
-                val state = drain(codec, muxer, info, callbacks, true) { track, started ->
-                    if (track >= 0) trackIndex = track
-                    if (started) muxerStarted = true
-                }
-                outputDone = state
+                val state = drain(codec, muxer, info, callbacks, true, trackIndex, muxerStarted)
+                trackIndex = state.trackIndex
+                muxerStarted = state.muxerStarted
+                outputDone = state.eos
             }
+        } catch (error: Exception) {
+            if (output.exists()) output.delete()
+            throw error
         } finally {
             try { codec.stop() } catch (_: Exception) { }
             codec.release()
@@ -142,7 +141,7 @@ internal class NativeClipVideoEncoder {
             muxer?.release()
             first.recycle()
         }
-        check(submitted >= 2 && output.length() > 0L) { "H.264 preview encoding produced no usable MP4." }
+        check(submitted >= 2 && trackIndex >= 0 && output.length() > 0L) { "H.264 preview encoding produced no usable MP4." }
         return JSONObject()
             .put("candidateIndex", clip.optInt("candidateIndex"))
             .put("title", clip.optString("title"))
@@ -157,42 +156,46 @@ internal class NativeClipVideoEncoder {
             .put("audioIncluded", false)
     }
 
+    private data class DrainState(val eos: Boolean, val trackIndex: Int, val muxerStarted: Boolean)
+
     private fun drain(
         codec: MediaCodec,
         muxer: MediaMuxer,
         info: MediaCodec.BufferInfo,
         callbacks: Callbacks,
         untilEos: Boolean,
-        onFormat: (Int, Boolean) -> Unit
-    ): Boolean {
+        currentTrack: Int,
+        isMuxerStarted: Boolean
+    ): DrainState {
         var eos = false
+        var trackIndex = currentTrack
+        var muxerStarted = isMuxerStarted
         do {
             checkCancelled(callbacks)
             when (val index = codec.dequeueOutputBuffer(info, TIMEOUT_US)) {
-                MediaCodec.INFO_TRY_AGAIN_LATER -> if (!untilEos) return false
+                MediaCodec.INFO_TRY_AGAIN_LATER -> if (!untilEos) return DrainState(false, trackIndex, muxerStarted)
                 MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                    val track = muxer.addTrack(codec.outputFormat)
+                    check(!muxerStarted) { "H.264 encoder changed its output format more than once." }
+                    trackIndex = muxer.addTrack(codec.outputFormat)
                     muxer.start()
-                    onFormat(track, true)
+                    muxerStarted = true
                 }
                 else -> if (index >= 0) {
                     val buffer = codec.getOutputBuffer(index)
-                    if (info.size > 0 && buffer != null) {
-                        check(muxerStartedSafe(muxer)) { "MP4 muxer is not started." }
+                    val codecConfig = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
+                    if (info.size > 0 && buffer != null && !codecConfig) {
+                        check(muxerStarted && trackIndex >= 0) { "MP4 muxer is not ready for encoded samples." }
                         buffer.position(info.offset)
                         buffer.limit(info.offset + info.size)
-                        muxer.writeSampleData(0, buffer, info)
+                        muxer.writeSampleData(trackIndex, buffer, info)
                     }
                     eos = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                     codec.releaseOutputBuffer(index, false)
                 }
             }
         } while (untilEos && !eos)
-        return eos
+        return DrainState(eos, trackIndex, muxerStarted)
     }
-
-    // MediaMuxer exposes no started-state getter. The track is always added before output samples.
-    private fun muxerStartedSafe(muxer: MediaMuxer): Boolean = true
 
     private fun waitForInput(codec: MediaCodec, callbacks: Callbacks): Int {
         while (true) {
@@ -223,10 +226,10 @@ internal class NativeClipVideoEncoder {
             val r = (color shr 16) and 255
             val g = (color shr 8) and 255
             val b = color and 255
-            output[yIndex++] = ((66 * r + 129 * g + 25 * b + 128 shr 8) + 16).coerceIn(0,255).toByte()
+            output[yIndex++] = (((66 * r + 129 * g + 25 * b + 128) shr 8) + 16).coerceIn(0, 255).toByte()
             if (row % 2 == 0 && col % 2 == 0) {
-                val u = ((-38 * r - 74 * g + 112 * b + 128 shr 8) + 128).coerceIn(0,255).toByte()
-                val v = ((112 * r - 94 * g - 18 * b + 128 shr 8) + 128).coerceIn(0,255).toByte()
+                val u = (((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128).coerceIn(0, 255).toByte()
+                val v = (((112 * r - 94 * g - 18 * b + 128) shr 8) + 128).coerceIn(0, 255).toByte()
                 if (planar) {
                     output[uvIndex] = u
                     output[uvIndex + width * height / 4] = v
