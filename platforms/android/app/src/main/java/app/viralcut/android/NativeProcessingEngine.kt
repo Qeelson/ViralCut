@@ -172,7 +172,7 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     .put("finalClipAudioCodec", finalClipsSummary.optString("audioCodec"))
                     .put("finalExportReady", false)
                 callbacks.onCheckpoint(checkpoint.toString(), "Captioned H.264 MP4 clips with synchronized AAC audio ready", 100)
-                callbacks.onPaused("MP4 clips with synchronized original audio and timestamped burned-in captions are ready. Video is still rendered from all decoded source frames; editing controls and full-frame-rate rendering are not yet integrated. The native clip library is available in Android job history.")
+                callbacks.onPaused("MP4 clips with synchronized original audio and timestamped burned-in captions are ready. Video is still rendered from all decoded source frames; editing controls and device-level verification are still outstanding. The native clip library is available in Android job history.")
             } catch (error: InterruptedException) {
                 callbacks.onFailed("Native media preparation was cancelled.")
             } catch (error: Exception) {
