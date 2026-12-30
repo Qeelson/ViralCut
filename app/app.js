@@ -1126,7 +1126,7 @@
           androidImportButton.textContent = "Copying video to Android…";
           try {
             const source = await window.ViralCutPlatform.pickVideo();
-            toast("Copied " + source.name + " (" + bytes(source.bytes) + ") into private Android storage. The native demux stage is available; full AI clipping is still in development.");
+            toast("Copied " + source.name + " (" + bytes(source.bytes) + ") into private Android storage. Native preparation can generate MP4 preview clips. Check Native job history after processing to play or share them.");
           } catch (error) {
             toast(error.message || "Android video import failed.");
           } finally {
