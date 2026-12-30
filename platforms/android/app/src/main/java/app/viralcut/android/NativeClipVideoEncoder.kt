@@ -37,6 +37,7 @@ internal class NativeClipVideoEncoder {
         val clips = manifest.optJSONArray("clips") ?: error("No decoded clip frame sequences are available.")
         val results = org.json.JSONArray()
         var completed = 0
+        var anyCaptionsBurned = false
         for (index in 0 until clips.length()) {
             checkCancelled(callbacks)
             val clip = clips.getJSONObject(index)
@@ -50,6 +51,7 @@ internal class NativeClipVideoEncoder {
                 )
             }
             results.put(result)
+            anyCaptionsBurned = anyCaptionsBurned || result.optBoolean("captionBurnIn")
             completed++
         }
         require(completed > 0) { "No clip had enough decoded frames to encode." }
@@ -58,7 +60,8 @@ internal class NativeClipVideoEncoder {
             .put("schemaVersion", 1)
             .put("method", "android-mediacodec-h264-mp4-silent-preview-v1")
             .put("audioIncluded", false)
-            .put("captionBurnIn", false)
+            .put("captionBurnIn", anyCaptionsBurned)
+            .put("captionMethod", "active-whisper-segment-bottom-overlay-v1")
             .put("finalExportReady", false)
             .put("clips", results).toString(), Charsets.UTF_8)
         callbacks.onProgress(100, "Silent MP4 preview encoding complete")
