@@ -1003,3 +1003,20 @@ assert.match(nativeClipPanelSource,/let hasNativeClips = false/);
 assert.match(nativeClipPanelSource,/retryable\.has\(job\.state\) && !hasNativeClips/);
 assert.match(nativeClipPanelSource,/getNativeClips\(job\.jobId\)/);
 console.log("PASS: native clip UI resolves manifests under the per-job demux workspace and avoids redundant retries");
+
+
+// Guard the Android terminal output-ready state: finished MP4 clips must not be
+// represented as a paused/retryable job after the final clip manifest is written.
+const nativeReadyEngine=await readFile(new URL("../../platforms/android/app/src/main/java/app/viralcut/android/NativeProcessingEngine.kt",import.meta.url),"utf8");
+assert.match(nativeReadyEngine,/fun onOutputsReady\(message: String\)/);
+assert.match(nativeReadyEngine,/\.put\("clipsReady", true\)/);
+assert.match(nativeReadyEngine,/callbacks\.onOutputsReady\(/);
+const nativeReadyService=await readFile(new URL("../../platforms/android/app/src/main/java/app/viralcut/android/ViralCutProcessingService.kt",import.meta.url),"utf8");
+assert.match(nativeReadyService,/store\.updateProgress\(jobId, 100, "Playable MP4 clips ready"\)/);
+assert.match(nativeReadyService,/store\.updateState\(jobId, "clips-ready", message\)/);
+const nativeReadyUi=await readFile(new URL("../../app/native-jobs.js",import.meta.url),"utf8");
+assert.match(nativeReadyUi,/new Set\(\["succeeded", "clips-ready", "cancelled"\]\)/);
+assert.match(nativeReadyUi,/job\.state === "clips-ready" \? "Clips ready"/);
+const nativeReadyManifest=await readFile(new URL("../../platforms/android/app/src/main/java/app/viralcut/android/NativeClipAudioMuxer.kt",import.meta.url),"utf8");
+assert.match(nativeReadyManifest,/\.put\("clipsReady", true\)/);
+console.log("PASS: Android clip outputs transition to a terminal clips-ready state instead of paused/retryable");
