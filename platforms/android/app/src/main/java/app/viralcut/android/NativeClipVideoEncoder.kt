@@ -115,9 +115,9 @@ internal class NativeClipVideoEncoder {
                 val path = File(root, item.getString("relativePath"))
                 val bitmap = if (i == 0) first else BitmapFactory.decodeFile(path.absolutePath)
                     ?: error("Could not decode preview frame $i.")
+                val normalized = if (bitmap.width != width || bitmap.height != height)
+                    Bitmap.createScaledBitmap(bitmap, width, height, true) else bitmap
                 try {
-                    val normalized = if (bitmap.width != width || bitmap.height != height)
-                        Bitmap.createScaledBitmap(bitmap, width, height, true) else bitmap
                     val captioned = normalized.copy(Bitmap.Config.ARGB_8888, true)
                     try {
                         val frameTimeMs = item.optLong("timestampMs", clip.optLong("startMs"))
@@ -136,8 +136,10 @@ internal class NativeClipVideoEncoder {
                         codec.queueInputBuffer(inputIndex, 0, bytes.size, pts, 0)
                         submitted++
                     } finally { captioned.recycle() }
-                    } finally { if (normalized !== bitmap) normalized.recycle() }
-                } finally { if (bitmap !== first) bitmap.recycle() }
+                } finally {
+                    if (normalized !== bitmap) normalized.recycle()
+                    if (bitmap !== first) bitmap.recycle()
+                }
                 val state = drain(codec, muxer, info, callbacks, false, trackIndex, muxerStarted)
                 trackIndex = state.trackIndex
                 muxerStarted = state.muxerStarted
