@@ -142,3 +142,8 @@ Jobs with finished native clips no longer show the restart action, avoiding an a
 ## Native Android output-ready job state
 
 When the native encoder and AAC muxer have written the final MP4 files and the clip manifest, the service now records the job as terminal **clips-ready** rather than paused. The job progress is set to 100%, the final checkpoint records clipsReady=true, and the native history panel labels the state “Clips ready”. These outputs can be played or shared from the job panel. This state does not claim the broader editing experience or release verification is complete: finalExportReady remains false, and the app does not automatically restart a job whose outputs are already present. Jobs interrupted before the output-ready checkpoint remain recoverable only through the explicitly labelled restart-from-beginning action. 
+
+
+## Android user-selected clip export
+
+The native Android clip library now exposes **Save to device** alongside Play and Share. The action validates the job and clip filename against the native job workspace, opens Android's Storage Access Framework save dialog with an MP4 filename, and streams the private output file to the user-selected destination using a bounded 1 MiB copy buffer. It does not request broad media or storage permissions and works through the document provider on supported Android versions. The WebView receives a completion or cancellation event and displays the result. The app retains its own private copy. This implementation is committed source code; Android build, provider compatibility, and physical-device save/playback have not been verified.
