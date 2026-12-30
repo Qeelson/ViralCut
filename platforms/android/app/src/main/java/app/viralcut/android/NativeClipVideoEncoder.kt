@@ -88,7 +88,8 @@ internal class NativeClipVideoEncoder {
         val width = first.width and -2
         val height = first.height and -2
         require(width >= 16 && height >= 16) { "The crop-guided preview resolution is too small for H.264." }
-        val codecInfo = findEncoder(width, height)
+        val frameRate = nominalFrameRate(frames)
+        val codecInfo = findEncoder(width, height, frameRate)
         val colorFormat = codecInfo.capabilitiesForType(MIME).colorFormats.firstOrNull {
             it == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar ||
                 it == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar
@@ -97,7 +98,7 @@ internal class NativeClipVideoEncoder {
         val format = MediaFormat.createVideoFormat(MIME, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat)
             setInteger(MediaFormat.KEY_BIT_RATE, max(500_000, width * height * 3))
-            setInteger(MediaFormat.KEY_FRAME_RATE, nominalFrameRate(frames))
+            setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
         }
         var muxer: MediaMuxer? = null
@@ -175,7 +176,7 @@ internal class NativeClipVideoEncoder {
             .put("relativePath", output.name)
             .put("bytes", output.length())
             .put("width", width).put("height", height)
-            .put("frameRate", FRAME_RATE)
+            .put("frameRate", frameRate)
             .put("frameCount", submitted)
             .put("captionedFrameCount", captionCount)
             .put("captionBurnIn", captionCount > 0)
@@ -185,7 +186,7 @@ internal class NativeClipVideoEncoder {
             .put("endMs", clip.optLong("endMs"))
             .put("audioIncluded", false)
             .put("frameCount", submitted)
-            .put("nominalFrameRate", nominalFrameRate(frames))
+            .put("nominalFrameRate", frameRate)
             .put("frameSampling", "all-decoded-source-frames")
     }
 
@@ -307,10 +308,10 @@ internal class NativeClipVideoEncoder {
         }
     }
 
-    private fun findEncoder(width: Int, height: Int): MediaCodecInfo {
+    private fun findEncoder(width: Int, height: Int, frameRate: Int): MediaCodecInfo {
         return MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { info ->
             info.isEncoder && info.supportedTypes.any { it.equals(MIME, true) } &&
-                runCatching { info.getCapabilitiesForType(MIME).videoCapabilities.areSizeAndRateSupported(width, height, FRAME_RATE.toDouble()) }.getOrDefault(false)
+                runCatching { info.getCapabilitiesForType(MIME).videoCapabilities.areSizeAndRateSupported(width, height, frameRate.toDouble()) }.getOrDefault(false)
         } ?: error("No H.264 encoder supports the crop-guided preview dimensions.")
     }
 
