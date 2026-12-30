@@ -74,7 +74,10 @@
             const share = make("button", "secondary-button", "Share");
             share.type = "button";
             share.addEventListener("click", () => openClip(job.jobId, clip.filename, true));
-            clipActions.append(play, share);
+            const save = make("button", "secondary-button", "Save to device");
+            save.type = "button";
+            save.addEventListener("click", () => saveClip(job.jobId, clip.filename));
+            clipActions.append(play, share, save);
             clipRow.append(clipActions);
             clipSection.append(clipRow);
           });
@@ -101,6 +104,22 @@
       list.append(card);
     });
   }
+
+  function saveClip(jobId, filename) {
+    try {
+      status.textContent = "Choose where to save " + filename + ".";
+      window.ViralCutPlatform.saveNativeClip(jobId, filename);
+    } catch (error) {
+      status.textContent = error.message || "Could not save the native clip.";
+    }
+  }
+
+  window.addEventListener("viralcut-native-clip-saved", event => {
+    const result = event.detail || {};
+    status.textContent = result.ok
+      ? "Saved " + result.filename + " to the location you selected."
+      : (result.error || "Clip was not saved.");
+  });
 
   async function runAction(jobId, action) {
     try {
