@@ -152,7 +152,7 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     .put("sourceHeight", videoSummary.optInt("sourceHeight"))
                     .put("reframeGuideFrames", videoSummary.optJSONObject("reframePlan")?.optJSONArray("frames")?.length() ?: 0)
                     .put("clipPreviewFile", clipPreviewFile.absolutePath)
-                    .put("clipPreviewFrameCount", clipPreviewSummary.optInt("totalFrameCount"))
+                    .put("clipPreviewFrameCount", clipPreviewSummary.optInt("totalSavedFrameCount"))
                     .put("clipPreviewCount", clipPreviewSummary.optJSONArray("clips")?.length() ?: 0)
                     .put("clipPreviewCropGuideApplied", clipPreviewSummary.optBoolean("cropGuideAppliedToPreviewFrames"))
                     .put("continuousVideoDecode", clipPreviewSummary.optBoolean("continuousVideoDecode"))
