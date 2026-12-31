@@ -65,6 +65,7 @@ class MainActivity : Activity() {
                 val uri = request.url
                 // Only the pinned speech-model download may leave the app.
                 if (request.method == "GET" && uri.toString() == MODEL_URL) return null
+                if (request.method == "GET" && uri.toString() == LATEST_URL) return null
                 if (uri.scheme != "https" || uri.host != ASSET_HOST) {
                     return WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
                 }
@@ -428,6 +429,25 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun buildNumber(): Int = packageManager.getPackageInfo(packageName, 0).let {
+            if (android.os.Build.VERSION.SDK_INT >= 28) it.longVersionCode.toInt() else @Suppress("DEPRECATION") it.versionCode
+        }
+
+        // Opens the phone's browser, which downloads the APK and can cancel it.
+        @JavascriptInterface
+        fun downloadUpdate(build: Int): Boolean {
+            val url = "https://github.com/Qeelson/ViralCut/releases/download/android-build-$build/ViralCut.apk"
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (error: Exception) {
+                    android.widget.Toast.makeText(this@MainActivity, "No browser can open the download.", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            return true
+        }
+
+        @JavascriptInterface
         fun capabilities(): String = JSONObject()
             .put("platform", "android-native")
             .put("foregroundService", true)
@@ -446,6 +466,7 @@ class MainActivity : Activity() {
         private const val REQUEST_SAVE_CLIP = 6102
         private const val REQUEST_FILE_CHOOSER = 6103
         // Must match sourceUrl in app/speech/speech-engine.js.
+        private const val LATEST_URL = "https://raw.githubusercontent.com/Qeelson/ViralCut/app-version/latest.json"
         private const val MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.bin"
     }
 }

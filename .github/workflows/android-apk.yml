@@ -1,17 +1,26 @@
-name: Android test APK
+name: Android app
 
 on:
   workflow_dispatch:
   push:
-    branches: [apk-build]
+    branches: [main]
+    paths: ["app/**", "platforms/android/**", ".github/workflows/android-apk.yml"]
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: android-app
+  cancel-in-progress: false
 
 jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -21,12 +30,35 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - name: Install SDK, NDK build tools
+      - name: Install SDK build tools
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "cmake;3.22.1" >/dev/null
-      - name: Build debug APK
-        run: gradle -p platforms/android :app:assembleDebug --no-daemon --stacktrace
+      - name: Build APK
+        run: |
+          mkdir -p out
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.jks" gradle -p platforms/android :app:assembleRelease --no-daemon
+            cp platforms/android/app/build/outputs/apk/release/app-release.apk out/ViralCut.apk
+            echo "SIGNED=true" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Signing secrets are missing, so this is a test build and no update is announced."
+            gradle -p platforms/android :app:assembleDebug --no-daemon
+            cp platforms/android/app/build/outputs/apk/debug/app-debug.apk out/ViralCut.apk
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: ViralCut-test-apk
-          path: platforms/android/app/build/outputs/apk/debug/*.apk
+          name: ViralCut-apk
+          path: out/ViralCut.apk
           if-no-files-found: error
+      - name: Publish the release and tell the app
+        if: env.SIGNED == 'true' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          gh release create "android-build-$BUILD_NUMBER" out/ViralCut.apk --target "$GITHUB_SHA" --title "ViralCut Android build $BUILD_NUMBER" --notes "$(git log -1 --pretty=%s)"
+          gh api "$api/git/ref/heads/app-version" >/dev/null 2>&1 ||
+            gh api "$api/git/refs" -f ref=refs/heads/app-version -f sha="$GITHUB_SHA" >/dev/null
+          content=$(jq -cn --argjson build "$BUILD_NUMBER" --arg notes "$(git log -1 --pretty=%s)" '{build:$build,notes:$notes}' | base64 -w0)
+          old=$(gh api "$api/contents/latest.json?ref=app-version" --jq .sha 2>/dev/null) || old=""
+          gh api -X PUT "$api/contents/latest.json" -f branch=app-version -f message="Version $BUILD_NUMBER" -f content="$content" ${old:+-f sha="$old"} >/dev/null

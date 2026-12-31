@@ -70,3 +70,6 @@ body.simple .sidebar,body.simple .main-content>:not(.topbar):not(#studio){displa
 .studio-card label{display:grid;gap:4px}
 .studio-actions{display:flex;flex-wrap:wrap;gap:8px}
 .studio-link{justify-self:center}
+
+#update-notice{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:30;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:16px;background:var(--panel);border:1px solid var(--coral);border-radius:12px;box-shadow:0 8px 30px #0006}
+#update-notice strong,#update-notice small{grid-column:1/-1}
