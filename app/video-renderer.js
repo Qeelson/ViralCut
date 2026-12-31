@@ -54,6 +54,131 @@
     context.lineJoin="round";context.lineWidth=Math.max(0,fontSize*(Number(style.outlineWidth)||0));context.strokeStyle=style.outlineColor||"#000000";context.fillStyle=style.textColor||"#ffffff";
     shown.forEach((value,index)=>{const y=top+padY+lineHeight*(index+.5);if(context.lineWidth>0)context.strokeText(value,width/2,y,maxWidth);context.fillText(value,width/2,y,maxWidth);});context.restore();return true;
   }
+  // Smart captions: top placement, spoken-word highlight, frozen "big caption" breaks,
+  // with a look that differs between installations so uploads don't all match.
+  const LOOKS=[
+    {accent:"#ffe234",font:"Arial Black, Arial, sans-serif",upper:true},
+    {accent:"#ff9f1c",font:"Impact, Arial Black, sans-serif",upper:true},
+    {accent:"#3df5a0",font:"Verdana, Arial, sans-serif",upper:false},
+    {accent:"#38d9ff",font:"Trebuchet MS, Arial, sans-serif",upper:false},
+    {accent:"#ff4fa3",font:"Georgia, serif",upper:false}
+  ];
+  function hashText(value){let h=2166136261;for(let i=0;i<value.length;i++){h^=value.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+  function installSeed(){
+    try{let seed=root.localStorage.getItem("viralcut-style-seed");if(!seed){seed=String(Math.random()).slice(2);root.localStorage.setItem("viralcut-style-seed",seed);}return seed;}
+    catch(_){return String(Math.random()).slice(2);}
+  }
+  function planSmartCaptions(track,seed){
+    const base=seed+"|"+track.sourceStartMs+"|"+track.cues.map(c=>c.text).join(" ");
+    const look=LOOKS[hashText(base)%LOOKS.length];
+    const scored=track.cues.map((cue,index)=>({index,cue,score:(/[0-9]/.test(cue.text)?3:0)+(/[?!]/.test(cue.text)?3:0)
+      +(/\b(never|always|secret|money|mistake|why|how|best|worst|stop|must|truth|nobody|everyone)\b/i.test(cue.text)?2:0)
+      +(hashText(base+"#"+index)%1000)/400})).filter(x=>x.cue.endMs-x.cue.startMs>=900).sort((a,b)=>b.score-a.score);
+    const limit=Math.min(3,Math.floor((track.durationMs||0)/12000)),breaks=[];
+    for(const item of scored){
+      if(breaks.length>=limit)break;
+      if(breaks.every(other=>Math.abs(other.startMs-item.cue.startMs)>7000))breaks.push({index:item.index,startMs:item.cue.startMs,endMs:Math.min(item.cue.endMs,item.cue.startMs+2500)});
+    }
+    return {look,breaks};
+  }
+  // Word timing is estimated from word length; the transcript only times phrases.
+  function spokenWordIndex(words,cue,timestampMs){
+    const total=words.reduce((sum,w)=>sum+w.length+1,0);
+    const at=(timestampMs-cue.startMs)/Math.max(1,cue.endMs-cue.startMs)*total;
+    let used=0;for(let i=0;i<words.length;i++){used+=words[i].length+1;if(at<used)return i;}
+    return words.length-1;
+  }
+  function drawWords(context,words,active,look,width,centerY,size,onlySpoken){
+    context.save();context.textAlign="left";context.textBaseline="middle";context.lineJoin="round";
+    context.font="900 "+size+"px "+look.font;context.lineWidth=size*.16;context.strokeStyle="#000";
+    const space=context.measureText(" ").width,lines=[[]];let used=0;
+    words.forEach((word,index)=>{const w=Math.min(width*.88,context.measureText(word).width);
+      if(lines[lines.length-1].length&&used+space+w>width*.88){lines.push([]);used=0;}
+      lines[lines.length-1].push({word,index,w});used+=(used?space:0)+w;});
+    lines.forEach((line,row)=>{let x=(width-line.reduce((sum,item)=>sum+item.w,0)-space*(line.length-1))/2;
+      const y=centerY+(row-(lines.length-1)/2)*size*1.16;
+      for(const item of line){
+        if(!onlySpoken||item.index<=active){context.fillStyle=item.index===active?look.accent:"#fff";
+          context.strokeText(item.word,x,y,item.w);context.fillText(item.word,x,y,item.w);}
+        x+=item.w+space;}});
+    context.restore();
+  }
+  function drawSmartCaption(context,track,plan,timestampMs,width,height,held){
+    const index=track.cues.findIndex(c=>timestampMs>=c.startMs&&timestampMs<c.endMs);if(index<0)return;
+    const cue=track.cues[index],look=plan.look;
+    const words=(look.upper?cue.text.toLocaleUpperCase():cue.text).split(/\s+/).filter(Boolean);
+    const active=spokenWordIndex(words,cue,timestampMs);
+    const pause=plan.breaks.find(b=>b.index===index&&timestampMs<b.endMs);
+    if(pause&&held){
+      if(held.index!==index){held.context.drawImage(context.canvas,0,0);held.index=index;}
+      context.drawImage(held.canvas,0,0);
+      context.fillStyle="rgba(0,0,0,0.72)";context.fillRect(0,0,width,height);
+      drawWords(context,words,active,look,width,height*.5,Math.min(width*.13,height*.085),true);
+      return;
+    }
+    drawWords(context,words,active,look,width,height*.17,Math.min(width*.085,height*.052),false);
+  }
+  // Layouts for wide video in a tall frame: follow the speaker, split two people, or fit over a blur.
+  async function detectFaces(frames){
+    if(typeof root.FaceDetector!=="function")return null;
+    try{
+      const detector=new root.FaceDetector({fastMode:true,maxDetectedFaces:4}),samples=[];let last=-Infinity;
+      for(const item of frames){
+        const source=item?.image||item?.frame||item?.bitmap,time=item?.timestampMs||0;if(!source||time-last<500)continue;last=time;
+        const sw=source.displayWidth||source.videoWidth||source.width;
+        const faces=(await detector.detect(source)).map(f=>(f.boundingBox.x+f.boundingBox.width/2)/sw).sort((a,b)=>a-b);
+        samples.push({time,faces});
+      }
+      return samples;
+    }catch(_){return null;}
+  }
+  function chooseLayout(choice,samples,sourceAspect,targetAspect){
+    if(sourceAspect<=targetAspect*1.2)return {mode:"crop"};
+    const list=samples||[],share=test=>list.length?list.filter(test).length/list.length:0;
+    const pair=s=>s.faces.length===2&&s.faces[1]-s.faces[0]>.3;
+    const mode=choice&&choice!=="auto"?choice:share(pair)>.5?"split":share(s=>s.faces.length===1)>.6?"follow":"blur";
+    if(mode==="split"){
+      const pairs=list.filter(pair),mean=i=>pairs.length?pairs.reduce((sum,s)=>sum+s.faces[i],0)/pairs.length:[.25,.75][i];
+      return {mode,centers:[mean(0),mean(1)]};
+    }
+    if(mode==="follow"){
+      let x=null;const track=[];
+      for(const s of list){if(s.faces.length!==1)continue;const face=s.faces[0];
+        // Ignore small movements so the frame stays steady.
+        if(x===null||Math.abs(face-x)>.25)x=face;else if(Math.abs(face-x)>.05)x+=(face-x)*.35;
+        track.push({time:s.time,x});}
+      return {mode,track};
+    }
+    return {mode};
+  }
+  function followX(track,time){
+    if(!track.length)return null;let previous=track[0];
+    for(const point of track){if(point.time>=time){const t=point.time===previous.time?1:Math.max(0,Math.min(1,(time-previous.time)/(point.time-previous.time)));return previous.x+(point.x-previous.x)*t;}previous=point;}
+    return previous.x;
+  }
+  function drawCover(context,source,sw,sh,centerX,dx,dy,dw,dh){
+    let cw=sh*dw/dh,ch=sh;if(cw>sw){cw=sw;ch=sw*dh/dw;}
+    const sx=Math.max(0,Math.min(sw-cw,centerX*sw-cw/2));
+    context.drawImage(source,sx,(sh-ch)/2,cw,ch,dx,dy,dw,dh);
+  }
+  function drawLayout(context,source,sw,sh,layout,time,width,height,small){
+    if(layout.mode==="blur"){
+      // Shrinking then enlarging blurs on every browser, including those without canvas filters.
+      drawCover(small.context,source,sw,sh,.5,0,0,small.canvas.width,small.canvas.height);
+      context.drawImage(small.canvas,0,0,width,height);
+      context.fillStyle="rgba(0,0,0,0.35)";context.fillRect(0,0,width,height);
+      const h=width*sh/sw;context.drawImage(source,0,0,sw,sh,0,(height-h)/2,width,h);return true;
+    }
+    if(layout.mode==="split"){
+      drawCover(context,source,sw,sh,layout.centers[0],0,0,width,height/2);
+      drawCover(context,source,sw,sh,layout.centers[1],0,height/2,width,height/2);return true;
+    }
+    if(layout.mode==="follow"){
+      const x=followX(layout.track,time);if(x===null)return false;
+      drawCover(context,source,sw,sh,x,0,0,width,height);return true;
+    }
+    return false;
+  }
   function bytesJoin(parts) {
     const length=parts.reduce((sum,part)=>sum+part.length,0),out=new Uint8Array(length);let offset=0;
     for(const part of parts){out.set(part,offset);offset+=part.length;}return out;
@@ -373,6 +498,14 @@
     try {
       encoder.configure(config);
       let previousTimestamp = -1;
+      // Edited caption styles are left exactly as the user set them.
+      const smart = opts.captionTrack?.cues?.length && !opts.captionStyle ? planSmartCaptions(opts.captionTrack, opts.styleSeed || installSeed()) : null;
+      const held = smart ? Object.assign(makeCanvas(width, height), { index: -1 }) : null;
+      const first = frames[0]?.image || frames[0]?.frame || frames[0]?.bitmap;
+      const sourceAspect = (first?.displayWidth || first?.videoWidth || first?.width || width) / (first?.displayHeight || first?.videoHeight || first?.height || height);
+      const needsFaces = sourceAspect > width/height*1.2 && !["blur","crop"].includes(opts.layout);
+      const layout = chooseLayout(opts.layout, needsFaces ? await detectFaces(frames) : null, sourceAspect, width/height);
+      const small = layout.mode === "blur" ? makeCanvas(Math.max(2,Math.round(width/24)), Math.max(2,Math.round(height/24))) : null;
       for (let index=0; index<frames.length; index++) {
         abortCheck();
         const item = frames[index];
@@ -391,8 +524,11 @@
         const cw = Math.max(1, Math.min(sw-sx, crop.width*sw));
         const ch = Math.max(1, Math.min(sh-sy, crop.height*sh));
         context.fillStyle = "#000"; context.fillRect(0,0,width,height);
-        context.drawImage(source, sx, sy, cw, ch, 0, 0, width, height);
-        drawCaptionCue(context,opts.captionTrack,timestampMs,width,height);
+        // "crop", and "follow" without face positions, use the existing reframing.
+        if (!drawLayout(context,source,sw,sh,layout,timestampMs,width,height,small))
+          context.drawImage(source, sx, sy, cw, ch, 0, 0, width, height);
+        if (smart) drawSmartCaption(context,opts.captionTrack,smart,timestampMs,width,height,held);
+        else drawCaptionCue(context,opts.captionTrack,timestampMs,width,height);
         const videoFrame = new root.VideoFrame(canvas, { timestamp, duration: Math.round(1000000/fps) });
         encoder.encode(videoFrame, { keyFrame: index === 0 || index % Math.max(1, fps*2) === 0 });
         videoFrame.close();
@@ -420,5 +556,5 @@
       if (typeof canvas.close === "function") canvas.close();
     }
   }
-  root.ViralCutVideoRenderer = Object.freeze({ getCapabilities, interpolateCrop, drawCaptionCue, selectFramesForClip, decodeMp4VideoSamples, encodePcmToOpus, slicePcmForClip, muxWebM, renderClip, renderFrames });
+  root.ViralCutVideoRenderer = Object.freeze({ getCapabilities, interpolateCrop, drawCaptionCue, planSmartCaptions, drawSmartCaption, chooseLayout, drawLayout, selectFramesForClip, decodeMp4VideoSamples, encodePcmToOpus, slicePcmForClip, muxWebM, renderClip, renderFrames });
 })(globalThis);
