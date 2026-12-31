@@ -9,7 +9,7 @@ jobs:
     container:
       image: emscripten/emsdk:7.0.5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build pinned whisper.cpp runtime
         shell: bash
         run: |

@@ -15,7 +15,7 @@ jobs:
       image: emscripten/emsdk:7.0.5
     steps:
       - name: Checkout ViralCut
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Build pinned whisper.cpp WebAssembly runtime
         shell: bash
         run: |
@@ -77,7 +77,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout ViralCut
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Download built speech runtime
