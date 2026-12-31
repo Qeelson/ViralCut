@@ -132,8 +132,13 @@ class MainActivity : Activity() {
             }.start()
             return
         }
-        if (requestCode != REQUEST_PICK_VIDEO || resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
+        if (requestCode != REQUEST_PICK_VIDEO) return
+        val uri = if (resultCode == RESULT_OK) data?.data else null
+        if (uri == null) {
+            // The page is waiting for an answer, so report a closed picker too.
+            dispatchSourceResult(JSONObject().put("ok", false).put("error", "No video chosen."))
+            return
+        }
         Thread {
             try {
                 val imported = sourceStore.copyFromUri(uri)
@@ -182,7 +187,11 @@ class MainActivity : Activity() {
                     type = "video/*"
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                startActivityForResult(intent, REQUEST_PICK_VIDEO)
+                try {
+                    startActivityForResult(intent, REQUEST_PICK_VIDEO)
+                } catch (error: Exception) {
+                    dispatchSourceResult(JSONObject().put("ok", false).put("error", "This phone has no file picker: ${error.message}"))
+                }
             }
             return true
         }
