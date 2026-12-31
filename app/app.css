@@ -61,3 +61,12 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-
 .toast{bottom:calc(90px + env(safe-area-inset-bottom))}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* Android one-button flow */
+body.simple .sidebar,body.simple .main-content>:not(.topbar):not(#studio){display:none!important}
+#studio{display:grid;gap:12px;padding:16px 0}
+.studio-card,#studio-results{display:grid;gap:12px}
+.studio-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.studio-card label{display:grid;gap:4px}
+.studio-actions{display:flex;flex-wrap:wrap;gap:8px}
+.studio-link{justify-self:center}
