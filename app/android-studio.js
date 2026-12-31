@@ -8,26 +8,54 @@
 
   const studio = document.createElement("section");
   studio.id = "studio";
+  const select = (id, label, options) => `<label>${label}<select id="${id}">${options.map(([value, text, on]) => `<option value="${value}"${on ? " selected" : ""}>${text}</option>`).join("")}</select></label>`;
   studio.innerHTML = `
-    <h1>Make clips</h1>
-    <div class="studio-card" id="studio-setup">
-      <button type="button" class="secondary-button" id="studio-pick">Choose a video</button>
-      <p id="studio-source">No video chosen</p>
-      <label>Number of clips<select id="studio-count"><option>1</option><option>3</option><option selected>5</option><option>10</option></select></label>
-      <label>Clip length<select id="studio-length"><option value="15-30">15 to 30 seconds</option><option value="30-60" selected>30 to 60 seconds</option><option value="60-90">60 to 90 seconds</option></select></label>
-      <label>Shape<select id="studio-shape"><option value="9:16" selected>Vertical 9:16</option><option value="1:1">Square 1:1</option><option value="16:9">Landscape 16:9</option></select></label>
-      <label>Spoken language<select id="studio-language"><option value="auto" selected>Detect automatically</option><option value="en">English</option><option value="ha">Hausa</option><option value="yo">Yoruba</option><option value="ar">Arabic</option><option value="fr">French</option></select></label>
-      <button type="button" class="primary-button" id="studio-make" disabled>Make clips</button>
-      <small>The first run downloads the speech model, so stay connected to the internet.</small>
-    </div>
-    <div class="studio-card" id="studio-progress" hidden>
-      <strong id="studio-step"></strong>
-      <progress id="studio-bar" max="3"></progress>
-      <button type="button" class="secondary-button" id="studio-cancel">Cancel</button>
-    </div>
+    <header class="studio-brand"><img src="icons/icon-192.png" width="34" height="34" alt=""><strong>ViralCut</strong></header>
     <p id="studio-message" role="status"></p>
-    <div id="studio-results"></div>
-    <button type="button" class="studio-link" id="studio-advanced">Show advanced tools</button>`;
+    <section data-screen="home">
+      <h1>Turn one video into many clips</h1>
+      <button type="button" class="studio-add" id="studio-pick"><b>+</b>Add video</button>
+      <h2>Recent projects</h2>
+      <div id="studio-projects"><p>No projects yet.</p></div>
+    </section>
+    <section data-screen="setup" hidden>
+      <h1>Set up your clips</h1>
+      <p id="studio-source"></p>
+      <div class="studio-card">
+        ${select("studio-count", "Number of clips", [["1", "1"], ["3", "3"], ["5", "5", true], ["10", "10"]])}
+        ${select("studio-length", "Clip length", [["15-30", "15 to 30 seconds"], ["30-60", "30 to 60 seconds", true], ["60-90", "60 to 90 seconds"]])}
+        ${select("studio-shape", "Shape", [["9:16", "Vertical 9:16", true], ["1:1", "Square 1:1"], ["16:9", "Landscape 16:9"]])}
+        ${select("studio-captions", "Caption style", [["bold", "Bold, highlighted words", true], ["classic", "Classic, bottom box"], ["none", "No captions"]])}
+      </div>
+      <button type="button" class="studio-primary" id="studio-make">Make clips</button>
+    </section>
+    <section data-screen="processing" hidden>
+      <h1>Making your clips</h1>
+      <div class="studio-card">
+        <strong id="studio-step"></strong>
+        <progress id="studio-bar" max="3"></progress>
+        <p>You can leave the app while it works.</p>
+        <button type="button" class="secondary-button" id="studio-cancel">Cancel</button>
+      </div>
+    </section>
+    <section data-screen="clips" hidden>
+      <h1>Your clips</h1>
+      <div id="studio-results"></div>
+    </section>
+    <section data-screen="settings" hidden>
+      <h1>Settings</h1>
+      <div class="studio-card">
+        ${select("studio-language", "Spoken language", [["auto", "Detect automatically", true], ["en", "English"], ["ha", "Hausa"], ["yo", "Yoruba"], ["ar", "Arabic"], ["fr", "French"]])}
+      </div>
+      <div class="studio-card"><strong>Speech model</strong><p>Whisper Tiny, about 78 MB. It downloads the first time you make clips.</p></div>
+      <div class="studio-card"><strong>Privacy and help</strong><p>Your videos are processed on this phone. For best results, use a video with clear speech.</p></div>
+      <button type="button" class="studio-link" id="studio-advanced">Show advanced tools</button>
+    </section>
+    <nav class="studio-nav" aria-label="ViralCut">
+      <button type="button" data-go="home">Home</button>
+      <button type="button" data-go="clips">Clips</button>
+      <button type="button" data-go="settings">Settings</button>
+    </nav>`;
   main.querySelector(".topbar").after(studio);
   document.body.classList.add("simple");
 
@@ -82,6 +110,28 @@
     })));
   }
 
+  let wasBusy = false;
+  function show(name) {
+    studio.querySelectorAll("[data-screen]").forEach(node => { node.hidden = node.dataset.screen !== name; });
+    studio.querySelectorAll("[data-go]").forEach(node => node.classList.toggle("on", node.dataset.go === name));
+    window.scrollTo(0, 0);
+  }
+
+  // The native job list has no file names, so remember them here.
+  function names() { try { return JSON.parse(localStorage.getItem("viralcut-names")) || {}; } catch { return {}; } }
+  function remember(id, name) { try { localStorage.setItem("viralcut-names", JSON.stringify({ ...names(), [id]: name })); } catch { /* names are optional */ } }
+
+  function showProjects(jobs) {
+    if (!jobs.length) return;
+    const known = names();
+    $("studio-projects").replaceChildren(...jobs.slice(0, 10).map(job => {
+      const status = active.has(job.state) ? "Working…" : job.state === "clips-ready" || job.state === "succeeded" ? "Clips ready" : job.state === "cancelled" ? "Cancelled" : "Did not finish";
+      const node = button((known[job.jobId] || "Video") + " · " + status, () => show(active.has(job.state) ? "processing" : "clips"));
+      node.classList.add("studio-project");
+      return node;
+    }));
+  }
+
   function refresh() {
     attempt(() => {
       const { jobs } = platform.getNativeJobs();
@@ -97,8 +147,10 @@
         activeId = running ? running.jobId : null;
       }
       const busy = !!activeId;
-      $("studio-setup").hidden = busy;
-      $("studio-progress").hidden = !busy;
+      if (busy && !wasBusy) show("processing");
+      if (!busy && wasBusy) show(jobs.some(job => job.state === "clips-ready" || job.state === "succeeded") ? "clips" : "home");
+      wasBusy = busy;
+      showProjects(jobs);
       if (busy) {
         const [step, label] = phase(running?.stage || "");
         $("studio-step").textContent = "Step " + step + " of 3: " + label;
@@ -114,14 +166,16 @@
     try {
       source = await platform.pickVideo();
       $("studio-source").textContent = source.name;
-      $("studio-make").disabled = false;
       say("");
+      show("setup");
     } catch (error) {
       say(error.message);
     } finally {
       $("studio-pick").disabled = false;
     }
   });
+
+  studio.querySelectorAll("[data-go]").forEach(node => node.addEventListener("click", () => show(node.dataset.go === "home" && activeId ? "processing" : node.dataset.go)));
 
   $("studio-make").addEventListener("click", () => attempt(() => {
     const id = "job-" + Date.now();
@@ -131,13 +185,15 @@
         clipCount: Number($("studio-count").value),
         durationRangeSeconds: $("studio-length").value.split("-").map(Number),
         aspectRatio: $("studio-shape").value,
-        captions: "auto"
+        captions: "auto",
+        captionStyle: $("studio-captions").value
       }
     });
     if (!result?.accepted) throw new Error(result?.error || "Processing did not start.");
     activeId = id;
     starting = Date.now();
-    say("You can leave the app while it works.");
+    remember(id, source.name);
+    say("");
     refresh();
   }));
 
@@ -157,5 +213,6 @@
   });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
   setInterval(() => { if (!document.hidden && activeId) refresh(); }, 1500);
+  show("home");
   refresh();
 })();

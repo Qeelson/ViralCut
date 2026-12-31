@@ -19,6 +19,8 @@ import kotlin.math.max
 
 /** Encodes every crop-guided decoded source frame into silent H.264 MP4 clips using source presentation timestamps. */
 internal class NativeClipVideoEncoder {
+    private var style = "bold"
+
     interface Callbacks {
         fun onProgress(percent: Int, stage: String)
         fun isCancelled(): Boolean
@@ -28,8 +30,10 @@ internal class NativeClipVideoEncoder {
         previewManifest: File,
         transcriptFile: File,
         outputDirectory: File,
-        callbacks: Callbacks
+        callbacks: Callbacks,
+        captionStyle: String = "bold"
     ): File {
+        style = captionStyle
         val transcript = JSONObject(transcriptFile.readText(Charsets.UTF_8))
         require(transcript.optInt("schemaVersion") == 1) { "Unsupported transcript format for captions." }
         val segments = transcript.optJSONArray("segments") ?: error("Timestamped transcript segments are missing.")
@@ -128,14 +132,17 @@ internal class NativeClipVideoEncoder {
                     try {
                         val frameTimeMs = item.optLong("timestampMs", clip.optLong("startMs"))
                         val caption = activeCaption(transcriptSegments, frameTimeMs)
-                        if (caption.isNotBlank()) drawCaption(captioned, caption)
+                        if (caption.isNotBlank() && style != "none") {
+                            if (style == "classic") drawCaption(captioned, caption)
+                            else drawBoldCaption(captioned, transcriptSegments, frameTimeMs)
+                        }
                         val inputIndex = waitForInput(codec, callbacks)
                         val input = codec.getInputBuffer(inputIndex) ?: error("H.264 encoder input buffer is unavailable.")
                         input.clear()
                         val bytes = bitmapToYuv(captioned, colorFormat)
                         require(bytes.size <= input.remaining()) { "H.264 encoder input buffer is too small." }
                         input.put(bytes)
-                        if (caption.isNotBlank()) captionCount++
+                        if (caption.isNotBlank() && style != "none") captionCount++
                         val relativeUs = max(0L, (item.optLong("timestampMs") - clip.optLong("startMs")) * 1000L)
                         val pts = max(lastPts + 1L, relativeUs)
                         lastPts = pts
@@ -256,6 +263,63 @@ internal class NativeClipVideoEncoder {
         canvas.drawRoundRect(bounds, 12f * scale, 12f * scale, background)
         visible.forEachIndexed { index, captionLine ->
             canvas.drawText(captionLine, centerX, baselineStart + index * lineHeight, paint)
+        }
+    }
+
+    // Near the top, a few words at a time, with the spoken word highlighted.
+    // Word timing is estimated from word length because the transcript only times phrases.
+    private fun drawBoldCaption(bitmap: Bitmap, segments: org.json.JSONArray, timestampMs: Long) {
+        val segment = (0 until segments.length()).mapNotNull { segments.optJSONObject(it) }
+            .firstOrNull { timestampMs >= it.optLong("startMs", -1L) && timestampMs < it.optLong("endMs", -1L) } ?: return
+        val words = segment.optString("text").trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (words.isEmpty()) return
+        val start = segment.optLong("startMs")
+        val at = (timestampMs - start).toDouble() / max(1L, segment.optLong("endMs") - start) * words.sumOf { it.length + 1 }
+        var used = 0
+        var active = words.lastIndex
+        for ((index, word) in words.withIndex()) {
+            used += word.length + 1
+            if (at < used) { active = index; break }
+        }
+        val first = active / 4 * 4
+        val shown = words.subList(first, minOf(words.size, first + 4))
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = minOf(bitmap.width * 0.085f, bitmap.height * 0.06f)
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = textSize * 0.16f
+        }
+        val space = paint.measureText(" ")
+        val limit = bitmap.width * 0.9f
+        val lines = mutableListOf(mutableListOf<Int>())
+        var lineWidth = 0f
+        shown.forEachIndexed { index, word ->
+            val width = paint.measureText(word)
+            if (lines.last().isNotEmpty() && lineWidth + space + width > limit) {
+                lines.add(mutableListOf())
+                lineWidth = 0f
+            }
+            lineWidth += (if (lines.last().isEmpty()) 0f else space) + width
+            lines.last().add(index)
+        }
+        val canvas = Canvas(bitmap)
+        lines.forEachIndexed { row, line ->
+            val total = line.map { paint.measureText(shown[it]) }.sum() + space * (line.size - 1)
+            val scale = minOf(1f, limit / total)
+            var x = (bitmap.width - total * scale) / 2f
+            val y = bitmap.height * 0.17f + row * paint.textSize * 1.18f
+            canvas.save()
+            canvas.scale(scale, 1f, x, y)
+            for (index in line) {
+                paint.style = Paint.Style.STROKE
+                paint.color = Color.BLACK
+                canvas.drawText(shown[index], x, y, paint)
+                paint.style = Paint.Style.FILL
+                paint.color = if (first + index == active) Color.rgb(255, 226, 52) else Color.WHITE
+                canvas.drawText(shown[index], x, y, paint)
+                x += paint.measureText(shown[index]) + space
+            }
+            canvas.restore()
         }
     }
 

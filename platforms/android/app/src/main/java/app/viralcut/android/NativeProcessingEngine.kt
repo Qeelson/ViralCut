@@ -111,7 +111,8 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                             callbacks.onProgress(percent, stage)
                         }
                         override fun isCancelled(): Boolean = cancelled.contains(jobId) || Thread.currentThread().isInterrupted
-                    }
+                    },
+                    job.optJSONObject("goals")?.optString("captionStyle", "bold") ?: "bold"
                 )
                 val encodedPreviewSummary = JSONObject(encodedPreviewFile.readText(Charsets.UTF_8))
                 val finalClipsFile = NativeClipAudioMuxer().muxAll(
