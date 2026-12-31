@@ -273,6 +273,29 @@
     return typeof result === "string" ? JSON.parse(result) : result;
   }
 
+  // Android WebView ignores blob downloads; hand them to the native save dialog.
+  if (window.ViralCutNative?.beginDownload) {
+    document.addEventListener("click", async event => {
+      const link = event.target.closest?.("a[download]");
+      if (!link || !link.href.startsWith("blob:")) return;
+      event.preventDefault();
+      const filename = link.download;
+      try {
+        const blob = await (await fetch(link.href)).blob();
+        window.ViralCutNative.beginDownload(filename);
+        for (let offset = 0; offset < blob.size; offset += 524288) {
+          const bytes = new Uint8Array(await blob.slice(offset, offset + 524288).arrayBuffer());
+          let binary = "";
+          for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+          if (!window.ViralCutNative.appendDownload(btoa(binary))) throw new Error("The file could not be written.");
+        }
+        window.ViralCutNative.finishDownload(blob.type);
+      } catch (error) {
+        alert("Could not save the file: " + error.message);
+      }
+    }, true);
+  }
+
   window.ViralCutPlatform = Object.freeze({
     getCapabilities: readCapabilities,
     pickVideo,

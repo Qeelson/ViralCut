@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import "../app/job-contract.js";
+import "../../app/job-contract.js";
 
 const api = globalThis.ViralCutJobs;
 assert.ok(api, "shared job contract must be exposed");

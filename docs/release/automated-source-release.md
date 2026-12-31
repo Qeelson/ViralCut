@@ -28,3 +28,5 @@ GitHub Pages remains deployed by the independent `.github/workflows/pages.yml` w
 5. Do not announce native installers until platform-specific build workflows actually produce and verify them.
 
 The workflow requires the repository's GitHub Actions token to have contents write permission. It uses GitHub CLI on the hosted Ubuntu runner to create the draft release. No signing keys, third-party build service, paid AI API, or cloud video-processing service is used.
+
+The release asset is a source archive, not an APK or installer, built from local repository files on the CI runner.

@@ -27,3 +27,5 @@ Please allow maintainers reasonable time to investigate and prepare a fix before
 - Report suspicious release artifacts. Verify SHA-256 checksums and GitHub build-provenance attestations before trusting a source archive.
 
 Automated dependency review is a signal for maintainers, not proof that code or dependencies are safe.
+
+The browser workspace is designed for on-device processing. Downloading the speech model still requires a network request.

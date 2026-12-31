@@ -19,7 +19,8 @@
         "low-memory",
         "low-storage",
         "thermal-throttle",
-        "export-integrity"
+        "export-integrity",
+        "recovery"
       ],
       "requiredEvidence": [
         "device-model",
@@ -89,7 +90,8 @@
         "touch-targets",
         "file-picker-rotation",
         "safe-area-insets",
-        "process-resize-resume"
+        "process-resize-resume",
+        "recovery"
       ],
       "requiredEvidence": [
         "device-model",
@@ -305,7 +307,9 @@
         "tab-discard-process-kill-recovery",
         "battery-saver-thermal-throttle",
         "browser-restart-recovery",
-        "media-resource-cleanup"
+        "media-resource-cleanup",
+        "pause-resume",
+        "recovery"
       ],
       "limitations": [
         "Do not treat browser execution as reliable screen-off processing.",
@@ -369,7 +373,9 @@
         "worker-cancellation-cleanup",
         "keyboard-screen-reader-accessibility",
         "zoom-high-dpi-multidisplay",
-        "offline-transition"
+        "offline-transition",
+        "pause-resume",
+        "recovery"
       ],
       "requiredEvidence": [
         "browser-name-version-build",
@@ -386,7 +392,11 @@
         "logs",
         "known-limitations"
       ],
-      "notes": "Static GitHub Pages browser app only. Test each browser/OS pair independently. Browser processing is foreground/best-effort; it is not a native desktop worker and cannot promise reliable screen-off or background completion."
+      "notes": "Static GitHub Pages browser app only. Test each browser/OS pair independently. Browser processing is foreground/best-effort; it is not a native desktop worker and cannot promise reliable screen-off or background completion.",
+      "limitations": [
+        "Do not treat browser execution as reliable screen-off processing.",
+        "Do not claim native media-engine or background-service support."
+      ]
     }
   ],
   "mediaFixtures": [

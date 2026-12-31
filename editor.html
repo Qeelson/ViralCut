@@ -30,7 +30,7 @@
 </aside></div></main>
 <script>
 (()=>{const DB='viralcut-local',STORE='project',KEY='current',params=new URLSearchParams(location.search);let db,data,clips=[],currentIndex=Number(params.get('clip')||0),duration=0,objectUrl=null;const el=id=>document.getElementById(id);
-function openDb(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+function openDb(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB,2);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('project'))r.result.createObjectStore('project')};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 function read(){return new Promise((resolve,reject)=>{const r=db.transaction(STORE,'readonly').objectStore(STORE).get(KEY);r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error)})}
 function write(value){return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).put(value,KEY);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
 function fmt(v){if(!Number.isFinite(v))return '—';const n=Math.max(0,Math.floor(v));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')}

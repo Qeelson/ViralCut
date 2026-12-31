@@ -65,6 +65,10 @@ const completeWithoutVerification = transitionBackgroundJob({
   ...state, eventSequence: 2, updatedAtMs: now + 3
 }, { timestampMs: now + 4, sequence: 3, nextState: "completed" });
 assert.equal(completeWithoutVerification.valid, false, "unverified output cannot complete a job");
+const completeWithVerification = transitionBackgroundJob({
+  ...state, eventSequence: 2, updatedAtMs: now + 3
+}, { timestampMs: now + 4, sequence: 3, nextState: "completed", outputsVerified: true });
+assert.equal(completeWithVerification.valid, true, "verified output can complete a job");
 
 const browserRequest = createBackgroundProcessingRequest({
   jobId: "browser-screenoff-001",

@@ -37,3 +37,5 @@ Without `--output-dir`, temporary outputs are removed after verification. Report
 Run on each target OS and device where FFmpeg is available. Record platform-matrix ID, device/OS build, FFmpeg build, fixture hashes, and results. FFmpeg's reference output does not establish that the ViralCut renderer, GPU path, CPU fallback, caption compositor, native encoder, or browser MediaRecorder path works. Those require app-level renderer integration tests on the actual platform, including pixel oracles, A/V synchronization, cancellation, output publication, and resource-pressure cases.
 
 The CI workflow checks only that this test contract exists. It does not generate or encode fixtures on hosted runners. No native renderer or physical-device test result is implied.
+
+The render runner works on local fixture files.

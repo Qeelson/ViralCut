@@ -220,7 +220,9 @@
   }
 
   function inspectMp4VideoIndex(moov, includeRanges = false) {
-    const tracks = mp4Boxes(moov, 0, moov.length).filter(box => box.type === "trak");
+    const top = mp4Boxes(moov, 0, moov.length);
+    const movie = top.find(box => box.type === "moov");
+    const tracks = (movie ? mp4Boxes(moov, movie.dataStart, movie.end) : top).filter(box => box.type === "trak");
     for (const trak of tracks) {
       const mdia = childBox(moov, trak, "mdia");
       const hdlr = mdia && childBox(moov, mdia, "hdlr");
@@ -292,7 +294,9 @@
   }
 
   function inspectMp4AudioIndex(moov, includeRanges = false) {
-    const tracks = mp4Boxes(moov, 0, moov.length).filter(box => box.type === "trak");
+    const top = mp4Boxes(moov, 0, moov.length);
+    const movie = top.find(box => box.type === "moov");
+    const tracks = (movie ? mp4Boxes(moov, movie.dataStart, movie.end) : top).filter(box => box.type === "trak");
     for (const trak of tracks) {
       const mdia = childBox(moov, trak, "mdia");
       const hdlr = mdia && childBox(moov, mdia, "hdlr");
@@ -464,7 +468,7 @@
           const byteLength = frames * channels * Float32Array.BYTES_PER_ELEMENT;
           if (!Number.isSafeInteger(byteLength) || pcmBytes + byteLength > MAX_PCM_BYTES) throw new Error("Decoded PCM would exceed the 256 MiB in-memory safety limit. Use a shorter source video.");
           const pcm = new Float32Array(frames * channels);
-          audioData.copyTo(pcm, { format: "f32" });
+          audioData.copyTo(pcm, { planeIndex: 0, format: "f32" });
           if (pcm.byteLength !== byteLength) throw new Error("AAC decoder returned an unexpected PCM buffer size.");
           pcmParts.push(pcm.buffer);
           pcmBytes += byteLength;
@@ -665,6 +669,7 @@
       if (message.type === "source-preflight") {
         send({ type: "progress", requestId, percent: 10, stage: "Checking job and source" });
         const sample = await blob.slice(0, Math.min(blob.size, 32)).arrayBuffer();
+        send({ type: "progress", requestId, percent: 80, stage: "Source sample read" });
         send({ type: "completed", requestId, result: { ready: true, sourceBytes: blob.size, sampleBytesRead: sample.byteLength, operation: "source-preflight" } });
       } else if (message.type === "media-inspect") {
         const result = await inspectSource(blob, requestId);

@@ -81,7 +81,7 @@ Media fixture commands and FFmpeg-dependent tests are documented in [cross-platf
 
 ## Browser edition
 
-Open the GitHub Pages URL configured in the repository's Pages settings. The root page remains the Device Lab; open the [`ViralCut workspace`](app/) for the initial application interface. Keep the browser foregrounded and the device awake while using browser diagnostics. A browser tab may be suspended when backgrounded or when the screen locks. The workspace saves files in browser storage. Local speech transcription is implemented for short audio, but requires a successful Pages runtime build and device verification. Video highlight detection, clip rendering, and reliable background jobs are not yet implemented.
+Open the GitHub Pages URL configured in the repository's Pages settings. The root page remains the Device Lab; open the [`ViralCut workspace`](app/) for the initial application interface. Keep the browser foregrounded and the device awake while using browser diagnostics. A browser tab may be suspended when backgrounded or when the screen locks. The workspace saves files in browser storage. Local speech transcription is implemented for short audio, but requires a successful Pages runtime build and device verification. Highlight suggestions and WebM clip export are implemented but not yet verified on devices. Reliable background jobs are not yet implemented. Native Android, Windows, macOS, and Linux release packages are not yet built.
 
 See the [installation guide](docs/release/installation-guide.md) and [first-run troubleshooting](docs/release/first-run-troubleshooting.md).
 

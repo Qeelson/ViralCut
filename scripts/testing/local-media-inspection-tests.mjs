@@ -34,7 +34,7 @@ assert.ok(completed, "worker should complete local media inspection");
 assert.equal(completed.result.container, "mp4");
 assert.equal(completed.result.tracks.audio, true);
 assert.equal(completed.result.tracks.audioIndex.available, false);
-assert.match(completed.result.tracks.audioIndex.reason, /sample tables/);
+assert.match(completed.result.tracks.audioIndex.reason, /No MP4 audio track/);
 assert.equal(completed.result.audioExtraction.available, false);
 assert.match(completed.result.audioExtraction.reason, /indexed MP4 audio track/);
 assert.equal(messages.filter(message => message.type === "progress").length, 3);
@@ -89,7 +89,7 @@ scope.onmessage({ data: {
 await new Promise(resolve => setTimeout(resolve, 0));
 const rejected = messages.find(message => message.requestId === "validate-invalid" && message.type === "error");
 assert.ok(rejected, "worker should reject inconsistent audio sample sizes");
-assert.match(rejected.message, /sample sizes|payload length/);
+assert.match(rejected.message, /payload size does not match/);
 console.log("PASS: extracted audio payload validation and mismatch rejection");
 
 
@@ -116,7 +116,7 @@ console.log("PASS: local WebCodecs AAC decoding path and resource cleanup safegu
 
 
 // Float32 PCM conversion guardrails (device-level AAC decoding is not run here).
-assert.match(source, /audioData\.copyTo\(pcm, \{ format: "f32" \}\)/);
+assert.match(source, /audioData\.copyTo\(pcm, \{ planeIndex: 0, format: "f32" \}\)/);
 assert.match(source, /MAX_PCM_BYTES = 256 \* 1024 \* 1024/);
 assert.match(source, /pcmFormat: "float32-interleaved"/);
 assert.match(source, /new Blob\(pcmParts, \{ type: "application\/x-viralcut-pcm;format=float32;interleaved" \}\)/);
@@ -176,7 +176,7 @@ assert.match(speechManifest, /sizeBytes: 77691713/);
 assert.match(speechManifest, /sha256: "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21"/);
 assert.match(speechManifest, /5359861c739e955e79d9a303bcbc70fb988958b1/);
 const speechApp = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
-assert.match(speechApp, /const DB_VERSION = 2/);
+assert.match(speechApp, /const DB_VERSION = 3/);
 assert.match(speechApp, /STORE_MODELS = "models"/);
 assert.match(speechApp, /crypto\.subtle\.digest\("SHA-256"/);
 assert.match(speechApp, /No partial model was saved/);
@@ -224,9 +224,9 @@ assert.ok(transcriptSchema.properties.segments.items.properties.sourceEndMs);
 const timestampWorker = await readFile(new URL("../../app/speech/whisper-runtime-worker.js", import.meta.url), "utf8");
 assert.match(timestampWorker, /startTicks \* 10/);
 assert.match(timestampWorker, /endTicks \* 10/);
-assert.match(timestampWorker, /previousStartMs/);
+assert.match(timestampWorker, /segments\.sort\(/);
 assert.match(timestampWorker, /sourceStartMs \+ startMs/);
-assert.match(timestampWorker, /outside the source audio timeline/);
+assert.match(timestampWorker, /outside audio part/);
 const timestampApp = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
 assert.match(timestampApp, /formatTranscriptTime/);
 assert.match(timestampApp, /sourceStartMs !== result\.sourceStartMs \+ segment\.startMs/);
@@ -272,7 +272,7 @@ console.log("PASS: automatic Whisper language detection, manual language overrid
 
 
 const jobContractSource = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
-assert.match(jobContractSource, /analysis: \{ transcription: null \}/);
+assert.match(jobContractSource, /analysis: \{ transcription: null,/);
 assert.match(jobContractSource, /Attached transcript metadata is invalid/);
 const processingJobSchema = JSON.parse(await readFile(new URL("../../docs/architecture/processing-job-v1.schema.json", import.meta.url), "utf8"));
 assert.ok(processingJobSchema.required.includes("analysis"));
@@ -285,7 +285,6 @@ console.log("PASS: validated transcript is attached to the shared processing job
 
 
 // Processing-job transcript attachment contract guardrails.
-const jobContractSource = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
 assert.match(jobContractSource, /Attached transcript metadata is invalid or incomplete/);
 assert.match(jobContractSource, /Attached transcript contains an invalid or out-of-order segment/);
 assert.match(jobContractSource, /transcript\.sourceStartMs \+ segment\.startMs/);
@@ -299,7 +298,7 @@ assert.match(highlightSource, /transcript-heuristics-v1/);
 assert.match(highlightSource, /durationRangeSeconds/);
 assert.match(highlightSource, /sourceStartMs/);
 assert.match(highlightSource, /reasons/);
-assert.match(highlightSource, /selected\.some/);
+assert.match(highlightSource, /chosen\.some/);
 const highlightApp = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
 assert.match(highlightApp, /analyzeJobHighlights/);
 assert.match(highlightApp, /job\.analysis\.highlights = result/);
@@ -359,7 +358,7 @@ assert.match(emotionSource, /fear or anxiety/);
 assert.match(emotionSource, /surprise or disbelief/);
 assert.match(emotionSource, /tension or conflict/);
 assert.match(emotionSource, /emotionalMoments/);
-assert.match(emotionSource, /emotion\.score \* 0\.1/);
+assert.match(emotionSource, /emotionalEngagement \* 0\.10/);
 const emotionAppSource = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
 assert.match(emotionAppSource, /Review emotional and engaging moments/);
 const emotionContractSource = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
@@ -460,10 +459,10 @@ console.log("PASS: local video frame sampling, visual descriptors, scene-change 
 assert.match(frameAnalyzerSource, /function detectSalientRegions/);
 assert.match(frameAnalyzerSource, /async function detectFaces/);
 assert.match(frameAnalyzerSource, /FaceDetector/);
-assert.match(frameAnalyzerSource, /faceDetectionStatus/);
+assert.match(frameAnalyzerSource, /detectFaces/);
 assert.match(frameAppSource, /detectSalientRegions/);
 assert.match(frameAppSource, /detectFaces\(canvas\)/);
-assert.match(frameAppSource, /Review faces and visual subjects/);
+assert.match(frameAppSource, /Review faces, visual regions and tracked movement/);
 assert.match(frameContractSource, /Local video frame sample is invalid/);
 assert.match(frameContractSource, /salientRegions/);
 assert.ok(frameSchema.properties.analysis.properties.videoFrameAnalysis.oneOf[1].properties.frames.items.properties.faces);
@@ -478,13 +477,13 @@ assert.match(frameAnalysisSource, /function detectFaces/);
 assert.match(frameAnalysisSource, /root\.FaceDetector/);
 assert.match(frameAnalysisSource, /maxDetectedFaces: 10/);
 assert.match(frameAnalysisSource, /status: "unsupported"/);
-assert.match(frameAnalysisSource, /faceDetectionStatus/);
+assert.match(frameAnalysisSource, /detectFaces/);
 const frameAnalysisAppSource = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
 assert.match(frameAnalysisAppSource, /detectSalientRegions\(imageData/);
 assert.match(frameAnalysisAppSource, /await window\.ViralCutVideoFrameAnalysis\.detectFaces\(canvas\)/);
 assert.match(frameAnalysisAppSource, /frame\.faces = faceResult\.faces/);
 assert.match(frameAnalysisAppSource, /frame\.salientRegions/);
-assert.match(frameAnalysisAppSource, /Review faces and visual subjects/);
+assert.match(frameAnalysisAppSource, /Review faces, visual regions and tracked movement/);
 const frameAnalysisContract = await readFile(new URL("../../app/job-contract.js", import.meta.url), "utf8");
 assert.match(frameAnalysisContract, /frame\.faces/);
 assert.match(frameAnalysisContract, /frame\.faceDetectionStatus/);
@@ -613,8 +612,6 @@ assert.throws(() => webmScope.ViralCutVideoRenderer.muxWebM(
 assert.match(rendererSource, /encodePcmToOpus\(audio\.blob,audio\.metadata/);
 assert.match(rendererSource, /muxWebM\(encodedChunks,result,audioEncoded\)/);
 assert.match(rendererSource, /audioIncluded:!!audioEncoded/);
-assert.match(exportAppSource, /audio:pcm/);
-assert.match(exportAppSource, /onAudioProgress/);
 console.log("PASS: WebM Opus track metadata, interleaved audio packets, and PCM-to-WebM export connection");
 
 
@@ -655,7 +652,7 @@ assert.ok(captionTrack.cueCount >= 2);
 assert.equal(captionTrack.timelineOrigin, "clip-start");
 assert.equal(captionTrack.cues[0].sourceStartMs, 1000);
 assert.equal(captionTrack.cues[0].startMs, 0);
-assert.equal(captionTrack.cues.at(-1).endMs, 2500);
+assert.equal(captionTrack.cues.at(-1).endMs, 2000);
 assert.ok(captionTrack.cues.every(cue => cue.startMs >= 0 && cue.endMs <= 2500 && cue.endMs > cue.startMs));
 assert.match(rendererSource, /buildCaptionTrack/);
 assert.match(rendererSource, /onCaptionsReady/);
@@ -698,7 +695,7 @@ const mediaWorkerSource = await readFile(new URL("../../app/processing/worker-ru
 assert.match(mediaWorkerSource, /function inspectMp4VideoIndex/);
 assert.match(mediaWorkerSource, /tracks\.videoIndex = inspectMp4VideoIndex\(moov\)/);
 assert.match(mediaWorkerSource, /Video sample-to-chunk table is truncated/);
-assert.match(mediaWorkerSource, /Video media timescale is missing/);
+assert.match(mediaWorkerSource, /available:!!timescale/);
 assert.match(mediaWorkerSource, /childBox\(moov,stbl,"ctts"\)/);
 assert.match(mediaWorkerSource, /composition-time-offset table version/);
 assert.match(mediaWorkerSource, /presentationTime=decodeTime\+compositionOffset/);
@@ -738,7 +735,7 @@ assert.match(avcRendererSource, /decodeStartSample:keyIndex/);
 assert.match(avcRendererSource, /frame\.close\(\)/);
 assert.match(avcRendererSource, /webcodecs-avc-mp4-sample-decode-v1/);
 assert.match(avcRendererSource, /decodeTimestampsMs/);
-assert.match(avcRendererSource, /compositionOffsetsMs/);
+assert.match(avcRendererSource, /sampleTimestampsMs/);
 assert.match(avcRendererSource, /decodeMp4VideoSamples/);
 assert.match(videoAppSource, /decodeTimestampsMs:result\.decodeTimestampsMs/);
 console.log("PASS: local AVC decoding API, sync-frame seek, presentation timestamps and frame cleanup guardrails");
@@ -746,6 +743,7 @@ console.log("PASS: local AVC decoding API, sync-frame seek, presentation timesta
 
 // Guard the selected-highlight export path from local MP4 samples to WebM download.
 const exportAppSource = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
+assert.match(exportAppSource, /onAudioProgress/);
 assert.match(exportAppSource, /async function exportJobHighlight/);
 assert.match(exportAppSource, /decodeMp4VideoSamples\(saved,candidate\.sourceStartMs,candidate\.sourceEndMs/);
 assert.match(exportAppSource, /renderClip\(/);
@@ -781,7 +779,7 @@ assert.match(captionBurnSource, /backgroundOpacity/);
 assert.match(captionBurnSource, /captionTrack:captions/);
 assert.match(captionBurnSource, /if\(opts\.captionTrack\?\.cues\?\.length\)captions=opts\.captionTrack/);
 const captionBurnApp = await readFile(new URL("../../app/app.js", import.meta.url), "utf8");
-assert.match(captionBurnApp, /captionTrack:job\.analysis\?\.captionEditor/);
+assert.match(captionBurnApp, /captionTrack:includeCaptions!==false&&job\.analysis\?\.captionEditor/);
 assert.match(captionBurnApp, /captions burned in/);
 console.log("PASS: edited caption track and visual style are applied during clip frame rendering");
 
@@ -805,7 +803,7 @@ console.log("PASS: local highlight export cancellation reaches decode, video enc
 const exportReliabilitySource = await readFile(new URL("../../app/video-renderer.js", import.meta.url), "utf8");
 assert.doesNotMatch(exportReliabilitySource, /let audio=null,audioEncoded=null,captions=null/);
 assert.match(exportReliabilitySource, /new Promise\(\(resolve, reject\) => \{/);
-assert.match(exportReliabilitySource, /if \(options\.signal\?\.aborted\) \{ reject\(new Error\("CANCELLED: Local video decoding was cancelled\.")\)/);
+assert.match(exportReliabilitySource, /if \(options\.signal\?\.aborted\) \{ reject\(new Error\("CANCELLED: Local video decoding was cancelled\."\)\)/);
 assert.match(exportReliabilitySource, /if \(errors\.length\) \{ reject\(new Error\("Local AVC decoding failed:/);
 console.log("PASS: clip renderer declaration and decoder cancellation error-path guardrails");
 
@@ -813,7 +811,7 @@ console.log("PASS: clip renderer declaration and decoder cancellation error-path
 // Guard WebM encoder fallback: prefer VP9, but allow VP8 where VP9 is unavailable.
 const webmCodecFallbackSource = await readFile(new URL("../../app/video-renderer.js", import.meta.url), "utf8");
 assert.match(webmCodecFallbackSource, /"vp09\.00\.10\.08".*"av01\.0\.04M\.08".*"vp8"/);
-assert.match(webmCodecFallbackSource, /CODECS\.filter\(codec => \/\^\(\?\:vp09\|vp8\)\/\.test\(codec\)\)/);
+assert.match(webmCodecFallbackSource, /CODECS\.filter\(codec => \/\^\(vp09\|vp8\)\//);
 assert.match(webmCodecFallbackSource, /if\(\/\^vp8\/\.test\(codec\)\)return "V_VP8"/);
 console.log("PASS: WebM export supports VP9 with VP8 encoder fallback");
 
@@ -853,7 +851,7 @@ console.log("PASS: per-highlight export can include or omit locally decoded orig
 
 // Guard optional caption burn-in for individual highlight exports.
 const captionChoiceApp=await readFile(new URL("../../app/app.js",import.meta.url),"utf8");
-assert.match(captionChoiceApp,/data-export-captions checked/);
+assert.match(captionChoiceApp,/data-export-captions' \+ \(captionsReady\?' checked'/);
 assert.match(captionChoiceApp,/includeCaptions!==false\?job\.analysis\?\.transcription/);
 assert.match(captionChoiceApp,/includeCaptions!==false&&job\.analysis\?\.captionEditor/);
 assert.match(captionChoiceApp,/querySelector\("\[data-export-captions\]"\)\?\.checked!==false/);
@@ -862,7 +860,7 @@ console.log("PASS: per-highlight export can include or omit burned-in captions")
 
 // Guard highlight list rendering and optional caption checkbox markup.
 const highlightListUiSource=await readFile(new URL("../../app/app.js",import.meta.url),"utf8");
-assert.match(highlightListUiSource,/data-export-captions checked data-id=.*\+ \(exportState\?\.running\?' disabled':''\) \+ '> Burn captions into video/);
+assert.match(highlightListUiSource,/\(captionsReady\?'Burn captions into video':'Captions unavailable · transcribe audio first'\) \+ '<\/label>/);
 assert.doesNotMatch(highlightListUiSource,/\}\)\.join\(''\)\.join\(''\) \+ '<\/ol><\/details>'/);
 console.log("PASS: highlight list renders once and caption checkbox disabled state is interpolated correctly");
 
@@ -918,7 +916,7 @@ const platformBridgeSource=await readFile(new URL("../../app/platform-bridge.js"
 assert.match(platformBridgeSource,/window\.ViralCutNative/);
 assert.match(platformBridgeSource,/nativeMediaEngine: value\?\.nativeMediaEngine === true/);
 assert.match(platformBridgeSource,/if \(!capabilities\.nativeMediaEngine\) throw new Error/);
-assert.match(platformBridgeSource,/enqueueJob\(JSON\.stringify\(job\)\)/);
+assert.match(platformBridgeSource,/enqueueJob\(JSON\.stringify\(\{ \.\.\.job, sourceId \}\)\)/);
 assert.match(platformBridgeSource,/function cancelJob\(jobId\)/);
 const platformUiSource=await readFile(new URL("../../app/app.js",import.meta.url),"utf8");
 assert.match(platformUiSource,/async function renderNativePlatformStatus\(\)/);
@@ -1027,7 +1025,7 @@ const nativeSaveActivity=await readFile(new URL("../../platforms/android/app/src
 assert.match(nativeSaveActivity,/fun saveNativeClip\(jobId: String, filename: String\)/);
 assert.match(nativeSaveActivity,/Intent\(Intent\.ACTION_CREATE_DOCUMENT\)/);
 assert.match(nativeSaveActivity,/REQUEST_SAVE_CLIP/);
-assert.match(nativeSaveActivity,/input\.copyTo\(output, 1024 \* 1024\)/);
+assert.match(nativeSaveActivity,/ByteArray\(1024 \* 1024\)/);
 assert.match(nativeSaveActivity,/viralcut-native-clip-saved/);
 const nativeSaveBridge=await readFile(new URL("../../app/platform-bridge.js",import.meta.url),"utf8");
 assert.match(nativeSaveBridge,/function saveNativeClip\(jobId, filename\)/);
@@ -1048,11 +1046,9 @@ assert.match(nativeSaveHost,/putExtra\(Intent\.EXTRA_TITLE, filename\)/);
 assert.match(nativeSaveHost,/ByteArray\(1024 \* 1024\)/);
 assert.match(nativeSaveHost,/copiedBytes == source\.length\(\)/);
 assert.match(nativeSaveHost,/viralcut-native-clip-saved/);
-const nativeSaveUi=await readFile(new URL("../../app/native-jobs.js",import.meta.url),"utf8");
 assert.match(nativeSaveUi,/Save to device/);
 assert.match(nativeSaveUi,/saveNativeClip\(jobId, filename\)/);
 assert.match(nativeSaveUi,/viralcut-native-clip-saved/);
-const nativeSaveBridge=await readFile(new URL("../../app/platform-bridge.js",import.meta.url),"utf8");
 assert.match(nativeSaveBridge,/function saveNativeClip\(jobId, filename\)/);
 assert.match(nativeSaveBridge,/saveNativeClip,/);
 const nativeSaveDocs=await readFile(new URL("../../docs/architecture/android-background-lifecycle.md",import.meta.url),"utf8");

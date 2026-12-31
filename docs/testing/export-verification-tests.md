@@ -30,3 +30,5 @@ FFmpeg and FFprobe must be installed locally. The verifier reads files and write
 Run the same commands on Windows, macOS, Linux, and supported Android/native test environments where a compatible local FFmpeg build is available. Store evidence with platform ID, OS/device version, FFmpeg build, fixture hashes, and test report. The runner checks reference MP4 exports; it does not prove the ViralCut app's own output picker, native file provider, browser download, SAF, desktop save dialog, atomic publication, or export history integration. Those require platform-level tests.
 
 The CI job validates that the contract and documentation exist. It does not run FFmpeg exports. No real device, browser download, or native app export result is implied.
+
+The verifier enforces path containment: exports outside the chosen output folder are rejected.

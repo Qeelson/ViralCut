@@ -5,6 +5,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -26,6 +28,10 @@ class MainActivity : Activity() {
     private lateinit var sourceStore: NativeSourceStore
     private var pendingSaveFilename: String? = null
     private var pendingSaveFile: File? = null
+    private var pendingSaveMime = "video/mp4"
+    private var downloadFile: File? = null
+    private var downloadName = ""
+    private var pendingFileChooser: ValueCallback<Array<Uri>>? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,9 +46,25 @@ class MainActivity : Activity() {
         webView.settings.allowFileAccess = false
         webView.settings.allowContentAccess = false
         webView.addJavascriptInterface(AndroidProcessingBridge(), "ViralCutNative")
+        // A WebChromeClient enables confirm() dialogs; file inputs also need a chooser.
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                pendingFileChooser?.onReceiveValue(null)
+                pendingFileChooser = callback
+                return try {
+                    startActivityForResult(params.createIntent(), REQUEST_FILE_CHOOSER)
+                    true
+                } catch (error: Exception) {
+                    pendingFileChooser = null
+                    false
+                }
+            }
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val uri = request.url
+                // Only the pinned speech-model download may leave the app.
+                if (request.method == "GET" && uri.toString() == MODEL_URL) return null
                 if (uri.scheme != "https" || uri.host != ASSET_HOST) {
                     return WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
                 }
@@ -66,6 +88,11 @@ class MainActivity : Activity() {
     @Deprecated("Use Activity Result APIs when the host migrates to ComponentActivity.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_FILE_CHOOSER) {
+            pendingFileChooser?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
+            pendingFileChooser = null
+            return
+        }
         if (requestCode == REQUEST_SAVE_CLIP) {
             val source = pendingSaveFile
             val filename = pendingSaveFilename
@@ -211,7 +238,8 @@ class MainActivity : Activity() {
                 require(jobId.matches(Regex("^[A-Za-z0-9_-]{1,128}$"))) { "Invalid job id." }
                 val jobRoot = File(filesDir, "processing-jobs/$jobId").canonicalFile
                 require(jobRoot.isDirectory && jobRoot.parentFile == File(filesDir, "processing-jobs").canonicalFile) { "The native job output directory is unavailable." }
-                val manifest = (listOf(jobRoot) + (jobRoot.listFiles()?.filter { it.isDirectory } ?: emptyList()))
+                val manifest = (listOf(jobRoot) + (jobRoot.listFiles()?.filter { it.isDirectory }
+                    ?.sortedByDescending { File(it, "final-clips.json").lastModified() } ?: emptyList()))
                     .map { File(it, "final-clips.json").canonicalFile }
                     .firstOrNull { it.isFile && it.parentFile?.parentFile == jobRoot }
                     ?: error("No completed native clip manifest exists for this job.")
@@ -259,7 +287,8 @@ class MainActivity : Activity() {
                 require(filename.matches(Regex("^clip-[0-9]{1,4}\\.mp4$"))) { "Invalid clip filename." }
                 val jobRoot = File(filesDir, "processing-jobs/$jobId").canonicalFile
                 require(jobRoot.isDirectory && jobRoot.parentFile == File(filesDir, "processing-jobs").canonicalFile) { "The native job output directory is unavailable." }
-                val clipRoot = (listOf(jobRoot) + (jobRoot.listFiles()?.filter { it.isDirectory } ?: emptyList()))
+                val clipRoot = (listOf(jobRoot) + (jobRoot.listFiles()?.filter { it.isDirectory }
+                    ?.sortedByDescending { File(it, "final-clips.json").lastModified() } ?: emptyList()))
                     .firstOrNull { directory ->
                         val manifest = File(directory, "final-clips.json").canonicalFile
                         manifest.isFile && manifest.parentFile?.parentFile == jobRoot
@@ -294,7 +323,8 @@ class MainActivity : Activity() {
                 require(filename.matches(Regex("^clip-[0-9]{1,4}\\.mp4$"))) { "Invalid clip filename." }
                 val jobRoot = File(filesDir, "processing-jobs/$jobId").canonicalFile
                 require(jobRoot.isDirectory && jobRoot.parentFile == File(filesDir, "processing-jobs").canonicalFile) { "The native job output directory is unavailable." }
-                val clipRoot = (listOf(jobRoot) + (jobRoot.listFiles()?.filter { it.isDirectory } ?: emptyList()))
+                val clipRoot = (listOf(jobRoot) + (jobRoot.listFiles()?.filter { it.isDirectory }
+                    ?.sortedByDescending { File(it, "final-clips.json").lastModified() } ?: emptyList()))
                     .firstOrNull { directory ->
                         val manifest = File(directory, "final-clips.json").canonicalFile
                         manifest.isFile && manifest.parentFile?.parentFile == jobRoot
@@ -303,6 +333,7 @@ class MainActivity : Activity() {
                 require(file.parentFile == clipRoot && file.isFile && file.length() > 0L) { "The requested native clip is unavailable." }
                 pendingSaveFile = file
                 pendingSaveFilename = filename
+                pendingSaveMime = "video/mp4"
                 runOnUiThread {
                     val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
@@ -315,6 +346,39 @@ class MainActivity : Activity() {
             } catch (error: Exception) {
                 JSONObject().put("accepted", false).put("error", error.message ?: "Could not save native clip.").toString()
             }
+        }
+
+        // The WebView cannot download blob: URLs, so the page streams them here.
+        @JavascriptInterface
+        fun beginDownload(filename: String): Boolean {
+            downloadName = filename.replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "viralcut-file" }
+            downloadFile = File(cacheDir, "viralcut-download").apply { writeBytes(ByteArray(0)) }
+            return true
+        }
+
+        @JavascriptInterface
+        fun appendDownload(base64: String): Boolean {
+            val file = downloadFile ?: return false
+            file.appendBytes(android.util.Base64.decode(base64, android.util.Base64.DEFAULT))
+            return true
+        }
+
+        @JavascriptInterface
+        fun finishDownload(mimeType: String): Boolean {
+            val file = downloadFile ?: return false
+            downloadFile = null
+            pendingSaveFile = file
+            pendingSaveFilename = downloadName
+            pendingSaveMime = mimeType.ifBlank { "application/octet-stream" }
+            runOnUiThread {
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = pendingSaveMime
+                    putExtra(Intent.EXTRA_TITLE, pendingSaveFilename)
+                }
+                startActivityForResult(intent, REQUEST_SAVE_CLIP)
+            }
+            return true
         }
 
         @JavascriptInterface
@@ -380,5 +444,8 @@ class MainActivity : Activity() {
         private const val ASSET_HOST = "appassets.androidplatform.net"
         private const val REQUEST_PICK_VIDEO = 6101
         private const val REQUEST_SAVE_CLIP = 6102
+        private const val REQUEST_FILE_CHOOSER = 6103
+        // Must match sourceUrl in app/speech/speech-engine.js.
+        private const val MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.bin"
     }
 }

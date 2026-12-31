@@ -168,7 +168,9 @@
     const sizes = saved.sampleSizes, pts = saved.sampleTimestampsMs, dts = saved.decodeTimestampsMs, durations = saved.sampleDurationsMs, keys = saved.keyframes;
     const count = Number(saved.sampleCount);
     if (![sizes,pts,dts,durations,keys].every(list => Array.isArray(list) && list.length === count) || !Number.isInteger(count) || count < 1) throw new Error("The saved MP4 sample index is incomplete. Extract the video samples again.");
-    const keyIndex = keys.reduce((found,isKey,index) => isKey && pts[index] <= startMs ? index : found, -1);
+    let keyIndex = keys.reduce((found,isKey,index) => isKey && pts[index] <= startMs ? index : found, -1);
+    // Composition offsets can put the first sync frame just after 0:00.
+    if (keyIndex < 0) keyIndex = keys.findIndex((isKey,index) => isKey && pts[index] < endMs);
     if (keyIndex < 0) throw new Error("No preceding MP4 sync frame was found for this clip. The file may have an unsupported sync-sample index.");
     const totalBytes = sizes.reduce((sum,value)=>sum+value,0);
     if (totalBytes !== saved.blob.size) throw new Error("Compressed sample sizes do not match the saved video payload.");

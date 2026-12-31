@@ -6,6 +6,8 @@
   <meta name="theme-color" content="#10131b">
   <meta name="description" content="ViralCut local video workspace. Import videos and prepare clipping jobs on your device.">
   <title>ViralCut · Workspace</title>
+  <script src="./theme.js"></script>
+  <link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Syne:wght@700&family=Work+Sans:wght@400;600&family=Space+Mono:wght@400;700&display=swap">
   <link rel="stylesheet" href="./app.css">
   <script src="./job-contract.js" defer></script>
   <script src="./processing/worker-client.js" defer></script>
@@ -35,7 +37,7 @@
     </aside>
 
     <main id="workspace" class="main-content">
-      <header class="topbar"><div class="mobile-brand"><span class="mark">V</span> VIRALCUT</div><div class="privacy-pill"><span></span> Local storage</div></header>
+      <header class="topbar"><div class="mobile-brand"><span class="mark">V</span> VIRALCUT</div><button id="theme-toggle" type="button" aria-label="Switch day or night theme">Day / Night</button><div class="privacy-pill"><span></span> Local storage</div></header>
       <section class="welcome">
         <div class="eyebrow">YOUR CREATIVE WORKSPACE</div>
         <h1>Turn long videos into<br><span>moments worth sharing.</span></h1>

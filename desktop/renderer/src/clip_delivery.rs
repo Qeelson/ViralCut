@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1078,7 +1078,7 @@ mod mp4_integrity_tests {
         let root = root();
         let path = root.join("valid.mp4");
         let mut bytes = Vec::new();
-        bytes.extend(box_bytes(b"ftyp", b"isom\0\0\2\0isom"));
+        bytes.extend(box_bytes(b"ftyp", b"isom\0\0\x02\0isom"));
         bytes.extend(box_bytes(b"mdat", b"sample-media-payload"));
         bytes.extend(box_bytes(b"moov", b"minimal-movie-metadata"));
         fs::write(&path, &bytes).unwrap();
@@ -1186,11 +1186,14 @@ mod export_history_tests {
 mod clips_ready_notification_tests {
     use super::*;
     fn manifest_with_statuses(statuses: &[ClipDeliveryStatus]) -> ClipDeliveryManifest {
-        ClipDeliveryManifest::new("job-notify-01", statuses.iter().enumerate().map(|(index, status)| ClipDeliveryItem {
+        let mut manifest = ClipDeliveryManifest::new("job-notify-01", statuses.iter().enumerate().map(|(index, status)| ClipDeliveryItem {
             clip_id: format!("notify-{}", index), title: format!("Clip {index}"),
             filename: format!("viralcut-notify-{index}.mp4"), artifact_reference: format!("artifact:{index}"),
-            duration_ms: 15_000, width: 1080, height: 1920, status: status.clone(),
-        }).collect()).unwrap()
+            duration_ms: 15_000, width: 1080, height: 1920, status: ClipDeliveryStatus::Ready,
+        }).collect()).unwrap();
+        // New manifests only accept ready clips; apply delivery states afterwards.
+        for (clip, status) in manifest.clips.iter_mut().zip(statuses) { clip.status = status.clone(); }
+        manifest
     }
     #[test]
     fn creates_stable_notification_for_ready_clips() {

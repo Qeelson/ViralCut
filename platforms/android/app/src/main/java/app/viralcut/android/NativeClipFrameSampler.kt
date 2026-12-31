@@ -120,6 +120,12 @@ internal class NativeClipFrameSampler {
             }
             require(track >= 0 && format != null) { "The imported source has no decodable video track." }
             extractor.selectTrack(track)
+            // Decoder images ignore the container rotation used by portrait phone videos.
+            val retriever = android.media.MediaMetadataRetriever()
+            val rotation = try {
+                retriever.setDataSource(source.absolutePath)
+                retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            } finally { retriever.release() }
             extractor.seekTo(startMs * 1000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val mime = format.getString(MediaFormat.KEY_MIME)!!
             decoder = MediaCodec.createDecoderByType(mime)
@@ -154,7 +160,7 @@ internal class NativeClipFrameSampler {
                                 try {
                                     decodedFrames++
                                     run {
-                                        val bitmap = imageToBitmap(image)
+                                        val bitmap = upright(imageToBitmap(image), rotation)
                                         try {
                                             val timestampMs = info.presentationTimeUs / 1000L
                                             val guide = nearestGuide(guides, timestampMs)
@@ -192,6 +198,14 @@ internal class NativeClipFrameSampler {
             extractor.release()
         }
         return decodedFrames
+    }
+
+    private fun upright(bitmap: Bitmap, rotation: Int): Bitmap {
+        if (rotation % 360 == 0) return bitmap
+        val matrix = android.graphics.Matrix().apply { postRotate(rotation.toFloat()) }
+        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        bitmap.recycle()
+        return rotated
     }
 
     private data class CropResult(val bitmap: Bitmap, val left: Int, val top: Int, val width: Int, val height: Int)

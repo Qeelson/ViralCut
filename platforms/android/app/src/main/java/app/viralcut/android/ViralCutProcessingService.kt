@@ -79,8 +79,11 @@ class ViralCutProcessingService : Service() {
             }
 
             override fun onFailed(message: String) {
-                store.updateState(jobId, "failed", message)
-                updateNotification(notification("Processing failed", message))
+                // The engine reports a user cancellation as a failure; keep it cancelled.
+                if (store.state(jobId) != "cancelled") {
+                    store.updateState(jobId, "failed", message)
+                    updateNotification(notification("Processing failed", message))
+                }
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf(startId)
             }

@@ -40,3 +40,5 @@ Android requires real phone and tablet evidence, including process interruption 
 For every real test, record platform target, device or runner, OS/browser build, app commit, fixture ID and hash, test case, processing path, output verification, logs, and limitations. A target without this evidence remains unverified. Do not mark a release gate passed merely because the contract validator or hosted CI succeeds.
 
 No generated fixture, physical-device test, native-host test, or FFmpeg processing result is implied by this integration step.
+
+Current device status: the listed platforms are not tested on physical devices.

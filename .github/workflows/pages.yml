@@ -1,18 +1,9 @@
-name: Build Whisper WebAssembly runtime
+name: Deploy ViralCut to GitHub Pages
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - ".github/workflows/pages.yml"
-      - ".github/workflows/whisper-wasm.yml"
-      - "app/speech/**"
-      - "app/app.js"
-      - "app/index.html"
-      - "app/coi-serviceworker.js"
-      - "scripts/build/**"
-      - "docs/architecture/speech-recognition-engine.md"
 
 permissions:
   contents: read

@@ -68,3 +68,5 @@ A target may be marked release-ready only when all applicable items are evidence
 ## Current implementation status
 
 This document defines the distribution architecture; it does not create installers, upload artifacts, sign applications, or certify devices. The current repository still has a static GitHub Pages deployment. Android and desktop native host integration, packaging, signing, and physical-device validation remain future work. Do not present planned native packages as downloadable or production-ready.
+
+Overall product status: not production-ready.
