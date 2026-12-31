@@ -90,7 +90,7 @@ internal class NativeClipVideoEncoder {
         require(width >= 16 && height >= 16) { "The crop-guided preview resolution is too small for H.264." }
         val frameRate = nominalFrameRate(frames)
         val codecInfo = findEncoder(width, height, frameRate)
-        val colorFormat = codecInfo.capabilitiesForType(MIME).colorFormats.firstOrNull {
+        val colorFormat = codecInfo.getCapabilitiesForType(MIME).colorFormats.firstOrNull {
             it == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar ||
                 it == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar
         } ?: error("This Android device has no byte-buffer H.264 YUV420 encoder.")
