@@ -34,6 +34,7 @@
       <div class="studio-card">
         <strong id="studio-step"></strong>
         <progress id="studio-bar" max="3"></progress>
+        <small id="studio-detail"></small>
         <p>You can leave the app while it works.</p>
         <button type="button" class="secondary-button" id="studio-cancel">Cancel</button>
       </div>
@@ -155,6 +156,8 @@
         const [step, label] = phase(running?.stage || "");
         $("studio-step").textContent = "Step " + step + " of 3: " + label;
         $("studio-bar").value = step - 0.5;
+        const percent = Math.round(Number(running?.progress) || 0);
+        $("studio-detail").textContent = running?.stage ? running.stage + " · " + percent + "%" : "";
       }
       showClips(jobs);
     });

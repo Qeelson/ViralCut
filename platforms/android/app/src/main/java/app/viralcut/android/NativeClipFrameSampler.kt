@@ -109,6 +109,7 @@ internal class NativeClipFrameSampler {
         var inputDone = false
         var outputDone = false
         var savedIndex = 0
+        var lastSavedUs = -1L
         try {
             extractor.setDataSource(source.absolutePath)
             var track = -1
@@ -154,7 +155,10 @@ internal class NativeClipFrameSampler {
                     MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> Unit
                     else -> if (outputIndex >= 0) {
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
-                        if (info.size > 0 && info.presentationTimeUs in (startMs * 1000L)..(endMs * 1000L)) {
+                        if (info.size > 0 && info.presentationTimeUs in (startMs * 1000L)..(endMs * 1000L) &&
+                            (lastSavedUs < 0L || info.presentationTimeUs - lastSavedUs >= MIN_FRAME_GAP_US)
+                        ) {
+                            lastSavedUs = info.presentationTimeUs
                             val image = decoder.getOutputImage(outputIndex)
                             if (image != null) {
                                 try {
@@ -171,7 +175,6 @@ internal class NativeClipFrameSampler {
                                                     check(crop.bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)) {
                                                         "Could not encode a decoded preview frame."
                                                     }
-                                                    stream.fd.sync()
                                                 }
                                                 savedFrames.put(JSONObject()
                                                     .put("timestampMs", timestampMs)
@@ -220,24 +223,29 @@ internal class NativeClipFrameSampler {
 
     private fun imageToBitmap(image: Image): Bitmap {
         require(image.format == ImageFormat.YUV_420_888) { "Unsupported decoder image format: ${image.format}." }
-        val width = image.width
-        val height = image.height
+        // Large frames are sampled down (longest side 1280) and planes are copied in one go, for speed.
+        val scale = minOf(1f, MAX_SIDE.toFloat() / maxOf(image.width, image.height))
+        val width = (image.width * scale).toInt()
+        val height = (image.height * scale).toInt()
+        fun bytes(plane: Image.Plane) = ByteArray(plane.buffer.remaining()).also { plane.buffer.duplicate().get(it) }
         val yPlane = image.planes[0]
         val uPlane = image.planes[1]
         val vPlane = image.planes[2]
-        val yBuffer = yPlane.buffer
-        val uBuffer = uPlane.buffer
-        val vBuffer = vPlane.buffer
-        val yRow = yPlane.rowStride
-        val uvRow = uPlane.rowStride
-        val uvPixel = uPlane.pixelStride
+        val yData = bytes(yPlane)
+        val uData = bytes(uPlane)
+        val vData = bytes(vPlane)
+        val columns = IntArray(width) { it * image.width / width }
         val pixels = IntArray(width * height)
         for (row in 0 until height) {
+            val sourceRow = row * image.height / height
+            val yStart = sourceRow * yPlane.rowStride
+            val uStart = (sourceRow / 2) * uPlane.rowStride
+            val vStart = (sourceRow / 2) * vPlane.rowStride
             for (col in 0 until width) {
-                val y = yBuffer.get(row * yRow + col).toInt() and 0xff
-                val uvIndex = (row / 2) * uvRow + (col / 2) * uvPixel
-                val u = (uBuffer.get(uvIndex).toInt() and 0xff) - 128
-                val v = (vBuffer.get((row / 2) * vPlane.rowStride + (col / 2) * vPlane.pixelStride).toInt() and 0xff) - 128
+                val sourceCol = columns[col]
+                val y = yData[yStart + sourceCol].toInt() and 0xff
+                val u = (uData[uStart + (sourceCol / 2) * uPlane.pixelStride].toInt() and 0xff) - 128
+                val v = (vData[vStart + (sourceCol / 2) * vPlane.pixelStride].toInt() and 0xff) - 128
                 val c = max(0, y - 16)
                 val red = ((298 * c + 409 * v + 128) shr 8).coerceIn(0, 255)
                 val green = ((298 * c - 100 * u - 208 * v + 128) shr 8).coerceIn(0, 255)
@@ -267,6 +275,8 @@ internal class NativeClipFrameSampler {
 
     companion object {
         private const val JPEG_QUALITY = 82
+        private const val MAX_SIDE = 1280
+        private const val MIN_FRAME_GAP_US = 31_000L
         private const val TIMEOUT_US = 10_000L
     }
 }
