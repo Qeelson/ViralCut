@@ -282,9 +282,14 @@
     if(!clips.length){root.innerHTML='<div class="empty-state compact"><strong>No exported clips yet</strong><p>Finished WebM exports will be saved here on this device.</p></div>';return;}
     root.innerHTML=clips.map(clip=>'<article class="media-row clip-library-row"><video class="media-thumb" controls playsinline preload="metadata" src="'+previewUrl("clip:"+clip.id,clip.blob)+'"></video><div class="media-meta"><strong>'+safeText(clip.title)+'</strong><small>'+safeText(clip.sourceName)+' · '+safeText(formatTranscriptTime(clip.sourceStartMs))+'–'+safeText(formatTranscriptTime(clip.sourceEndMs))+'</small><small>'+safeText(bytes(clip.bytes))+' · '+safeText(String(clip.codec||"WebM"))+' · '+(clip.audioIncluded?'Opus audio':'silent')+' · '+(clip.captionCount||0)+' captions</small><small>Saved '+safeText(new Date(clip.createdAt).toLocaleString())+'</small></div><div class="row-actions"><button class="small-action" data-action="download-saved-clip" data-id="'+clip.id+'">Download</button><button class="small-action danger" data-action="delete-saved-clip" data-id="'+clip.id+'">Delete</button></div></article>').join('');
   }
+  function clipFileName(sourceName, startMs) {
+    const base = String(sourceName || "video").replace(/\.[^.]*$/, "").replace(/[\\/:*?"<>|]+/g, "_").trim().slice(0, 60) || "video";
+    const seconds = Math.floor((startMs || 0) / 1000);
+    return base + "-" + Math.floor(seconds / 60) + "m" + String(seconds % 60).padStart(2, "0") + "s.webm";
+  }
   async function downloadSavedClip(id) {
     const clip=await get(STORE_CLIPS,id); if(!(clip?.blob instanceof Blob))throw new Error("This exported clip is no longer available in local storage.");
-    const url=URL.createObjectURL(clip.blob),a=document.createElement("a");a.href=url;a.download="viralcut-"+id+".webm";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    const url=URL.createObjectURL(clip.blob),a=document.createElement("a");a.href=url;a.download="viralcut-"+clipFileName(clip.sourceName,clip.sourceStartMs);document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
   }
   async function renderJobs() {
     const jobs = (await all(STORE_JOBS)).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
@@ -679,8 +684,8 @@
         captionTrack:includeCaptions!==false&&job.analysis?.captionEditor?.track?.sourceStartMs===candidate.sourceStartMs&&job.analysis?.captionEditor?.track?.sourceEndMs===candidate.sourceEndMs?job.analysis.captionEditor.track:null,
         captionStyle:job.analysis?.captionEditor?.track?.style||null,
         signal:controller.signal,
-        onProgress:p=>{state.clipExports.set(key,{running:true,message:"Encoding video · "+p.percent+"%"});renderJobs().catch(()=>{});},
-        onAudioProgress:p=>{state.clipExports.set(key,{running:true,message:"Encoding audio · "+p.percent+"%"});renderJobs().catch(()=>{});}
+        onProgress:p=>{const message="Encoding video · "+p.percent+"%";if(state.clipExports.get(key)?.message===message)return;state.clipExports.set(key,{running:true,message});renderJobs().catch(()=>{});},
+        onAudioProgress:p=>{const message="Encoding audio · "+p.percent+"%";if(state.clipExports.get(key)?.message===message)return;state.clipExports.set(key,{running:true,message});renderJobs().catch(()=>{});}
       });
       if(!(rendered.video?.blob instanceof Blob)||!rendered.video.blob.size)throw new Error("The renderer did not produce a playable video file.");
       const savedClip={id:makeId(),jobId:id,candidateIndex,title:candidate.title||("Clip "+(candidateIndex+1)),sourceName:job.source.name,sourceStartMs:candidate.sourceStartMs,sourceEndMs:candidate.sourceEndMs,format:"webm",mimeType:rendered.video.mimeType||"video/webm",bytes:rendered.video.bytes,codec:rendered.video.codec,bitrate:rendered.video.bitrate,audioIncluded:!!rendered.video.audioIncluded,captionCount:rendered.captions?.cueCount||0,createdAt:new Date().toISOString(),blob:rendered.video.blob};
@@ -688,7 +693,7 @@
       try{await put(STORE_CLIPS,savedClip);librarySaved=true;}catch(storageError){console.warn("ViralCut could not retain the exported clip locally:",storageError);}
       await renderClips();
       const url=URL.createObjectURL(rendered.video.blob),a=document.createElement("a");
-      a.href=url;a.download="viralcut-"+id+"-clip-"+(candidateIndex+1)+".webm";
+      a.href=url;a.download="viralcut-"+clipFileName(job.source.name,candidate.sourceStartMs);
       document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
       const codecLabel=rendered.video.codec==="vp8"?"VP8":rendered.video.codec?.startsWith("vp09")?"VP9":rendered.video.codec||"Unknown";
       state.clipExports.set(key,{ready:true,message:"WebM download prepared · "+bytes(rendered.video.bytes)+(librarySaved?" · saved in Clips library":" · local library storage full; download only")+" · "+codecLabel+" · "+Math.round((rendered.video.bitrate||0)/1000)+" kbps target · "+(rendered.video.audioIncluded?"Opus audio":"video only")+(rendered.captions?" · "+rendered.captions.cueCount+" captions burned in":"")});
