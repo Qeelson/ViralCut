@@ -94,7 +94,14 @@
     const key = groups.map(group => group.job.jobId + ":" + group.clips.length).join();
     if (key === shown) return;
     shown = key;
-    $("studio-results").replaceChildren(...groups.flatMap(({ job, clips }) => clips.map((clip, index) => {
+    const known = names(), versions = builds();
+    $("studio-results").replaceChildren(...groups.flatMap(({ job, clips }) => {
+      const heading = document.createElement("h2");
+      const made = Number(job.jobId.split("-")[1]);
+      heading.textContent = [known[job.jobId] || "Video",
+        made ? new Date(made).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "",
+        versions[job.jobId] ? "version " + versions[job.jobId] : "older version"].filter(Boolean).join(" · ");
+      return [heading, ...clips.map((clip, index) => {
       const card = document.createElement("article");
       card.className = "studio-card";
       const title = document.createElement("strong");
@@ -109,10 +116,11 @@
         button("Share", () => platform.shareNativeClip(job.jobId, clip.filename)));
       card.append(title, info, actions);
       return card;
-    })));
+    })];
+    }));
   }
 
-  let wasBusy = false;
+  let wasBusy = false, watchedId = null;
   function show(name) {
     studio.querySelectorAll("[data-screen]").forEach(node => { node.hidden = node.dataset.screen !== name; });
     studio.querySelectorAll("[data-go]").forEach(node => node.classList.toggle("on", node.dataset.go === name));
@@ -122,6 +130,12 @@
   // The native job list has no file names, so remember them here.
   function names() { try { return JSON.parse(localStorage.getItem("viralcut-names")) || {}; } catch { return {}; } }
   function remember(id, name) { try { localStorage.setItem("viralcut-names", JSON.stringify({ ...names(), [id]: name })); } catch { /* names are optional */ } }
+
+  // Which app version made each job, so old and new clips are not mistaken for each other.
+  function builds() { try { return JSON.parse(localStorage.getItem("viralcut-builds")) || {}; } catch { return {}; } }
+  function rememberBuild(id) {
+    try { localStorage.setItem("viralcut-builds", JSON.stringify({ ...builds(), [id]: window.ViralCutNative.buildNumber() })); } catch { /* optional */ }
+  }
 
   // Random per installation, so two people with the same video get different clips.
   function installId() {
@@ -161,7 +175,12 @@
       }
       const busy = !!activeId;
       if (busy && !wasBusy) show("processing");
-      if (!busy && wasBusy) show(jobs.some(job => job.state === "clips-ready" || job.state === "succeeded") ? "clips" : "home");
+      // Only open Clips when this run finished; a failed run stays on Home with its message.
+      if (!busy && wasBusy) {
+        const done = jobs.find(job => job.jobId === watchedId);
+        show(done && (done.state === "clips-ready" || done.state === "succeeded") ? "clips" : "home");
+      }
+      if (busy) watchedId = activeId;
       wasBusy = busy;
       showProjects(jobs);
       if (busy) {
@@ -210,6 +229,7 @@
     activeId = id;
     starting = Date.now();
     remember(id, source.name);
+    rememberBuild(id);
     say("");
     refresh();
   }));
