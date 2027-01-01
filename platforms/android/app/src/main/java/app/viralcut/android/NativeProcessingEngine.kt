@@ -92,7 +92,8 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                     highlightsFile,
                     videoAnalysisFile,
                     result.outputDirectory,
-                    object : NativeClipFrameSampler.Callbacks {
+                    fitWhole = job.optJSONObject("goals")?.optString("layout") == "fit",
+                    callbacks = object : NativeClipFrameSampler.Callbacks {
                         override fun onProgress(percent: Int, stage: String) {
                             if (cancelled.contains(jobId)) throw InterruptedException("Clip preview sampling was cancelled.")
                             callbacks.onProgress(percent, stage)
@@ -112,7 +113,8 @@ private class AndroidDemuxProcessingEngine(context: Context) : NativeProcessingE
                         }
                         override fun isCancelled(): Boolean = cancelled.contains(jobId) || Thread.currentThread().isInterrupted
                     },
-                    job.optJSONObject("goals")?.optString("captionStyle", "bold") ?: "bold"
+                    job.optJSONObject("goals")?.optString("captionStyle", "auto") ?: "auto",
+                    (job.optJSONObject("goals")?.optString("styleSeed") ?: "").ifBlank { jobId }
                 )
                 val encodedPreviewSummary = JSONObject(encodedPreviewFile.readText(Charsets.UTF_8))
                 val finalClipsFile = NativeClipAudioMuxer().muxAll(

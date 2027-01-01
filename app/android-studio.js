@@ -25,7 +25,8 @@
         ${select("studio-count", "Number of clips", [["1", "1"], ["3", "3"], ["5", "5", true], ["10", "10"]])}
         ${select("studio-length", "Clip length", [["15-30", "15 to 30 seconds"], ["30-60", "30 to 60 seconds", true], ["60-90", "60 to 90 seconds"]])}
         ${select("studio-shape", "Shape", [["9:16", "Vertical 9:16", true], ["1:1", "Square 1:1"], ["16:9", "Landscape 16:9"]])}
-        ${select("studio-captions", "Caption style", [["bold", "Bold, highlighted words", true], ["classic", "Classic, bottom box"], ["none", "No captions"]])}
+        ${select("studio-captions", "Captions", [["auto", "On, a fresh style for every clip", true], ["none", "No captions"]])}
+        ${select("studio-layout", "Framing", [["auto", "Follow the face", true], ["fit", "Show the whole video (it has text on screen)"]])}
       </div>
       <button type="button" class="studio-primary" id="studio-make">Make clips</button>
     </section>
@@ -122,6 +123,17 @@
   function names() { try { return JSON.parse(localStorage.getItem("viralcut-names")) || {}; } catch { return {}; } }
   function remember(id, name) { try { localStorage.setItem("viralcut-names", JSON.stringify({ ...names(), [id]: name })); } catch { /* names are optional */ } }
 
+  // Random per installation, so two people with the same video get different clips.
+  function installId() {
+    let value = null;
+    try { value = localStorage.getItem("viralcut-install"); } catch { /* use a new one */ }
+    if (!value) {
+      value = Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join("");
+      try { localStorage.setItem("viralcut-install", value); } catch { /* fine for this job */ }
+    }
+    return value;
+  }
+
   function showProjects(jobs) {
     if (!jobs.length) return;
     const known = names();
@@ -189,7 +201,9 @@
         durationRangeSeconds: $("studio-length").value.split("-").map(Number),
         aspectRatio: $("studio-shape").value,
         captions: "auto",
-        captionStyle: $("studio-captions").value
+        captionStyle: $("studio-captions").value,
+        layout: $("studio-layout").value,
+        styleSeed: installId() + "-" + id
       }
     });
     if (!result?.accepted) throw new Error(result?.error || "Processing did not start.");

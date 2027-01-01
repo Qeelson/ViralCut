@@ -20,6 +20,14 @@ import kotlin.math.min
  * This is a decoded frame sequence, not a muxed video export.
  */
 internal class NativeClipFrameSampler {
+    private var fitWhole = false
+    // Face position in the upright source frame, as 0..1 values. Negative means none seen yet.
+    private var faceX = -1f
+    private var faceY = 0f
+    private var eyes = 0f
+    private var lastFaceMs = Long.MIN_VALUE
+    private var missed = 0
+
     interface Callbacks {
         fun onProgress(percent: Int, stage: String)
         fun isCancelled(): Boolean
@@ -30,8 +38,10 @@ internal class NativeClipFrameSampler {
         highlightsFile: File,
         videoAnalysisFile: File,
         outputDirectory: File,
+        fitWhole: Boolean = false,
         callbacks: Callbacks
     ): File {
+        this.fitWhole = fitWhole
         require(source.isFile && source.length() > 0L) { "The local source video is unavailable for clip decoding." }
         val candidates = JSONObject(highlightsFile.readText(Charsets.UTF_8))
             .optJSONArray("candidates") ?: JSONArray()
@@ -110,6 +120,9 @@ internal class NativeClipFrameSampler {
         var outputDone = false
         var savedIndex = 0
         var lastSavedUs = -1L
+        faceX = -1f
+        lastFaceMs = Long.MIN_VALUE
+        missed = 0
         try {
             extractor.setDataSource(source.absolutePath)
             var track = -1
@@ -168,7 +181,8 @@ internal class NativeClipFrameSampler {
                                         try {
                                             val timestampMs = info.presentationTimeUs / 1000L
                                             val guide = nearestGuide(guides, timestampMs)
-                                            val crop = cropFrame(bitmap, guide)
+                                            findFace(bitmap, timestampMs)
+                                            val crop = if (fitWhole) fitFrame(bitmap, guide) else cropFrame(bitmap, guide)
                                             try {
                                                 val frameFile = File(clipDir, "frame-${savedIndex.toString().padStart(5, '0')}.jpg")
                                                 FileOutputStream(frameFile).use { stream ->
@@ -177,6 +191,8 @@ internal class NativeClipFrameSampler {
                                                     }
                                                 }
                                                 savedFrames.put(JSONObject()
+                                                    .put("fitted", fitWhole)
+                                                    .put("face", faceIn(bitmap, crop))
                                                     .put("timestampMs", timestampMs)
                                                     .put("relativePath", "clip-previews/${clipDir.name}/${frameFile.name}")
                                                     .put("bytes", frameFile.length())
@@ -214,11 +230,80 @@ internal class NativeClipFrameSampler {
     private data class CropResult(val bitmap: Bitmap, val left: Int, val top: Int, val width: Int, val height: Int)
 
     private fun cropFrame(bitmap: Bitmap, guide: JSONObject): CropResult {
-        val left = (guide.optDouble("x", 0.0) * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
+        var left = (guide.optDouble("x", 0.0) * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
         val top = (guide.optDouble("y", 0.0) * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
         val width = (guide.optDouble("width", 1.0) * bitmap.width).toInt().coerceIn(1, bitmap.width - left)
         val height = (guide.optDouble("height", 1.0) * bitmap.height).toInt().coerceIn(1, bitmap.height - top)
+        // Follow the face when the frame is narrower than the video.
+        if (faceX >= 0f && width < bitmap.width) {
+            left = (faceX * bitmap.width - width / 2f).toInt().coerceIn(0, bitmap.width - width)
+        }
         return CropResult(Bitmap.createBitmap(bitmap, left, top, width, height), left, top, width, height)
+    }
+
+    // The whole picture over a blurred copy, so text in the original video is not sliced.
+    private fun fitFrame(bitmap: Bitmap, guide: JSONObject): CropResult {
+        val width = (guide.optDouble("width", 1.0) * bitmap.width).toInt().coerceIn(2, bitmap.width)
+        val height = (guide.optDouble("height", 1.0) * bitmap.height).toInt().coerceIn(2, bitmap.height)
+        val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(output)
+        val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+        val cover = maxOf(width.toFloat() / bitmap.width, height.toFloat() / bitmap.height)
+        val small = Bitmap.createScaledBitmap(bitmap, maxOf(2, bitmap.width / 24), maxOf(2, bitmap.height / 24), true)
+        canvas.drawBitmap(small, null, android.graphics.RectF(
+            (width - bitmap.width * cover) / 2, (height - bitmap.height * cover) / 2,
+            (width + bitmap.width * cover) / 2, (height + bitmap.height * cover) / 2), paint)
+        small.recycle()
+        canvas.drawColor(android.graphics.Color.argb(90, 0, 0, 0))
+        val fit = minOf(width.toFloat() / bitmap.width, height.toFloat() / bitmap.height)
+        canvas.drawBitmap(bitmap, null, android.graphics.RectF(
+            (width - bitmap.width * fit) / 2, (height - bitmap.height * fit) / 2,
+            (width + bitmap.width * fit) / 2, (height + bitmap.height * fit) / 2), paint)
+        return CropResult(output, 0, 0, width, height)
+    }
+
+    // Uses the detector built into Android, checked a few times a second and smoothed.
+    private fun findFace(bitmap: Bitmap, timestampMs: Long) {
+        if (lastFaceMs != Long.MIN_VALUE && timestampMs - lastFaceMs < FACE_INTERVAL_MS) return
+        lastFaceMs = timestampMs
+        val width = 480
+        val height = maxOf(2, bitmap.height * width / bitmap.width)
+        val scaled = Bitmap.createScaledBitmap(bitmap, width, height, true)
+        val small = scaled.copy(Bitmap.Config.RGB_565, false)
+        val found = arrayOfNulls<android.media.FaceDetector.Face>(3)
+        val count = android.media.FaceDetector(width, height, found.size).findFaces(small, found)
+        small.recycle()
+        if (scaled !== bitmap) scaled.recycle()
+        val faces = found.take(count).filterNotNull().filter { it.confidence() >= 0.4f }
+        val point = android.graphics.PointF()
+        // Stay with the same person; otherwise take the largest face.
+        val face = faces.minByOrNull {
+            it.getMidPoint(point)
+            if (faceX < 0f) -it.eyesDistance() else abs(point.x / width - faceX)
+        }
+        if (face == null) {
+            if (++missed > 6) faceX = -1f
+            return
+        }
+        missed = 0
+        face.getMidPoint(point)
+        val x = point.x / width
+        faceX = if (faceX < 0f || abs(x - faceX) > 0.25f) x
+            else if (abs(x - faceX) > 0.03f) faceX + (x - faceX) * 0.5f else faceX
+        faceY = point.y / height
+        eyes = face.eyesDistance() / width
+    }
+
+    private fun faceIn(bitmap: Bitmap, crop: CropResult): Any {
+        if (faceX < 0f || fitWhole) return JSONObject.NULL
+        val x = faceX * bitmap.width - crop.left
+        val y = faceY * bitmap.height - crop.top
+        val size = eyes * bitmap.width
+        return JSONObject()
+            .put("left", ((x - size * 1.2f) / crop.width).toDouble())
+            .put("right", ((x + size * 1.2f) / crop.width).toDouble())
+            .put("top", ((y - size * 1.4f) / crop.height).toDouble())
+            .put("bottom", ((y + size * 1.8f) / crop.height).toDouble())
     }
 
     private fun imageToBitmap(image: Image): Bitmap {
@@ -275,6 +360,7 @@ internal class NativeClipFrameSampler {
 
     companion object {
         private const val JPEG_QUALITY = 82
+        private const val FACE_INTERVAL_MS = 400L
         private const val MAX_SIDE = 1280
         private const val MIN_FRAME_GAP_US = 31_000L
         private const val TIMEOUT_US = 10_000L

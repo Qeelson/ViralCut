@@ -33,6 +33,10 @@ internal class NativeHighlightAnalyzer {
             if (lastStart != Long.MIN_VALUE && first.start - lastStart < stride) continue
             var endIndex = startIndex
             while (endIndex + 1 < segments.size && segments[endIndex + 1].end - first.start <= maxMs) endIndex++
+            // End on a finished sentence when that still leaves a long enough clip.
+            var finished = endIndex
+            while (finished > startIndex && segments[finished].text.last() !in ".?!") finished--
+            if (segments[finished].text.last() in ".?!" && segments[finished].end - first.start >= minMs) endIndex = finished
             val last = segments[endIndex]
             val duration = last.end - first.start
             if (duration < minMs) continue
@@ -96,7 +100,19 @@ internal class NativeHighlightAnalyzer {
                 .put("scoreBreakdown", scoreBreakdown).put("quality", quality))
             lastStart = first.start
         }
-        val ranked = candidates.sortedWith(compareByDescending<JSONObject> { it.optInt("score") }.thenBy { it.optLong("startMs") })
+        // Push promotions and mid-sentence starts down, and vary the order per installation.
+        val seed = goals.optString("styleSeed")
+        val promo = Regex("subscribe|like this video|like button|my website|link in|my book|download|sponsor", RegexOption.IGNORE_CASE)
+        fun rank(candidate: JSONObject): Int {
+            val start = candidate.optLong("startMs")
+            val index = segments.indexOfFirst { it.start == start }
+            var value = candidate.optInt("score")
+            if (promo.containsMatchIn(candidate.optString("text"))) value -= 30
+            if (index > 0 && segments[index - 1].text.last() !in ".?!") value -= 8
+            if (seed.isNotBlank()) value += java.util.Random("$seed:$start".hashCode().toLong()).nextInt(17) - 8
+            return value
+        }
+        val ranked = candidates.sortedWith(compareByDescending<JSONObject> { rank(it) }.thenBy { it.optLong("startMs") })
         val filtered = mutableListOf<JSONObject>()
         var duplicateRemoved = 0
         var lowValueRemoved = 0
